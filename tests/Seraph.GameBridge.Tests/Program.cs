@@ -14,6 +14,7 @@ AssemblyLoadContext.Default.Resolving += (_, name) => {
 try
 {
     var mod = Assembly.Load("vsslssmod");
+    if (args.Contains("--cottage-water")) { Assembly.Load("VintagestoryLib"); CottageWaterChecks.Run(args[Array.IndexOf(args, "--cottage-water") + 1]); return 0; }
     if (args.Contains("--stone-firepit")) { Assembly.Load("VintagestoryLib"); StoneFirepitChecks.Run(); return 0; }
     if (args.Contains("--water-immersion")) { WaterImmersionChecks.Run(); return 0; }
     if (args.Contains("--bed-rest")) {
@@ -69,6 +70,7 @@ try
     }
     var nativeSmoke = Array.IndexOf(args, "--smoke-native");
     if (nativeSmoke >= 0) { SmokeNativeChecks.Run(mod, args[nativeSmoke + 1], args[nativeSmoke + 2]); return 0; }
+    if (args.Contains("--latrine")) { LatrineChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath); return 0; }
     if (args.Contains("--waste")) { WasteBridgeChecks.Run(mod); AshBridgeChecks.Run(mod); return 0; }
     if (args.Contains("--water")) { SurfaceWaterBridgeChecks.Run(); WaterCompatibilityBridgeChecks.Run(mod); WaterInventoryTransferChecks.Run(); WaterInfoChecks.Run(mod); WaterHeatingGameChecks.Run(); DistillationGameChecks.Run(); GroundDrinkChecks.Run(); return 0; }
     if (args.Contains("--symptoms")) { SymptomChecks.Run(mod); SleepEyeCombatChecks.Run(mod); ProgressRedesignChecks.Run(mod, null); return 0; }

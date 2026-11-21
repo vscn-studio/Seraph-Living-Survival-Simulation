@@ -87,7 +87,7 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--food', '--world-interactions', '--metrics', '--water', '--recipes', '--pollution', '--water-immersion')) {
+    foreach ($feature in @('--food', '--world-interactions', '--metrics', '--water', '--recipes', '--pollution', '--water-immersion', '--latrine')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
@@ -96,6 +96,30 @@ if ($RunTests) {
     if ($butchering.Count) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--butchering-food', $butchering[0].FullName)
+    }
+    # Read the installed package instead of a cache path pinned to one old version.
+    foreach ($cottage in @(Get-ChildItem -LiteralPath (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Mods') -File -Filter '*cottage*.zip')) {
+        $cottageCheckRoot = Join-Path ([IO.Path]::GetTempPath()) ('Seraph-cottage-check-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $cottageCheckRoot -Force | Out-Null
+        try {
+            $cottageArchive = [IO.Compression.ZipFile]::OpenRead($cottage.FullName)
+            try {
+                foreach ($entryName in @('modinfo.json', 'cottageindustry.dll')) {
+                    $entry = $cottageArchive.GetEntry($entryName)
+                    if ($null -eq $entry) { throw "Missing $entryName in $($cottage.Name)" }
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $cottageCheckRoot $entryName))
+                }
+            } finally { $cottageArchive.Dispose() }
+            Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
+                '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--cottage-water', (Join-Path $cottageCheckRoot 'cottageindustry.dll'))
+        } finally {
+            # Only the two fixed filenames above are written here; no archive paths are used.
+            foreach ($entryName in @('modinfo.json', 'cottageindustry.dll')) {
+                $checkFile = Join-Path $cottageCheckRoot $entryName
+                if (Test-Path -LiteralPath $checkFile) { Remove-Item -LiteralPath $checkFile -Force }
+            }
+            Remove-Item -LiteralPath $cottageCheckRoot -Force
+        }
     }
     if ($RealSmokePath) {
         $scent = @(Get-ChildItem -Path (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Cache/unpack/Smoke*/SmokeScent.dll') -File -ErrorAction SilentlyContinue |
@@ -277,6 +301,7 @@ try {
         'assets/vsslssmod/textures/gui/status/hansjack/attribution.json',
 
         'assets/vsslssmod/itemtypes/manure.json',
+        'assets/vsslssmod/itemtypes/manureslurryportion.json',
         'assets/vsslssmod/itemtypes/ash.json',
         'assets/vsslssmod/itemtypes/lye.json',
         'assets/vsslssmod/itemtypes/soap.json',
