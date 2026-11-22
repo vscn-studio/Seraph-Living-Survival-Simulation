@@ -1,5 +1,6 @@
 using System.Globalization;
 using Seraph.Core.Framework;
+using Seraph.Server;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -10,7 +11,7 @@ namespace Seraph.Client;
 /// <summary>Client catalogue using the same server-supplied portions as food consumption.</summary>
 internal sealed class NutritionHandbookDialog : GuiDialog
 {
-    private sealed record Entry(DummySlot Slot, string Name, KeyValuePair<string, string>[] Details, double Water, double Energy, double[] Nutrients, bool[] Known);
+    private sealed record Entry(DummySlot Slot, string Name, KeyValuePair<string, string>[] Details, double Water, double Energy, double[] Nutrients, bool[] Known, bool Edible);
     private static readonly string[] Categories = ["all", "water", "carbohydrate", "protein", "fat", "fiber", "electrolytes", "calcium", "iron", "zinc", "a", "c", "bcomplex"];
     private readonly ICoreClientAPI api;
     private readonly List<Entry> entries = [];
@@ -18,6 +19,7 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     private int frameWidth, frameHeight;
     private string search = "", category = "all";
     private bool sortByContent;
+    private bool edibleOnly = true;
     private GuiElementToggleButton? pressedSort;
     private double scroll, rowHeight;
     private int rowCount, renderedStart = -1;
@@ -41,24 +43,49 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     private void BuildEntries(SeraphClientBridge bridge)
     {
         if (bridge.Foods is not { } foods || api.World.Player?.Entity is not { } player) return;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<(AssetLocation Code, string Attributes)>();
+        var crusts = new List<ItemStack>();
+        var fillings = new List<ItemStack>();
         foreach (var collectible in api.World.Items.Cast<CollectibleObject>().Concat(api.World.Blocks))
         {
-            var code = collectible.Code?.ToString();
-            if (string.IsNullOrEmpty(code) || !seen.Add(code)) continue;
+            if (collectible.Code is null) continue;
             try
             {
-                // Some modded food renderers require the attributes supplied by their handbook stack.
-                var stack = PreviewStack(collectible, api);
-                if (stack is null) continue;
-                if (collectible.GetNutritionProperties(api.World, stack, player) is null && foods.Find(stack) is null) continue;
-                if (!FoodKnowledgeCompatibility.IsKnownToPlayer(player, stack)) continue;
-                var litres = BlockLiquidContainerBase.GetContainableProps(stack) is { ItemsPerLitre: > 0 };
-                var dose = foods.Composition(stack, 1, litres, api.World, player);
-                if (!dose.Mapped) continue;
+                foreach (var stack in PreviewStacks(collectible, api))
+                {
+                    if (!seen.Add((stack.Collectible.Code, stack.Attributes.ToJsonToken()))
+                        || !FoodKnowledgeCompatibility.IsKnownToPlayer(player, stack)) continue;
+                    AddEntry(stack);
+                    var part = stack.ItemAttributes?["inPieProperties"].AsObject<InPieProperties>();
+                    if (part?.PartType == EnumPiePartType.Crust) crusts.Add(stack);
+                    if (part?.PartType == EnumPiePartType.Filling) fillings.Add(stack);
+                }
+            }
+            catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", collectible.Code, ex.Message); }
+        }
+        if (api.World.GetBlock(new AssetLocation("game:pie-perfect")) is BlockPie bakedPie && crusts.Count > 0)
+        {
+            foreach (var filling in fillings)
+            {
+                try
+                {
+                    foreach (var pie in PiePreviews(api, bakedPie, crusts, filling))
+                        if (FoodKnowledgeCompatibility.IsKnownToPlayer(player, pie)) AddEntry(pie);
+                }
+                catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped pie filling {0}: {1}", filling.Collectible.Code, ex.Message); }
+            }
+        }
+        entries.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
+
+        void AddEntry(ItemStack stack)
+        {
+            try
+            {
+                var (dose, basis) = PreviewNutrition(foods, api.World, player, stack);
+                if (!dose.Mapped) return;
                 var values = new List<KeyValuePair<string, string>>
                 {
-                    new("", Lang.Get(litres ? "vsslssmod:nutrition-per-litre" : "vsslssmod:nutrition-per-portion")),
+                    new("", Lang.Get("vsslssmod:" + basis)),
                     new("water", Lang.Get("vsslssmod:food-water-only", N(dose.WaterL * 1000))),
                     new("energy", Lang.Get("vsslssmod:food-energy-only", N(dose.EnergyKJ / 4.184)))
                 };
@@ -68,12 +95,19 @@ internal sealed class NutritionHandbookDialog : GuiDialog
                 var inventory = new DummyInventory(api);
                 inventory.OnAcquireTransitionSpeed += (_, _, _) => 0;
                 var slot = new DummySlot(stack, inventory); inventory[0] = slot;
-                entries.Add(new(slot, stack.GetName(), values.ToArray(), dose.WaterL, dose.EnergyKJ,
-                    (double[])dose.Nutrients.Clone(), (bool[])dose.Known.Clone()));
+                var name = stack.GetName();
+                if (stack.Block is BlockPie pie && pie.GetContents(api.World, stack) is { Length: 6 } contents && contents[0] is { } crust)
+                {
+                    if (name.StartsWith("pie-single-", StringComparison.Ordinal) && contents[1] is { } filling)
+                        name = Lang.Get("vsslssmod:nutrition-filled-pie", filling.GetName());
+                    name += " · " + crust.GetName() + " · " + Lang.Get(contents[5] is null
+                        ? "vsslssmod:nutrition-pie-open" : "vsslssmod:nutrition-pie-covered");
+                }
+                entries.Add(new(slot, name, values.ToArray(), dose.WaterL, dose.EnergyKJ,
+                    (double[])dose.Nutrients.Clone(), (bool[])dose.Known.Clone(), IsEdible(slot, api.World, player)));
             }
-            catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", code, ex.Message); }
+            catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", stack.Collectible.Code, ex.Message); }
         }
-        entries.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
     }
 
     private void Compose()
@@ -87,6 +121,14 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         var tabs = Categories.Select(id => new GuiTab { Name = Lang.Get("vsslssmod:nutrition-category-" + id) }).ToArray();
         var tabWidth = Math.Ceiling(tabs.Max(tab => tabFont.GetTextExtents(tab.Name).Width) / guiScale) + 14;
         var width = Math.Clamp(frameWidth / guiScale - 32, 420, 920) - tabWidth;
+        var sortFont = CairoFont.WhiteDetailText();
+        var sortWidth = Math.Max(64, Math.Ceiling(new[] { "nutrition-sort-content", "nutrition-sort-name", "nutrition-edible" }.Max(key =>
+            sortFont.GetTextExtents(Lang.Get("vsslssmod:" + key)).Width) / guiScale) + 14);
+        var title = Lang.Get("vsslssmod:nutrition-handbook-title");
+        var titleFont = CairoFont.WhiteSmallText();
+        titleFont.UnscaledFontsize *= Math.Min(1, Math.Max(1, width - 82 - 3 * sortWidth - 28) * guiScale
+            / Math.Max(1, titleFont.GetTextExtents(title).Width));
+        var controlsRight = width - 82;
         const double top = 82;
         var visibleHeight = height - top - 42;
         const double listX = 16;
@@ -108,21 +150,16 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         // Include the external tabs when centering the complete window on screen.
         var root = ElementStdBounds.AutosizedMainDialog.WithFixedSize(width, height)
             .WithFixedAlignmentOffset(tabWidth / 2, 0);
-        var sortFont = CairoFont.WhiteDetailText();
-        var sortWidth = Math.Max(64, Math.Ceiling(new[] { "content", "name" }.Max(key =>
-            sortFont.GetTextExtents(Lang.Get("vsslssmod:nutrition-sort-" + key)).Width) / guiScale) + 14);
-        var title = Lang.Get("vsslssmod:nutrition-handbook-title");
-        var titleFont = CairoFont.WhiteSmallText();
-        titleFont.UnscaledFontsize *= Math.Min(1, Math.Max(1, width - 82 - 2 * sortWidth - 24) * guiScale
-            / Math.Max(1, titleFont.GetTextExtents(title).Width));
         var composer = api.Gui.CreateCompo("vsslssmod-nutrition-handbook", root)
             .AddShadedDialogBG(ElementBounds.Fill)
             .AddDialogTitleBar(title, () => TryClose(), titleFont)
             .AddTextInput(ElementBounds.Fixed(16, 42, width - 32, 30), value => { search = value.Trim(); Filter(); }, CairoFont.TextInput(), "nutrition-search");
         composer.AddToggleButton(Lang.Get("vsslssmod:nutrition-sort-content"), sortFont, _ => Sort(true),
-                ElementBounds.Fixed(width - 82 - 2 * sortWidth - 4, 4, sortWidth, 22), "nutrition-sort-content")
+                ElementBounds.Fixed(controlsRight - 3 * sortWidth - 8, 4, sortWidth, 22), "nutrition-sort-content")
             .AddToggleButton(Lang.Get("vsslssmod:nutrition-sort-name"), sortFont.Clone(), _ => Sort(false),
-                ElementBounds.Fixed(width - 82 - sortWidth, 4, sortWidth, 22), "nutrition-sort-name");
+                ElementBounds.Fixed(controlsRight - 2 * sortWidth - 4, 4, sortWidth, 22), "nutrition-sort-name")
+            .AddToggleButton(Lang.Get("vsslssmod:nutrition-edible"), sortFont.Clone(), value => { edibleOnly = value; Filter(); },
+                ElementBounds.Fixed(controlsRight - sortWidth, 4, sortWidth, 22), "nutrition-edible");
         composer.AddInteractiveElement(new CategoryTabs(api, tabs, tabFont,
             ElementBounds.Fixed(-tabWidth, 42, tabWidth, height - 58), tabHeight,
             (index, _) => { category = Categories[index]; Filter(); }), "nutrition-categories");
@@ -152,9 +189,13 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         if (SingleComposer is null || clip is null) return;
         SingleComposer.GetToggleButton("nutrition-sort-content").SetValue(sortByContent);
         SingleComposer.GetToggleButton("nutrition-sort-name").SetValue(!sortByContent);
+        SingleComposer.GetToggleButton("nutrition-edible").SetValue(edibleOnly);
         var index = Array.FindIndex(Nutrients.All, n => n.Id == category);
+        var pieSearch = search.Replace("派", "馅饼", StringComparison.Ordinal);
         var matches = entries.Where(entry =>
-            (search.Length == 0 || entry.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            (!edibleOnly || entry.Edible)
+            && (search.Length == 0 || entry.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                || pieSearch != search && entry.Slot.Itemstack!.Block is BlockPie && entry.Name.Contains(pieSearch, StringComparison.CurrentCultureIgnoreCase)
                 || entry.Slot.Itemstack!.Collectible.Code.ToString().Contains(search, StringComparison.OrdinalIgnoreCase))
             && (category == "all" || category == "water" && entry.Water > 0
                 || index >= 0 && entry.Known[index] && entry.Nutrients[index] > 0));
@@ -177,7 +218,7 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     public override void OnMouseDown(MouseEvent args)
     {
         // These controls share the title bar; consume their clicks before movable-window dragging.
-        foreach (var key in new[] { "nutrition-sort-content", "nutrition-sort-name" })
+        foreach (var key in new[] { "nutrition-sort-content", "nutrition-sort-name", "nutrition-edible" })
         {
             var button = SingleComposer?.GetToggleButton(key);
             if (button?.IsPositionInside(args.X, args.Y) != true) continue;
@@ -220,8 +261,93 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     }
 
     // Null/empty means excluded from the native handbook (including obsolete mod items).
-    internal static ItemStack? PreviewStack(CollectibleObject collectible, ICoreClientAPI api)
-        => collectible.GetHandBookStacks(api)?.FirstOrDefault()?.Clone();
+    internal static IEnumerable<ItemStack> PreviewStacks(CollectibleObject collectible, ICoreClientAPI api)
+        => (collectible.GetHandBookStacks(api) ?? [])
+            .Select(stack => stack.Clone());
+
+    internal static bool IsEdible(ItemSlot slot, IWorldAccessor world, EntityPlayer player)
+    {
+        if (slot.Itemstack is not { } stack) return false;
+        if (stack.Block is BlockMeal meal)
+        {
+            var servings = FoodCatalog.MealServings(meal, world, stack);
+            return float.IsFinite(servings) && servings > 0 && meal.GetNonEmptyContents(world, stack).Length > 0
+                && (meal is not BlockPie pie || stack.Attributes.GetAsInt("pieSize") == 1 && pie.State != "raw");
+        }
+        if (stack.Block is BlockLiquidContainerBase container && !container.IsEmpty(stack))
+            return container.CanDrinkFrom && container.GetNutritionPropertiesPerLitre(world, stack, player) is not null;
+        // Liquid portions are listed per litre and consumed from a suitable drinking vessel.
+        if (BlockLiquidContainerBase.GetContainableProps(stack) is { } liquid)
+            return float.IsFinite(liquid.ItemsPerLitre) && liquid.ItemsPerLitre > 0
+                && (liquid.NutritionPropsPerLitre is not null || World.WaterQuality.IsWater(stack)
+                    || stack.Collectible.GetNutritionProperties(world, stack, player) is not null);
+        return stack.Collectible.GetNutritionProperties(world, stack, player) is not null;
+    }
+
+    internal static (FoodDose Dose, string Basis) PreviewNutrition(FoodCatalog foods, IWorldAccessor world,
+        EntityPlayer player, ItemStack stack)
+    {
+        if (stack.Block is BlockMeal meal)
+        {
+            var servings = FoodCatalog.MealServings(meal, world, stack);
+            var contents = meal.GetNonEmptyContents(world, stack);
+            var dose = new FoodDose();
+            if (float.IsFinite(servings) && servings > 0 && contents.Length > 0)
+                dose.Add(foods.MealComposition(world, stack, contents,
+                    world.Api.GetCookingRecipe(stack.Attributes.GetString("recipeCode")) is null),
+                    Math.Min(stack.Block is BlockPie ? .25 : 1, servings));
+            return (dose, stack.Block is BlockPie ? "nutrition-per-pie-slice" : "nutrition-per-portion");
+        }
+        if (stack.Block is BlockLiquidContainerBase container)
+        {
+            var liquid = container.GetContent(stack);
+            var props = liquid is null ? null : BlockLiquidContainerBase.GetContainableProps(liquid);
+            return (props is { ItemsPerLitre: > 0 } && float.IsFinite(props.ItemsPerLitre)
+                ? foods.Composition(liquid!, 1, true, world, player) : new FoodDose(), "nutrition-per-litre");
+        }
+        var litres = BlockLiquidContainerBase.GetContainableProps(stack) is { ItemsPerLitre: > 0 };
+        return (foods.Composition(stack, 1, litres, world, player), litres ? "nutrition-per-litre" : "nutrition-per-portion");
+    }
+
+    internal static IEnumerable<ItemStack> PiePreviews(ICoreClientAPI api, BlockPie block,
+        List<ItemStack> crusts, ItemStack filling)
+    {
+        // The native handbook lists pies by recipe page. Show baked single-filling slices with each dough.
+        var recipes = BlockPie.GetHandbookRecipes(api, [.. crusts, filling]);
+        foreach (var recipe in recipes)
+        {
+            if (recipe.Ingredients is not { } ingredients) continue;
+            var fillingOption = ingredients.First(i => i.Code == "filling").ValidStacks
+                .FirstOrDefault(option => option.ResolvedItemstack?.Collectible == filling.Collectible);
+            if (fillingOption is null) continue;
+            foreach (var dough in ingredients.First(i => i.Code == "dough").ValidStacks)
+            {
+                var bottom = dough.ResolvedItemstack!.Clone();
+                bottom.StackSize = dough.StackSize;
+                var portion = filling.Clone();
+                portion.StackSize = fillingOption.StackSize;
+                var pie = new ItemStack(block);
+                ItemStack[] contents = [bottom, portion, portion, portion, portion, null!];
+                block.SetContents(pie, contents);
+                pie.Attributes.SetInt("pieSize", 1);
+                pie.Attributes.SetFloat("quantityServings", .25f);
+                pie.Attributes.SetInt("bakeLevel", 2);
+                pie.TempAttributes.SetString("nutritionRecipePage", "handbook-mealrecipe-" + recipe.Code + "-pie");
+                yield return pie;
+
+                var top = ingredients.First(i => i.Code == "crust").ValidStacks
+                    .FirstOrDefault(option => option.ResolvedItemstack?.Collectible == bottom.Collectible);
+                if (top is null) continue;
+                var covered = pie.Clone();
+                covered.TempAttributes.SetString("nutritionRecipePage", pie.TempAttributes.GetString("nutritionRecipePage"));
+                contents[5] = bottom.Clone();
+                contents[5].StackSize = top.StackSize;
+                block.SetContents(covered, contents);
+                yield return covered;
+            }
+            yield break; // A filling can appear on several equivalent native recipe pages.
+        }
+    }
 
     private RichTextComponentBase[] SummaryComponents(Entry entry, CairoFont font, bool measure = false)
     {
@@ -244,7 +370,8 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     private void OpenRecipe(ItemStack stack)
     {
         if (api.LinkProtocols?.TryGetValue("handbook", out var open) != true || open is null) return;
-        var page = stack.Collectible.GetCollectibleInterface<IHandBookPageCodeProvider>()?.HandbookPageCodeForStack(api.World, stack)
+        var page = stack.TempAttributes.GetString("nutritionRecipePage")
+            ?? stack.Collectible.GetCollectibleInterface<IHandBookPageCodeProvider>()?.HandbookPageCodeForStack(api.World, stack)
             ?? GuiHandbookItemStackPage.PageCodeForStack(stack);
         // Defer navigation until the mouse event has finished traversing this composer.
         api.Event.EnqueueMainThreadTask(() =>

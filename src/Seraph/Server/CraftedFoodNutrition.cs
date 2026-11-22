@@ -27,7 +27,7 @@ internal static class CraftedFoodNutrition
                 || !FoodMicronutrients.ValidReserveScale(p.MicroReserveScale)
                 || !double.IsFinite(p.SodiumMgPer100G) || p.SodiumMgPer100G < 0
                 || !double.IsFinite(p.PotassiumMgPer100G) || p.PotassiumMgPer100G < 0
-                || FoodMicronutrients.Daily.Keys.Any(k => !p.MicroPer100G.ContainsKey(k))) return null;
+                || FoodCatalog.ValidateProfiles([p]) is not null) return null;
             return p;
         }
         catch (JsonException) { return null; }
@@ -118,9 +118,11 @@ internal static class CraftedFoodNutrition
         Write(output, source);
     }
 
-    private static void Write(ItemStack stack, FoodProfile profile)
+    internal static void Write(ItemStack stack, FoodProfile profile)
     {
         profile.EnergyKJPer100G = FoodGroupFallback.EnergyPer100G(profile);
-        stack.Attributes.SetString(Key, JsonSerializer.Serialize(profile));
+        var json = JsonSerializer.Serialize(profile);
+        if (json.Length > 12000) throw new ArgumentException("Food composition exceeds metadata budget.");
+        stack.Attributes.SetString(Key, json);
     }
 }

@@ -182,6 +182,7 @@ internal static class FoodChecks
         SourcedCatalogChecks();
         ReleaseFoodChecks.Run(mod);
         FoodCoverageChecks.Run(mod);
+        PieNutritionChecks.Run();
         Console.WriteLine("PASS native food groups, macro energy, explicit profiles, v1 units, liquid portions and cooked dishes");
     }
 

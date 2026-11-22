@@ -61,7 +61,7 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         var basis = "food-basis-item";
         if (stack.Block is BlockMeal meal)
         {
-            var servings = meal.GetQuantityServings(world, stack);
+            var servings = FoodCatalog.MealServings(meal, world, stack);
             var contents = meal.GetNonEmptyContents(world, stack);
             if (!float.IsFinite(servings) || servings <= 0 || contents.Length == 0) return;
             basis = "food-basis-meal";

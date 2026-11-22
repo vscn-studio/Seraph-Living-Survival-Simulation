@@ -4,6 +4,9 @@ using System.Runtime.CompilerServices;
 using Cairo;
 using Path = System.IO.Path;
 using Seraph.Client;
+using Seraph.Server;
+using Vintagestory.API.Datastructures;
+using Vintagestory.GameContent;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -11,6 +14,22 @@ using Vintagestory.API.Config;
 internal static class NutritionHandbookChecks
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+    private sealed class AddonFilling : Item
+    {
+        public override List<ItemStack> GetHandBookStacks(ICoreClientAPI capi)
+        {
+            var plain = new ItemStack(this);
+            var seasoned = plain.Clone();
+            seasoned.Attributes.SetBool("seasoned", true);
+            return [plain, seasoned, plain.Clone()];
+        }
+    }
+    private sealed class InedibleItem : Item
+    {
+        public override FoodNutritionProperties? GetNutritionProperties(IWorldAccessor? world, ItemStack? stack,
+            Vintagestory.API.Common.Entities.Entity? entity) => null;
+    }
+    private sealed class DrinkingVessel : BlockLiquidContainerBase { }
     internal static void Run(string nativeGame)
     {
         Require(!FoodKnowledgeCompatibility.ShouldList(survival: true, known: false),
@@ -21,7 +40,12 @@ internal static class NutritionHandbookChecks
             "Known food, absent optional compatibility, or non-survival mode was hidden.");
         System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Context).Assembly, (name, _, _) =>
             System.Runtime.InteropServices.NativeLibrary.Load(Path.Combine(nativeGame, "Lib", name == "nanosvg" ? "nanosvg.dll" : "libcairo-2.dll")));
-        var logger = (ILogger)RoutingProxy.Make(typeof(ILogger), (_, _) => null);
+        var diagnostics = new List<string>();
+        var logger = (ILogger)RoutingProxy.Make(typeof(ILogger), (method, args) => {
+            if (method.Name == "Debug" && args is [string format, object[] values])
+                diagnostics.Add(string.Format(format, values));
+            return null;
+        });
         foreach (var locale in new[] { "en", "zh-cn" })
         {
             var translation = new TranslationService(locale, logger, null!, EnumLinebreakBehavior.AfterWord);
@@ -88,22 +112,122 @@ internal static class NutritionHandbookChecks
             if (m.Name == "EnqueueMainThreadTask") tasks.Enqueue((Action)a![0]!);
             return Default(m);
         });
+        var dough = new Item { Code = new("game:dough-spelt"), ItemId = 1, CreativeInventoryTabs = ["food"],
+            CollectibleBehaviors = [], Attributes = JsonObject.FromJson("""{"inPieProperties":{"partType":"Crust","texture":"game:test"}}""") };
+        var onion = new Item { Code = new("game:vegetable-onion"), ItemId = 2, CreativeInventoryTabs = ["food"],
+            NutritionProps = new() { FoodCategory = EnumFoodCategory.Vegetable, Satiety = 100 },
+            CollectibleBehaviors = [], Attributes = JsonObject.FromJson("""{"inPieProperties":{"partType":"Filling","texture":"game:test"}}""") };
+        var baked = new BlockPie { Code = new("game:pie-perfect"), BlockId = 1, Variant = new(new Dictionary<string, string> { ["state"] = "perfect" }),
+            CollectibleBehaviors = [], Attributes = JsonObject.FromJson("""{"handbook":{"exclude":true}}""") };
+        var playerEntity = new EntityPlayer();
+        var player = FixtureClientPlayer.Make(playerEntity);
+        var addonFilling = new AddonFilling { Code = new("addon:peppers"), ItemId = 3,
+            NutritionProps = new() { FoodCategory = EnumFoodCategory.Vegetable, Satiety = 100 },
+            CollectibleBehaviors = [], Attributes = onion.Attributes };
+        var milk = new Item { Code = new("game:milkportion"), ItemId = 4, CollectibleBehaviors = [], Attributes = JsonObject.FromJson("""
+            {"waterTightContainerProps":{"itemsPerLitre":100,"nutritionPropsPerLitre":{"satiety":150,"foodcategory":"Dairy"}}}
+            """) };
+        Item[] items = [dough, onion, addonFilling, milk];
+        var world = RoutingProxy.Make(typeof(IClientWorldAccessor), (m, a) => m.Name switch {
+            "get_Api" => api, "get_Items" => items, "get_Blocks" => new Block[] { baked }, "get_Player" => player,
+            "GetItem" => items.FirstOrDefault(i => a![0] is int id ? i.ItemId == id : i.Code.Equals(a[0])),
+            "GetBlock" => baked, _ => Default(m)
+        });
+        var recipes = new RecipeRegistrySystem();
+        var loader = RoutingProxy.Make(typeof(IModLoader), (m, _) => m.Name == "GetModSystem"
+            && m.GetGenericArguments()[0] == typeof(RecipeRegistrySystem) ? recipes : Default(m));
         api = (ICoreClientAPI)RoutingProxy.Make(typeof(ICoreClientAPI), (m, _) => m.Name switch {
-            "get_Gui" => gui, "get_Render" => render, "get_Logger" => logger, "get_Input" => inputApi,
+            "get_World" => world, "get_ModLoader" => loader, "get_Gui" => gui, "get_Render" => render, "get_Logger" => logger, "get_Input" => inputApi,
             "get_ClassRegistry" => registry, "get_LinkProtocols" => links, "get_Event" => events, _ => Default(m)
         });
+        foreach (var collectible in items.Cast<CollectibleObject>().Append(baked))
+            typeof(CollectibleObject).GetField("api", All)!.SetValue(collectible, api);
+        Require(!NutritionHandbookDialog.IsEdible(new DummySlot(new ItemStack(dough)), (IWorldAccessor)world, playerEntity),
+            "Dough was marked directly edible from its nutrition profile.");
+        var blocked = new InedibleItem { Code = new("addon:inedible"), NutritionProps = onion.NutritionProps };
+        Require(!NutritionHandbookDialog.IsEdible(new DummySlot(new ItemStack(blocked)), (IWorldAccessor)world, playerEntity),
+            "An addon's nutrition properties override was ignored.");
+        Require(NutritionHandbookDialog.IsEdible(new DummySlot(new ItemStack(milk)), (IWorldAccessor)world, playerEntity),
+            "Drinkable liquid portions were hidden.");
+        var ingredient = new Item { Code = new("addon:ingredient"), Attributes = JsonObject.FromJson("""
+            {"waterTightContainerProps":{"itemsPerLitre":100,"nutritionPropsPerLitreWhenInMeal":{"satiety":150,"foodcategory":"Grain"}}}
+            """) };
+        Require(!NutritionHandbookDialog.IsEdible(new DummySlot(new ItemStack(ingredient)), (IWorldAccessor)world, playerEntity),
+            "A meal-only liquid ingredient was marked drinkable.");
+        var vessel = new DrinkingVessel { Code = new("addon:cup"), BlockId = 2, CollectibleBehaviors = [],
+            Attributes = JsonObject.FromJson("""{"canDrinkFrom":true}""") };
+        typeof(CollectibleObject).GetField("api", All)!.SetValue(vessel, api);
+        var cup = new ItemStack(vessel);
+        Require(!NutritionHandbookDialog.IsEdible(new DummySlot(cup), (IWorldAccessor)world, playerEntity),
+            "An empty drinking vessel was marked edible.");
+        vessel.SetContent(cup, new ItemStack(milk, 100));
+        Require(NutritionHandbookDialog.IsEdible(new DummySlot(cup), (IWorldAccessor)world, playerEntity),
+            "A filled drinking vessel was hidden.");
+        vessel.Attributes = JsonObject.FromJson("""{"canDrinkFrom":false}""");
+        Require(!NutritionHandbookDialog.IsEdible(new DummySlot(cup), (IWorldAccessor)world, playerEntity),
+            "A storage-only liquid container was marked drinkable.");
         icons = new IconUtil(api);
         var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
         var type = typeof(SeraphClientBridge).Assembly.GetType("Seraph.Client.NutritionHandbookDialog", true)!;
         using var dialog = (GuiDialog)Activator.CreateInstance(type, All, null, [api, bridge], null)!;
         Require(dialog.DrawOrder < 0.2, "The native handbook must render above the nutrition handbook.");
         dialog.TryOpen();
-        var previewMethod = type.GetMethod("PreviewStack", All)!;
         var obsolete = new Item { Code = new("primitivesurvival:fishfillet-raw"), CreativeInventoryTabs = [] };
-        Require(previewMethod.Invoke(null, [obsolete, api]) is null, "Obsolete food with no native handbook stack must not be manufactured into a preview.");
-        var validFood = new Item { Code = new("test:fish"), CreativeInventoryTabs = ["food"] };
-        Require(previewMethod.Invoke(null, [validFood, api]) is ItemStack, "Normal handbook food must remain listed.");
+        Require(!NutritionHandbookDialog.PreviewStacks(obsolete, api).Any(), "Hidden foods must stay excluded.");
         var entries = (IList)type.GetField("entries", All)!.GetValue(dialog)!;
+        var catalog = System.Text.Json.JsonSerializer.Deserialize<FoodCatalog>(
+            File.ReadAllText("assets/vsslssmod/config/foods.json"))!;
+        typeof(SeraphClientBridge).GetProperty("Foods", All)!.SetValue(bridge, catalog);
+        foreach (var locale in new[] { "en", "zh-cn" })
+        {
+            Lang.ChangeLanguage(locale);
+            type.GetMethod("BuildEntries", All)!.Invoke(dialog, [bridge]);
+            Require(entries.Count == 10, "Expected four ingredient samples and six baked pies. " + string.Join(" ", diagnostics));
+            Call("Filter");
+            Require(Count() == 9 && dialog.SingleComposer.GetToggleButton("nutrition-edible").On,
+                "The edible filter must start pressed and hide dough.");
+            var input = dialog.SingleComposer.GetTextInput("nutrition-search");
+            input.SetValue("game:dough-spelt");
+            Require(Count() == 0, "Searching bypassed the edible filter.");
+            ClickButton("nutrition-edible");
+            Require(Count() == 1 && !dialog.SingleComposer.GetToggleButton("nutrition-edible").On,
+                "Disabling the filter must reveal the matching ingredient.");
+            Call("Compose");
+            Require(!dialog.SingleComposer.GetToggleButton("nutrition-edible").On && Count() == 1,
+                "Recomposing reset the user's edible filter.");
+            ClickButton("nutrition-edible");
+            input = dialog.SingleComposer.GetTextInput("nutrition-search");
+            input.SetValue(locale == "en" ? "Onion pie" : "洋葱派");
+            Require(Count() == 2, "Search missed native onion pie variants in " + locale);
+            var energies = new List<double>();
+            foreach (var row in (Array)type.GetField("displayed", All)!.GetValue(dialog)!)
+            {
+                var slot = (DummySlot)row.GetType().GetProperty("Slot")!.GetValue(row)!;
+                var contents = baked.GetNonEmptyContents((IWorldAccessor)world, slot.Itemstack);
+                var wholeStack = slot.Itemstack!.Clone();
+                wholeStack.Attributes.SetInt("pieSize", 4);
+                Require(!NutritionHandbookDialog.IsEdible(new DummySlot(wholeStack), (IWorldAccessor)world, playerEntity),
+                    "A whole pie that needs cutting was marked directly edible.");
+                var raw = new BlockPie { Code = new("game:pie-raw"), BlockId = 3,
+                    Variant = new(new Dictionary<string, string> { ["state"] = "raw" }), CollectibleBehaviors = [] };
+                var rawSlice = new ItemStack(raw);
+                raw.SetContents(rawSlice, contents);
+                rawSlice.Attributes.SetInt("pieSize", 1);
+                Require(!NutritionHandbookDialog.IsEdible(new DummySlot(rawSlice), (IWorldAccessor)world, playerEntity),
+                    "A raw pie slice was marked edible.");
+                Require(contents.All(i => i.StackSize == 2) && contents.Length is 5 or 6, "Wrong native ingredient quantities.");
+                var energy = (double)row.GetType().GetProperty("Energy")!.GetValue(row)!;
+                var whole = catalog.MealComposition((IWorldAccessor)world, slot.Itemstack!, contents, true);
+                Require(energy > 0 && Math.Abs(energy - whole.EnergyKJ / 4) < 1e-6, "Wrong pie slice nutrition.");
+                energies.Add(energy);
+                type.GetMethod("OpenRecipe", All)!.Invoke(dialog, [slot.Itemstack]);
+                tasks.Dequeue()();
+                Require(openedLink == "handbook://handbook-mealrecipe-mixed-vegetable-pie", "Wrong native pie recipe page.");
+            }
+            Require(energies.Distinct().Count() == 2, "Top crust did not change slice nutrition.");
+            entries.Clear();
+            input.SetValue("");
+        }
         var entryType = type.GetNestedType("Entry", All)!;
         for (var i = 0; i < 200; i++)
         {
@@ -116,11 +240,17 @@ internal static class NutritionHandbookChecks
                 [preview, "Food " + i, new KeyValuePair<string, string>[] {
                     new("", "Per portion"), new("water", "Water 50 mL"), new("carbohydrate", "Carbohydrate 10 g"),
                     new("protein", "Protein 5 g"), new("calcium", "Calcium 1 %")
-                 }, i / 1000d + .01, (double)i, nutrients, known], null));
+                 }, i / 1000d + .01, (double)i, nutrients, known, true], null));
         }
         void Call(string method) => type.GetMethod(method, All)!.Invoke(dialog, null);
         void Require(bool ok, string message) { if (!ok) throw new Exception(message); }
         int Count() => ((Array)type.GetField("displayed", All)!.GetValue(dialog)!).Length;
+        void ClickButton(string key)
+        {
+            var button = dialog.SingleComposer.GetToggleButton(key);
+            var click = new MouseEvent((int)(button.Bounds.renderX + 4), (int)(button.Bounds.renderY + 4), EnumMouseButton.Left, 0);
+            dialog.OnMouseDown(click); dialog.OnMouseUp(click);
+        }
         foreach (var locale in new[] { "en", "zh-cn" })
         foreach (var scale in new[] { 1d, 1.25, 1.5 })
         foreach (var size in new[] { (1280, 720), (800, 480), (540, 400) })
@@ -134,20 +264,23 @@ internal static class NutritionHandbookChecks
             var composer = dialog.SingleComposer;
             var contentSort = composer.GetToggleButton("nutrition-sort-content");
             var nameSort = composer.GetToggleButton("nutrition-sort-name");
+            var edible = composer.GetToggleButton("nutrition-edible");
             Require(contentSort.Bounds.fixedX + contentSort.Bounds.fixedWidth < nameSort.Bounds.fixedX
-                && nameSort.Bounds.fixedX + nameSort.Bounds.fixedWidth <= composer.Bounds.fixedWidth - 70,
-                "Sort buttons overlap the native fixed/movable menu in the title bar.");
+                && nameSort.Bounds.fixedX + nameSort.Bounds.fixedWidth < edible.Bounds.fixedX
+                && contentSort.Bounds.fixedX >= 16
+                && edible.Bounds.fixedX + edible.Bounds.fixedWidth <= composer.Bounds.fixedWidth - 16
+                && edible.Bounds.fixedY == 4 && nameSort.Bounds.fixedY == 4 && contentSort.Bounds.fixedY == 4
+                && edible.Bounds.fixedX + edible.Bounds.fixedWidth <= composer.Bounds.fixedWidth - 82
+                && edible.Bounds.fixedY + edible.Bounds.fixedHeight < composer.GetTextInput("nutrition-search").Bounds.fixedY,
+                "Handbook buttons overlap the title controls, search input or each other.");
             Require(composer.GetDynamicText("food-name-0").GetText() == "Food 0", "Default order must be by name.");
             Require(composer.GetToggleButton("nutrition-sort-name").On && !composer.GetToggleButton("nutrition-sort-content").On,
                 "Only the default name sort must appear pressed.");
-            void ClickSort(string key)
-            {
-                var button = composer.GetToggleButton(key);
-                var click = new MouseEvent((int)(button.Bounds.renderX + 4), (int)(button.Bounds.renderY + 4), EnumMouseButton.Left, 0);
-                dialog.OnMouseDown(click); dialog.OnMouseUp(click);
-            }
-            ClickSort("nutrition-sort-content");
-            ClickSort("nutrition-sort-content");
+            Require(edible.On, "Edible filter lost its pressed state after resizing.");
+            ClickButton("nutrition-edible");
+            Require(!edible.On && Count() == 200 && nameSort.On, "Edible filter changed the sort state.");
+            ClickButton("nutrition-sort-content");
+            ClickButton("nutrition-sort-content");
             Require(composer.GetToggleButton("nutrition-sort-content").On && !composer.GetToggleButton("nutrition-sort-name").On,
                 "Repeated clicks must keep the selected sort pressed and the other released.");
             Require(composer.GetDynamicText("food-name-0").GetText() == "Food 199", "All-food content order must use energy descending.");
@@ -158,7 +291,9 @@ internal static class NutritionHandbookChecks
             Require(emphasized.Length == 1 && emphasized[0].DisplayText == "Carbohydrate 10 g"
                 && emphasized[0].Font.Color[0] == 1 && emphasized[0].Font.Color[1] < .5,
                 "Only the selected nutrient text and amount must be bold red.");
-            ClickSort("nutrition-sort-name");
+            ClickButton("nutrition-sort-name");
+            Require(!edible.On, "Sorting reset the edible filter.");
+            ClickButton("nutrition-edible");
             Require(composer.GetToggleButton("nutrition-sort-name").On && !composer.GetToggleButton("nutrition-sort-content").On,
                 "Switching sort must transfer the pressed state.");
             Require(composer.GetDynamicText("food-name-0").GetText() == "Food 0", "Name button must restore alphabetical order.");
@@ -237,6 +372,6 @@ internal static class NutritionHandbookChecks
         }
         dialog.OnGuiClosed();
         Require(dialog.SingleComposer is null, "Closing the handbook retains GUI textures.");
-        Console.WriteLine("PASS native Cairo nutrition window in 2 languages x 3 scales x 3 viewport sizes: external left tabs, all category clicks, search, nutrient filters, empty results, virtual scrolling, dynamic icons and disposal (mock GPU)");
+        Console.WriteLine("PASS native Cairo nutrition window in 2 languages x 3 scales x 3 viewport sizes: edible toggle, ingredient/meal/drink classification, title-bar buttons, tabs, search, filters, scrolling and disposal (mock GPU)");
     }
 }

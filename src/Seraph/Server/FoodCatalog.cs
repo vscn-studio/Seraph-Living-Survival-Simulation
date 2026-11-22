@@ -63,7 +63,11 @@ public sealed class FoodCatalog
         if (CategoryBaselines is null || CategoryBaselines.Count != 5
             || new[] { "Fruit", "Vegetable", "Grain", "Protein", "Dairy" }.Any(k => !CategoryBaselines.ContainsKey(k)))
             return "Missing category reference composition.";
-        foreach (var p in Foods.Concat(CategoryBaselines.Values))
+        return ValidateProfiles(Foods.Concat(CategoryBaselines.Values));
+    }
+    internal static string? ValidateProfiles(IEnumerable<FoodProfile> profiles)
+    {
+        foreach (var p in profiles)
             if (p is null || p.Codes is null || p.Codes.Length is 0 or > 64
                 || p.Codes.Any(c => string.IsNullOrWhiteSpace(c) || c.Length > 128 || !c.Contains(':'))
                 || !double.IsFinite(p.Density) || p.Density is <= 0 or > 5
@@ -116,13 +120,7 @@ public sealed class FoodCatalog
             dose.Mapped = true; dose.Source = "Actual cooking water volume"; return dose;
         }
         if (Excluded(dose.Code)) return dose;
-        if (dose.Code.StartsWith("rusticcookery:meatslab-", StringComparison.Ordinal))
-        {
-            // Verified SlabSlicing contract: six pieces when whole, explicit remaining pieces after cutting.
-            var pieces = stack.Attributes.GetInt("pieces", 6);
-            if (pieces is < 1 or > 6) throw new InvalidDataException("Invalid meat slab pieces.");
-            quantity *= pieces / 6d;
-        }
+        quantity = EdibleQuantity(stack, quantity);
         var native = stack.Collectible.GetNutritionProperties(world!, stack, entity!);
         var liquid = BlockLiquidContainerBase.GetContainableProps(stack);
         dose.PathogenDose = PathogenLoads.Scale(World.PathogenMetadata.Read(stack),
@@ -240,11 +238,29 @@ public sealed class FoodCatalog
         ApplySpoilageRetention(dose);
         dose.Mapped = true; return dose;
     }
+    internal static double EdibleQuantity(ItemStack stack, double quantity)
+    {
+        if (!stack.Collectible.Code.ToString().StartsWith("rusticcookery:meatslab-", StringComparison.Ordinal)) return quantity;
+        // Verified SlabSlicing contract: six pieces when whole, explicit remaining pieces after cutting.
+        var pieces = stack.Attributes.GetInt("pieces", 6);
+        if (pieces is < 1 or > 6) throw new InvalidDataException("Invalid meat slab pieces.");
+        return quantity * pieces / 6d;
+    }
+    internal static float MealServings(BlockMeal block, IWorldAccessor world, ItemStack meal)
+        // Whole pies retain the complete ingredient list and omit quantityServings until sliced.
+        => block is BlockPie && !meal.Attributes.HasAttribute("quantityServings")
+            ? meal.Attributes.GetAsInt("pieSize") / 4f : block.GetQuantityServings(world, meal);
+
     internal FoodDose MealComposition(IWorldAccessor world, ItemStack meal, ItemStack[] contents, bool mulwithStackSize)
     {
         var dose = new FoodDose();
         var ingredients = world.Api.GetCookingRecipe(meal.Attributes.GetString("recipeCode"))?.Ingredients?.Select(i => i.Clone()).ToList();
-        var cooked = ingredients is not null || meal.Block is BlockPie && meal.Collectible.LastCodePart() is "perfect" or "charred";
+        var bakeLevel = meal.Block is BlockPie ? meal.Collectible.LastCodePart() switch
+        {
+            "raw" => 0, "partbaked" => 1, "perfect" => 2, "charred" => 3,
+            _ => Math.Clamp(meal.Attributes.GetAsInt("bakeLevel"), 0, 3)
+        } : 0;
+        var cooked = ingredients is not null || bakeLevel >= 2;
         var retained = RusticFoodBridge.AddRetained(this, world, meal, dose);
         foreach (var stack in retained ? Array.Empty<ItemStack>() : contents)
         {
@@ -262,7 +278,11 @@ public sealed class FoodCatalog
             { dose.HasUnmapped = true; continue; }
             var amount = liquid is null ? quantity : mulwithStackSize ? quantity / (double)liquid.ItemsPerLitre
                 : quantity * (ingredient?.PortionSizeLitres ?? 1);
-            dose.Add(Composition(stack, amount, liquid is not null, world, inMeal: true, cooked: cooked, multi: cooked && contents.Count(s => s is not null) > 1));
+            var part = Composition(stack, amount, liquid is not null, world, inMeal: true, cooked: cooked,
+                multi: cooked && contents.Count(s => s is not null) > 1);
+            if (bakeLevel > 0 && IsPieCrust(stack, part))
+                BakeCrust(part, bakeLevel);
+            dose.Add(part);
         }
         // New Rustic servings retain the exact flour. Earlier bowls only retained
         // roux presence: use the documented one-flour/six-servings recipe analogue,
@@ -290,6 +310,7 @@ public sealed class FoodCatalog
         dose.EntericHazard += SpoilageHazard(dose.Spoilage);
         ApplySpoilageRetention(dose);
         dose.PathogenDose = PathogenLoads.Add(dose.PathogenDose, World.PathogenMetadata.Read(meal));
+        dose.Code = meal.Collectible.Code.ToString();
         var servingUnits = RusticFoodBridge.ServingUnits(meal);
         if (servingUnits != 1)
         {
@@ -297,6 +318,21 @@ public sealed class FoodCatalog
             return perNativeServing;
         }
         return dose;
+    }
+    private static bool IsPieCrust(ItemStack stack, FoodDose part)
+    {
+        var role = stack.ItemAttributes?["inPieProperties"]["partType"].AsString();
+        return role is null ? part.Preparation == "dough" : role.Equals("crust", StringComparison.OrdinalIgnoreCase);
+    }
+    private static void BakeCrust(FoodDose crust, int bakeLevel)
+    {
+        // Native pies retain their original dough stacks. Use the catalog's bread moisture
+        // benchmark for a finished crust and bracket it with wetter/drier baking stages.
+        var moistureLimit = bakeLevel switch { 1 => .50, 2 => .327, _ => .20 };
+        var dryGrams = Math.Max(0, crust.MassG - crust.WaterL * 1000);
+        var retainedWaterG = Math.Min(crust.WaterL * 1000, dryGrams * moistureLimit / (1 - moistureLimit));
+        crust.WaterL = retainedWaterG / 1000;
+        crust.MassG = dryGrams + retainedWaterG;
     }
     internal static double SpoilageFraction(IWorldAccessor world, IEnumerable<ItemStack> stacks)
     {
@@ -385,6 +421,7 @@ internal sealed partial class ServerCoordinator
             ?? throw new InvalidDataException("Missing food composition catalog.");
         if (foods.Validate() is { } error) throw new InvalidDataException(error);
         if (System.Text.Json.JsonSerializer.Serialize(foods).Length > 1048576) throw new InvalidDataException("Food catalog exceeds network budget.");
+        AddonOwner?.ApplyFoodRegistrations(this);
         api.Logger.Notification("[vsslssmod] Independent composition catalog loaded: {0} profiles.", foods.Foods.Length);
     }
     internal FoodDose FoodComposition(ItemStack stack, double quantity, bool litres = false)

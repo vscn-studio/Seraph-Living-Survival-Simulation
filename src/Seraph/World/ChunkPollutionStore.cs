@@ -89,7 +89,8 @@ internal sealed partial class ChunkPollutionStore : IDisposable
     private readonly Dictionary<PollutionChunk, Column> columns = new();
     private readonly PriorityQueue<(PollutionChunk Key, Column Column), long> captureDue = new();
     private readonly PriorityQueue<(PollutionChunk Key, Column Column), long> simulationDue = new();
-    private readonly record struct BlockSource(bool Manure, double Chemical, bool Fresh, bool Salt, bool Forest, bool Vegetation, double Flame, double Metals);
+    private readonly record struct BlockSource(bool Manure, double Chemical, bool Fresh, bool Salt, bool Forest, bool Vegetation, double Flame, double Metals,
+        Api.PollutionSourceV1? Addon = null);
     private readonly Dictionary<int, BlockSource> sourceBlocks = new();
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<BlockEntity, FuelMemory> fuelMemory = new();
     private sealed class FuelMemory { internal BurningFuel Fuel; }
@@ -483,8 +484,9 @@ internal sealed partial class ChunkPollutionStore : IDisposable
                     && !code.Path.Contains("extinct", StringComparison.Ordinal) && !code.Path.Contains("burnedout", StringComparison.Ordinal) ? .05 : 0;
             // Other mods can declare an actual waste source, without treating natural ore as pollution.
             const double metals = 0;
-            if (manure || chemical > 0 || salt || fresh || forest || vegetation || flame > 0 || metals > 0)
-                sourceBlocks[block.Id] = new(manure, chemical, fresh, salt, forest, vegetation, flame, metals);
+            Api.ApiData.Pollution.TryGetValue(block, out var addon);
+            if (manure || chemical > 0 || salt || fresh || forest || vegetation || flame > 0 || metals > 0 || addon is not null)
+                sourceBlocks[block.Id] = new(manure, chemical, fresh, salt, forest, vegetation, flame, metals, addon);
         }
     }
 
@@ -506,10 +508,10 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (!chunk.Unpack_ReadOnly()) { Next(job); return false; }
             palette.Clear(); chunk.Data.FuzzyListBlockIds(palette);
             job.ReadSolids = palette.Any(id => sourceBlocks.TryGetValue(id, out var s)
-                && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0));
+                && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0 || s.Addon is not null));
             // Flora and water presence are estimates. Exact reads are reserved for actual pollutants.
             job.SampleOnly = !palette.Any(id => sourceBlocks.TryGetValue(id, out var s)
-                && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0));
+                && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0 || s.Addon is not null));
             // Native FuzzyListBlockIds only lists solids. A null native fluid layer is empty;
             // other implementations use bounded public GetFluid reads instead.
             job.ReadFluids = FluidLayer?.DeclaringType?.IsInstanceOfType(chunk.Data) != true || FluidLayer.GetValue(chunk.Data) is not null;
@@ -531,12 +533,13 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             var id = job.ReadSolids ? chunk.Data.GetBlockId(index, BlockLayersAccess.Solid) : 0;
             if (job.ReadSolids && sourceBlocks.TryGetValue(id, out var source))
             {
-                var local = new PollutionLoad(source.Manure ? 1 : 0, 0, 0, 0, source.Chemical + source.Metals * .01);
+                var local = new PollutionLoad(source.Manure ? 1 : 0, 0, 0, 0, source.Chemical + source.Metals * .01)
+                    + (source.Addon?.Load ?? default);
                 if (source.Manure) job.Manure++;
                 job.Load += local;
-                if (local.Fecal > 0 || local.Chemical > 0)
+                if (local.Fecal > 0 || local.Chemical > 0 || source.Addon is not null)
                     AddSource(job, job.Key.X * 32 + index % 32, pair.Key * 32 + index / 1024,
-                        job.Key.Z * 32 + index / 32 % 32, local);
+                        job.Key.Z * 32 + index / 32 % 32, local, agents: source.Addon?.Pathogens);
                 job.Metals += source.Metals;
                 if (source.Flame > 0) { job.SourceIds.Add((job.Key.X * 32 + index % 32, pair.Key * 32 + index / 1024,
                         job.Key.Z * 32 + index / 32 % 32, 0));

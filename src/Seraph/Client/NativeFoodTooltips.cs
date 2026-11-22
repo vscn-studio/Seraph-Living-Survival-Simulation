@@ -15,6 +15,8 @@ internal sealed class NativeFoodTooltips : IDisposable
     {
         harmony.Patch(AccessTools.DeclaredMethod(typeof(CollectibleObject), nameof(CollectibleObject.GetHeldItemInfo)),
             postfix: new HarmonyMethod(typeof(NativeFoodTooltips), nameof(StripBase)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockPie), nameof(BlockPie.GetHeldItemInfo)),
+            postfix: new HarmonyMethod(typeof(NativeFoodTooltips), nameof(PieInfo)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockMeal), nameof(BlockMeal.GetContentNutritionFacts),
             [typeof(IWorldAccessor), typeof(ItemSlot), typeof(ItemStack[]), typeof(EntityAgent), typeof(bool), typeof(float), typeof(float)]),
             postfix: new HarmonyMethod(typeof(NativeFoodTooltips), nameof(StripMeal)));
@@ -23,6 +25,12 @@ internal sealed class NativeFoodTooltips : IDisposable
     }
     private static bool Ready(IWorldAccessor world) => world.Side == EnumAppSide.Client
         && world.Api.ModLoader.GetModSystem<SeraphModSystem>().ClientBridge?.Foods is not null;
+    private static void PieInfo(BlockPie __instance, ItemSlot inSlot, StringBuilder dsc, IWorldAccessor world, bool withDebugInfo)
+    {
+        // BlockPie builds its own description without invoking collectible behaviors.
+        __instance.CollectibleBehaviors?.OfType<FoodInfoBehavior>().FirstOrDefault()
+            ?.GetHeldItemInfo(inSlot, dsc, world, withDebugInfo);
+    }
     private static void BandageInfo(ItemSlot inSlot, StringBuilder dsc, IWorldAccessor world)
     {
         if (!TooltipText.IsMainThread || world.Side != EnumAppSide.Client || inSlot.Itemstack?.Collectible.Code is not { Domain: "game" } code

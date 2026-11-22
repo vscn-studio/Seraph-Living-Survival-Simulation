@@ -303,9 +303,13 @@ internal sealed partial class NativeWaterTransfer : IDisposable
             if (existing is null) return null;
             batch = existing.Mix(batch);
         }
-        var item = api.World.GetItem(new AssetLocation(batch.SaltGramsPerL > 5 ? "game:saltwaterportion" : "game:waterportion"));
-        if (item is null || BlockLiquidContainerBase.GetContainableProps(new ItemStack(item))?.ItemsPerLitre != props.ItemsPerLitre) return null;
-        var result = new ItemStack(item, currentCount + (int)count) { Attributes = (current ?? source).Attributes.Clone() };
+        var collectible = source.Collectible;
+        if (IsNativeWater(source))
+        {
+            collectible = api.World.GetItem(new AssetLocation(batch.SaltGramsPerL > 5 ? "game:saltwaterportion" : "game:waterportion"));
+            if (collectible is null || BlockLiquidContainerBase.GetContainableProps(new ItemStack(collectible))?.ItemsPerLitre != props.ItemsPerLitre) return null;
+        }
+        var result = new ItemStack(collectible, currentCount + (int)count) { Attributes = (current ?? source).Attributes.Clone() };
         // Fractional evaporation is a heating accumulator, not water identity or
         // an extra volume. Do not clone its pending charge into a new reservoir.
         result.Attributes.RemoveAttribute(NativeWaterHeating.RemainderKey);
@@ -314,8 +318,14 @@ internal sealed partial class NativeWaterTransfer : IDisposable
         return result;
     }
 
+    private static bool IsNativeWater(ItemStack stack)
+        => stack.Collectible.Code.Domain == "game" && stack.Collectible.Code.Path is "waterportion" or "saltwaterportion";
+
     internal static bool WaterIdentityMatches(IWorldAccessor world, ItemStack current, ItemStack incoming)
     {
+        // Native fresh/salt water can change identity with salinity. Addon water
+        // retains its collectible so recipe identity and liquid units survive.
+        if (current.Collectible != incoming.Collectible && !(IsNativeWater(current) && IsNativeWater(incoming))) return false;
         // Water quality and its temperature-update clock describe stored water;
         // neither makes otherwise identical water a different liquid for pouring.
         // Keep all other attributes as a merge barrier for third-party liquids.

@@ -88,8 +88,9 @@ internal static class WaterQuality
             && Math.Abs(k.X - changed.X) <= 8 && k.Y <= changed.Y && Math.Abs(k.Z - changed.Z) <= 8).ToArray())
             cache.Entries.Remove(key);
     }
-    public static bool IsWater(ItemStack? liquid) => liquid?.Collectible.Code.Domain == "game"
-        && liquid.Collectible.Code.Path is "waterportion" or "saltwaterportion" or "boilingwaterportion";
+    public static bool IsWater(ItemStack? liquid) => liquid is not null && (Api.ApiData.Waters.TryGetValue(liquid.Collectible, out _)
+        || liquid.Collectible.Code.Domain == "game"
+        && liquid.Collectible.Code.Path is "waterportion" or "saltwaterportion" or "boilingwaterportion");
 
     public static WaterBatch? ReadLiquid(ItemStack? liquid, double ambient, SeraphServerConfig config)
     {
@@ -98,6 +99,8 @@ internal static class WaterQuality
         if (!float.IsFinite(units) || units <= 0 || liquid!.StackSize <= 0) return null;
         var volume = liquid.StackSize / (double)units;
         if (WaterMetadata.HasTag(liquid)) return WaterMetadata.Read(liquid, volume);
+        if (Api.ApiData.Waters.TryGetValue(liquid.Collectible, out var registered))
+            return registered with { VolumeL = volume, PathogensPerL = new Dictionary<string, double>(registered.PathogensPerL) };
         var boiling = liquid.Collectible.Code.Path == "boilingwaterportion";
         return new() { VolumeL = volume, TemperatureC = boiling ? 100 : Math.Clamp(ambient, -80, 110),
             Source = liquid.Collectible.Code.Path == "saltwaterportion" ? "salt" : "unverified",

@@ -43,6 +43,7 @@ public sealed partial class SeraphModSystem : ModSystem
     public override void Start(ICoreAPI api)
     {
         coreApi = api;
+        apiThread = Environment.CurrentManagedThreadId;
         LocalizedText.Logger = api.Logger;
         api.RegisterItemClass("vsslssmodmanure", typeof(World.ItemManure));
         api.RegisterEntityBehaviorClass("vsslssmodclosedeyerest", typeof(ClosedEyeRestBehavior));
@@ -78,6 +79,7 @@ public sealed partial class SeraphModSystem : ModSystem
 
     public override void AssetsFinalize(ICoreAPI api)
     {
+        FinalizeAddonRegistrations(api);
         FoodCalibration.Apply(api);
         vehicleBridge?.ResolveOptional();
         server?.ReportRuntimeCompatibility();
@@ -108,7 +110,7 @@ public sealed partial class SeraphModSystem : ModSystem
 
     public override void StartServerSide(ICoreServerAPI api)
     {
-        server = new ServerCoordinator(api);
+        server = new ServerCoordinator(api) { AddonOwner = this };
         server.Start();
         downedBridge = new(api);
         physiologyBridge = new(api);
@@ -131,6 +133,8 @@ public sealed partial class SeraphModSystem : ModSystem
 
     public override void Dispose()
     {
+        PlayerStateChangedV1 = null;
+        addonEnvironment.Clear();
         ClientBridge?.Dispose();
         physiologyBridge?.Dispose();
         calendarBridge?.Dispose();

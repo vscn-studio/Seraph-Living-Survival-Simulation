@@ -28,7 +28,7 @@ coverage/
 *.[xX][zZ]
 *.[zZ][sS][tT]
 
-# Local workflow/developer documents; publish only the project overview and asset credits
+# Local working documents; publish only the overview, API contract and asset credits
 [dD]ocs/
 [dD]oc/
 *.[mM][dD]
@@ -39,6 +39,7 @@ coverage/
 *.[pP][dD][fF]
 !/ASSET-CREDITS.md
 !/README.md
+!/API.md
 
 # Python and local environments
 __pycache__/

@@ -589,7 +589,11 @@ internal sealed partial class ServerCoordinator
             if (!Save(s)) throw new InvalidOperationException("Water checkpoint rejected.");
         }
         catch
-        { source.Restore(); s.State = oldBody; s.Framework = oldFrame; s.Interactions = oldInteractions; throw; }
+        {
+            try { source.Restore(); }
+            finally { s.State = oldBody; s.Framework = oldFrame; s.Interactions = oldInteractions; }
+            throw;
+        }
         s.LastDrinkSeconds = ServerSeconds; Trace(s, "drink-verified-volume");
         return TextCommandResult.Success(L(player, "world-drink-result", Number(amount, "0.00"), L(player, "water-source-" + source.Batch.Source)));
     }

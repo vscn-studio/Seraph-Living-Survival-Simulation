@@ -144,6 +144,8 @@ internal static class MicroclimateAdapter
                 if (stack?.Collectible?.Code is not { } code) continue;
                 if (config.ClothingCloByCode.TryGetValue(code.ToString(), out var layer))
                 { clo += layer; mapped++; continue; }
+                if (Api.ApiData.Clothing.TryGetValue(stack.Collectible, out var registered))
+                { clo += registered.InsulationClo; mapped++; continue; }
                 var attributes = stack.ItemAttributes;
                 var category = attributes?["clothescategory"].AsString();
                 if (Enum.TryParse<EnumCharacterDressType>(category, true, out var dress)
@@ -180,7 +182,7 @@ internal static class MicroclimateAdapter
                 var stack = slot?.Itemstack;
                 if (stack?.Collectible?.Code is not { } code || !IsHeadgear(character, stack)) continue;
                 var value = config.HeadgearShadeByCode.TryGetValue(code.ToString(), out var mapped)
-                    ? mapped : AttributeShade(stack);
+                    ? mapped : Api.ApiData.Clothing.TryGetValue(stack.Collectible, out var registered) ? registered.SunShade : AttributeShade(stack);
                 if (double.IsFinite(value)) shade = Math.Max(shade, Math.Clamp(value, 0, 1));
             }
             catch { /* A third-party head slot must not invalidate climate sampling. */ }

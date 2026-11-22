@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.2**，适用于 Vintage Story 1.22.x。客户端与服务端均需安装主包；可选客户端调试包需要 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.3**，适用于 Vintage Story 1.22.x。客户端与服务端均需安装主包；可选客户端调试包需要 VSImGui 1.2.7。
 
 ## 功能
 
@@ -56,6 +56,8 @@
 | `SurfaceWater` / `DiseaseExposure` / `Sanitation` | 配置对象 | 天然水、疾病暴露与卫生污染参数 |
 | `Exertion` / `ThermalAdaptation` / `Pain` / `Circulation` | 配置对象 | 劳动、热适应、疼痛与循环参数 |
 | `TelemetryEnabled` / `CheckpointSeconds` | `false` / `30` | 遥测开关与存档检查点间隔（现实秒） |
+
+附属与兼容模组开发者可使用 [API v1 接口清单与示例](API.md)，包含食物与加工营养、水质、污染源、衣物环境、玩家状态、体能、病原暴露和治疗接口。
 
 ## 作者与授权
 

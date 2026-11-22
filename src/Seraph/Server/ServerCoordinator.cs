@@ -60,6 +60,7 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private sealed class Session(IServerPlayer player)
     {
+        public Api.ApiReceipts AddonReceipts { get; } = new();
         public IServerPlayer Player { get; } = player;
         public string Epoch { get; } = Guid.NewGuid().ToString("N");
         public BodyProfile Profile { get; set; } = BodyProfile.Default;
@@ -905,6 +906,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             var localGas = gases?.Sample(entity.Pos.XYZ.AddCopy(entity.LocalEyePos), entity.Pos.Dimension) ?? default;
             session.Environment = SmokeGasCoupling.Apply(sample.Environment, gases?.Ready == true, localGas);
             session.Environment = session.Environment with { AirPollution = smokeKnown ? Math.Clamp(session.SmokeConcentration, 0, 1) : 0 };
+            session.Environment = AddonOwner?.ApplyAddonEnvironment(session.Player, session.Environment) ?? session.Environment;
             session.Sheltered = sample.Sheltered;
             session.Sanitation = ObserveSanitation(session, sample);
             session.LastGoodSampleSeconds = ServerSeconds;
@@ -1186,6 +1188,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     private void SendSnapshot(Session session)
     {
         if (session.HelloAccepted) channel.SendPacket(Snapshot(session), session.Player);
+        AddonOwner?.NotifyAddonState(session.Player);
     }
 
     private bool Save(Session session)
