@@ -15,9 +15,9 @@ public sealed record SeraphServerConfig
     public Dictionary<string, double> RespiratorySourcesByBlockCode { get; init; } = new(StringComparer.Ordinal);
     public double BathWaterCoolingHalfLifeSeconds { get; init; } = 5400;
     public double BathWaterThermalKillPerDegreeSecond { get; init; } = 0.00002;
-    public double HandToFoodTransferFraction { get; init; } = .2;
-    public double CleanWaterHandRetention { get; init; } = .1;
-    public double DirtyWaterHandRetention { get; init; } = .5;
+    public double HandToFoodTransferFraction { init { } } // Read and discard obsolete release configuration.
+    public double CleanWaterHandRetention { init { } } // Read and discard obsolete release configuration.
+    public double DirtyWaterHandRetention { init { } } // Read and discard obsolete release configuration.
     public DiseaseExposureOptions DiseaseExposure { get; init; } = new();
     public SurfaceWaterOptions SurfaceWater { get; init; } = new();
     public SanitationOptions Sanitation { get; init; } = new();
@@ -117,7 +117,6 @@ public sealed record SeraphServerConfig
             || !double.IsFinite(RespiratoryTransmissionUnitsPerSecond) || RespiratoryTransmissionUnitsPerSecond is < 0 or > 1
             || !double.IsFinite(BathWaterCoolingHalfLifeSeconds) || BathWaterCoolingHalfLifeSeconds is < 60 or > 604800
             || !double.IsFinite(BathWaterThermalKillPerDegreeSecond) || BathWaterThermalKillPerDegreeSecond is < 0 or > .01
-            || new[] { HandToFoodTransferFraction, CleanWaterHandRetention, DirtyWaterHandRetention }.Any(x => !double.IsFinite(x) || x is < 0 or > 1)
             || !double.IsFinite(EntericWaterLossLPerHour) || EntericWaterLossLPerHour is < 0 or > 10
             || !double.IsFinite(ClinicalDamageMultiplier) || ClinicalDamageMultiplier is < 0 or > 10 ? "Invalid clinical rates."
         : CheckpointSeconds is < 10 or > 300 ? "CheckpointSeconds must be between 10 and 300."

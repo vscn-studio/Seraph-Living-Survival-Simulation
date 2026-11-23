@@ -86,7 +86,6 @@ internal sealed partial class ServerCoordinator : IDisposable
         public EntityAgent? GroundSquattingEntity { get; set; }
         public PendingLatrineDefecation? LatrineDefecation { get; set; }
         public PendingGroundDrink? GroundDrink { get; set; }
-        public PendingProduceWash? ProduceWash { get; set; }
         public PendingWellBucketRaise? WellBucketRaise { get; set; }
         public PhysiologyObserver? Observer { get; set; }
         public Vintagestory.API.Common.Entities.Entity? ObservedEntity { get; set; }
@@ -199,6 +198,11 @@ internal sealed partial class ServerCoordinator : IDisposable
         public CalendarTimeScheduler Scheduler { get; set; } = new();
         public EnvironmentSample? Environment { get; set; }
         public SanitationContext Sanitation { get; set; } = new();
+        public PollutionObservation? PollutionObservation { get; set; }
+        public List<DirtEvent> DirtEvents { get; } = [];
+        public double LastWaterTemperatureSample = double.NegativeInfinity;
+        public double? ContactWaterTemperature;
+        public double ContactWaterFraction;
         public double LastSampleSeconds { get; set; } = double.NegativeInfinity;
         public double LastGoodSampleSeconds { get; set; } = double.NegativeInfinity;
         public string SampleQuality { get; set; } = L(player, "server-environment-not-sampled");
@@ -537,6 +541,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.IntentSequence = 0; session.IntentHeld = false; session.IntentAt = double.NegativeInfinity;
         session.NativeWork = new(); session.LastMiningTarget = null; session.LastAttackCharge = double.NegativeInfinity;
         session.RecentBrokenBlocks.Clear();
+        session.LastWaterTemperatureSample = double.NegativeInfinity;
+        session.ContactWaterTemperature = null; session.ContactWaterFraction = 0;
         session.ActionPowerW = session.ActivityPowerW = session.DemandPowerW = 0;
         session.WorkIntervals = new();
         session.RunningPace = new(); session.MovementActivity = ExertionKind.Standing;
@@ -578,12 +584,13 @@ internal sealed partial class ServerCoordinator : IDisposable
     {
         if (!Current(player, out var session)) return;
         session.Deceased = true;
+        session.DirtEvents.Clear();
         session.SleepEyes.Reset();
         smoke?.Ownership(player.Entity, false);
         session.Framework = session.Framework with { SmokeDose = 0 }; session.SmokeSampleValid = false;
         ClearFlowWindow(session);
         session.ClinicalWarnings.Reset(); session.PendingInsectBites = 0;
-        session.Defecation = null; session.GroundDrink = null; session.ProduceWash = null; session.WellBucketRaise = null; session.Pressure = null;
+        session.Defecation = null; session.GroundDrink = null; session.WellBucketRaise = null; session.Pressure = null;
         session.PendingRespawn = false;
         CancelWash(session);
         RemoveEffects(session);
@@ -610,7 +617,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.State = BodyState.Create(session.Profile);
         session.Framework = FrameworkState.Create(WorldId + ":" + session.Player.PlayerUID) with { Constitution = session.Framework.Constitution };
         session.Interactions = new();
-        session.GroundDrink = null; session.ProduceWash = null; session.Defecation = null; session.WellBucketRaise = null; session.Pressure = null;
+        session.GroundDrink = null; session.Defecation = null; session.WellBucketRaise = null; session.Pressure = null;
         session.ClinicalWarnings.Seed(ClinicalWarningPolicy.Evaluate(session.Framework, session.State, session.Profile, settings.Config.Exertion));
         session.PendingInsectBites = 0;
         session.WaterWashLatched = false;
@@ -657,7 +664,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             {
                 session.DroppedServerSeconds += session.Scheduler.Schedule(0, paused: true).DroppedServerSeconds;
                 CancelWash(session);
-                session.Defecation = null; session.GroundDrink = null; session.ProduceWash = null; session.WellBucketRaise = null; session.Pressure = null;
+                session.Defecation = null; session.GroundDrink = null; session.WellBucketRaise = null; session.Pressure = null;
                 ClearGroundSquat(session);
                 session.PositionKnown = false;
             }
@@ -795,6 +802,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         var periods = session.SleepTimeline.Consume(endHours - Math.Max(0, calendarDelta), endHours);
         TickExertion(session, mayAdvance, dt);
         TickSmoke(session, mayAdvance, dt);
+        TickWaterTemperature(session, mayAdvance, dt);
         // Match real work intervals to calendar tiers without dividing by accelerated biological time.
         var realStart = ServerSeconds - dt;
         var boundaries = session.CalendarWorkIntervals.Boundaries(realStart, ServerSeconds)
@@ -906,9 +914,18 @@ internal sealed partial class ServerCoordinator : IDisposable
             var localGas = gases?.Sample(entity.Pos.XYZ.AddCopy(entity.LocalEyePos), entity.Pos.Dimension) ?? default;
             session.Environment = SmokeGasCoupling.Apply(sample.Environment, gases?.Ready == true, localGas);
             session.Environment = session.Environment with { AirPollution = smokeKnown ? Math.Clamp(session.SmokeConcentration, 0, 1) : 0 };
-            session.Environment = AddonOwner?.ApplyAddonEnvironment(session.Player, session.Environment) ?? session.Environment;
+            var baseEnvironment = session.Environment;
+            var adjustments = new List<PollutionAdjustment>();
+            session.Environment = AddonOwner?.ApplyAddonEnvironment(session.Player, session.Environment, (provider, before, after) => {
+                if (before.AirPollution != after.AirPollution || before.EnvironmentalContamination != after.EnvironmentalContamination
+                    || before.AirbornePathogens != after.AirbornePathogens)
+                    adjustments.Add(new(provider, after.AirPollution - before.AirPollution,
+                        after.EnvironmentalContamination - before.EnvironmentalContamination, after.AirbornePathogens - before.AirbornePathogens));
+            }) ?? session.Environment;
             session.Sheltered = sample.Sheltered;
-            session.Sanitation = ObserveSanitation(session, sample);
+            // Hygiene must use the same final pollution inputs as physiology and the panel.
+            session.Sanitation = ObserveSanitation(session, sample with { Environment = session.Environment });
+            session.PollutionObservation = new(sample, baseEnvironment, smokeKnown) { Adjustments = adjustments.ToArray() };
             session.LastGoodSampleSeconds = ServerSeconds;
             var bodyTemp = entity.WatchedAttributes.GetTreeAttribute("bodyTemp");
             var oxygen = entity.WatchedAttributes.GetTreeAttribute("oxygen");

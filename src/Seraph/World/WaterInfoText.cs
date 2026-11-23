@@ -20,6 +20,8 @@ internal static class WaterInfoText
         lines.AddRange([L("water-temperature", N(water?.TemperatureC, "0.#")),
             L("water-salt", N(water?.SaltGramsPerL, "0.##")),
             L("water-turbidity", N(water?.Turbidity, "P0"))]);
+        if (water is { TemperatureC: > 60 }) lines.Add(L("water-temperature-hot-risk"));
+        if (water is { TemperatureC: < 20 }) lines.Add(L("water-temperature-cold-risk"));
         return water is null ? lines.ToArray() : lines.Concat(PollutionText.Water(water, text, servingL, includeWaste)).ToArray();
     }
 }

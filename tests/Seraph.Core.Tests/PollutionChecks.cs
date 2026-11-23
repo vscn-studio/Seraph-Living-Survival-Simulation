@@ -80,11 +80,11 @@ internal static class PollutionChecks
         var initial = new RegionalEnvironment { SurfaceAgents = agents, SoilAgents = agents, GroundAgents = agents };
         var after = initial;
         // No runoff into surface water; soil still infiltrates groundwater and is checked separately.
-        for (var i = 0; i < 48; i++) after = RegionalEnvironmentModel.Regional(after, new(), .25, 0, 0);
+        for (var i = 0; i < 4; i++) after = RegionalEnvironmentModel.Regional(after, new(), .25, 0, 0);
         Close(after.SurfaceAgents["giardia"], .4);
         Close(after.SoilAgents["giardia"], .8 * Math.Pow(.5, .5));
         var ground = new RegionalEnvironment { GroundAgents = agents };
-        for (var i = 0; i < 288; i++) ground = RegionalEnvironmentModel.Regional(ground, new(), .25, 0, 0);
+        for (var i = 0; i < 24; i++) ground = RegionalEnvironmentModel.Regional(ground, new(), .25, 0, 0);
         Close(ground.GroundAgents["giardia"], .4);
         if (ground.GroundAgents.ContainsKey("ecoli")) throw new Exception("Persistence invented a pathogen.");
         if (new RegionalEnvironment().CropGrowthMultiplier != 1 ||
@@ -105,6 +105,43 @@ internal static class PollutionChecks
         for (var i = 0; i < 4000; i++) recovered = RegionalEnvironmentModel.Regional(recovered, new(), .25, 0, 1);
         Check(recovered.SurfacePathogens < .001 && recovered.GroundPathogens < .001 && recovered.Air.Total < .001,
             "Removed sources must not leave permanent biological or air contamination.");
+    }
+
+    public static void CleanupBetweenSources()
+    {
+        var clean = new RegionalSources();
+        var source = new RegionalSources { Fecal = 1, Pathogens = new Dictionary<string, double> { ["giardia"] = .2 } };
+        var air = RegionalEnvironmentModel.Regional(new() { AirbornePathogens = .8 }, clean, .25, 0, 0);
+        Check(Math.Abs(air.AirbornePathogens - .4) < 1e-12, "Calm biological air must halve within 15 game minutes.");
+        var repeated = new RegionalEnvironment();
+        for (var cycle = 0; cycle < 10; cycle++)
+        {
+            repeated = RegionalEnvironmentModel.Regional(repeated, source, .25, 0, 0);
+            Check(repeated.SoilPathogens < .03, "Brief waste every six hours accumulated persistent soil pollution.");
+            for (var i = 0; i < 23; i++) repeated = RegionalEnvironmentModel.Regional(repeated, clean, .25, 0, 0);
+            Check(repeated.SoilPathogens < .003 && repeated.AirbornePathogens == 0,
+                "Residue did not recover between short pollution events.");
+        }
+        var old = new RegionalEnvironment { SoilPathogens = .8 };
+        var withNewSource = RegionalEnvironmentModel.Regional(old, source, .25, 0, 0);
+        Check(withNewSource.SoilPathogens < old.SoilPathogens, "A small new source reset decay of the existing load.");
+        var traceAgents = new Dictionary<string, double> { ["giardia"] = .0001 };
+        var trace = new RegionalEnvironment { SoilPathogens = .0001, SurfacePathogens = .0001, GroundPathogens = .0001,
+            AirbornePathogens = .0001, SoilAgents = traceAgents, SurfaceAgents = traceAgents, GroundAgents = traceAgents };
+        var cleared = RegionalEnvironmentModel.Regional(trace, clean, .25, 1, 0);
+        Check(cleared.SoilPathogens == 0 && cleared.SurfacePathogens == 0 && cleared.GroundPathogens == 0
+            && cleared.AirbornePathogens == 0 && cleared.SoilAgents.Count + cleared.SurfaceAgents.Count + cleared.GroundAgents.Count == 0,
+            "Source-free trace reservoirs must clear together, including identified pathogens.");
+        var settled = RegionalEnvironmentModel.Regional(cleared, clean, .25, 1, 0);
+        Check(settled.SoilPathogens + settled.SurfacePathogens + settled.GroundPathogens + settled.AirbornePathogens == 0
+            && settled.SoilAgents.Count + settled.SurfaceAgents.Count + settled.GroundAgents.Count == 0,
+            "Cleared reservoirs generated another pollution cycle without a source.");
+        var active = RegionalEnvironmentModel.Regional(trace, source, .25, 0, 0);
+        Check(active.SoilPathogens > 0 && active.SoilAgents.Count > 0, "Cleanup erased an active biological source.");
+        var cold = RegionalEnvironmentModel.Regional(old, clean, .25, 0, 0, temperatureC: -5);
+        var warm = RegionalEnvironmentModel.Regional(old, clean, .25, 0, 0);
+        Check(cold.SoilPathogens > warm.SoilPathogens && cold.SoilPathogens < old.SoilPathogens,
+            "Cold soil should recover more slowly without becoming permanent.");
     }
 
     public static void SmokeCoupledGasTransport()

@@ -5,6 +5,11 @@ public static class BathWaterTreatment
 {
     public static WaterBatch Advance(WaterBatch water, double ambientC, double seconds,
         double coolingHalfLifeSeconds = 5400, double thermalKillPerDegreeSecond = .00002)
+        => AdvanceBoundary(water, double.IsFinite(ambientC) ? Math.Clamp(ambientC, -80, 110) : ambientC,
+            seconds, coolingHalfLifeSeconds, thermalKillPerDegreeSecond);
+
+    internal static WaterBatch AdvanceBoundary(WaterBatch water, double ambientC, double seconds,
+        double coolingHalfLifeSeconds, double thermalKillPerDegreeSecond)
     {
         if (water.Validate() is not null || !double.IsFinite(ambientC) || !double.IsFinite(seconds) || seconds < 0
             || !double.IsFinite(coolingHalfLifeSeconds) || coolingHalfLifeSeconds <= 0
@@ -12,7 +17,7 @@ public static class BathWaterTreatment
             throw new ArgumentException("Invalid bath-water treatment input.");
         if (water.VolumeL <= 0 || seconds == 0) return water;
 
-        var ambient = Math.Clamp(ambientC, -80, 110);
+        var ambient = ambientC;
         var keepTemperatureDelta = Math.Exp(-Math.Log(2) * seconds / coolingHalfLifeSeconds);
         var temperature = ambient + (water.TemperatureC - ambient) * keepTemperatureDelta;
         if (temperature >= 100) return WaterHeating.AtTemperature(water, temperature);

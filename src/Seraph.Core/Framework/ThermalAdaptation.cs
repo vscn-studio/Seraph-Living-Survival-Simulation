@@ -12,10 +12,18 @@ public sealed record ThermalAdaptationOptions
 
 public static class ThermalAdaptation
 {
-    public static double HotDemand(BodyState body, BodyProfile profile) => Math.Max(0,
-        body.CoreTemperatureC - profile.ReferenceCoreTemperatureC + .1 * (body.SkinTemperatureC - profile.ReferenceSkinTemperatureC));
-    public static double ColdDemand(BodyState body, BodyProfile profile) => Math.Max(0,
-        profile.ReferenceCoreTemperatureC - body.CoreTemperatureC + .1 * (profile.ReferenceSkinTemperatureC - body.SkinTemperatureC));
+    public static double HotDemand(BodyState body, BodyProfile profile, double feverRiseC = 0) => Math.Max(0,
+        body.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + feverRiseC)
+        + .1 * Math.Max(0, body.SkinTemperatureC - profile.ReferenceSkinTemperatureC));
+    public static double ColdDemand(BodyState body, BodyProfile profile, double feverRiseC = 0)
+    {
+        var coreError = body.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + feverRiseC);
+        // Cold skin anticipates cooling but cannot drive shivering hyperthermia.
+        // Fade out over 0.5 C above the current setpoint, including a raised fever target.
+        return Math.Max(0, -coreError + .1 * (profile.ReferenceSkinTemperatureC - body.SkinTemperatureC))
+            * ColdSkinWeight(coreError);
+    }
+    public static double ColdSkinWeight(double coreError) => Math.Clamp(1 - Math.Max(0, coreError) / .5, 0, 1);
     public static FrameworkState Advance(FrameworkState state, BodyState body, BodyProfile profile, double seconds, ThermalAdaptationOptions options)
     {
         double Settle(double value, bool demand) => demand

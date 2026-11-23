@@ -71,6 +71,46 @@ internal static class ImmersionHeatChecks
         Console.WriteLine($"Immersion: low-blood overheated core 43.2 -> {warm.CoreTemperatureC:F3} C in 30 game minutes at 36.8 C water; 15 C water -> {cold.CoreTemperatureC:F3} C.");
     }
 
+    internal static void ColdSkinHotCore()
+    {
+        var profile = BodyProfile.Default;
+        var kernel = new SimulationKernel(profile);
+        var env = EnvironmentSample.Neutral with { AirTemperatureC = -10, RadiantTemperatureC = -10,
+            RelativeHumidity = .545, WindSpeedMps = .1, ClothingInsulationClo = 0,
+            WaterImmersionFraction = .5, ContactTemperatureC = -10, ContactConductanceWPerK = 60 };
+        var screenshot = BodyState.Create() with { CoreTemperatureC = 39.5, SkinTemperatureC = -4.8 };
+        var step = kernel.Advance(screenshot, env, new(), .25);
+        Require(step.Accepted, step.Error ?? "Rejected cold-skin screenshot state");
+        Require(step.Diagnostics.ShiveringEnergyJ == 0, "Cold skin kept shivering despite an overheated core.");
+        Require(step.Diagnostics.SweatWaterL > 0 && step.State.CoreTemperatureC < screenshot.CoreTemperatureC,
+            "Cold skin suppressed the overheated core's cooling response.");
+        Near(0, step.Diagnostics.HeatBalanceResidualJ, 1e-6);
+        Require(kernel.Advance(screenshot with { CoreTemperatureC = 35 }, env, new(), .25).Diagnostics.ShiveringEnergyJ > 0,
+            "Cold-core protection was disabled.");
+        Require(kernel.Advance(screenshot with { CoreTemperatureC = 37.5 }, env,
+            new() { FeverTemperatureRiseC = 2 }, .25).Diagnostics.ShiveringEnergyJ > 0,
+            "Rising fever lost chills below the raised setpoint.");
+        Require(kernel.Advance(screenshot, env, new() { FeverTemperatureRiseC = 2 }, .25).Diagnostics.ShiveringEnergyJ == 0,
+            "Shivering persisted above the raised fever setpoint.");
+        foreach (var activity in new[] { 0d, 150d })
+        {
+            var state = BodyState.Create();
+            var maximum = state.CoreTemperatureC;
+            var minimum = maximum;
+            for (var t = 0; t < 4 * 3600; t += 8)
+            {
+                var next = kernel.Advance(state, env, new() { ActivityPowerW = activity }, 8);
+                Require(next.Accepted, next.Error ?? "Rejected cold-water labor");
+                Near(0, next.Diagnostics.HeatBalanceResidualJ, 1e-6);
+                state = next.State;
+                maximum = Math.Max(maximum, state.CoreTemperatureC);
+                minimum = Math.Min(minimum, state.CoreTemperatureC);
+                Require(!ClinicalEffects.HeatStress(new(), state, profile), "Cold-water rest/moderate work created heat illness.");
+            }
+            Console.WriteLine($"Cold-water {activity:0} W activity: core {minimum:F2}–{maximum:F2} C over four game hours.");
+        }
+    }
+
     private static void Near(double expected, double actual, double tolerance = 1e-8)
         => Require(Math.Abs(expected - actual) <= tolerance, $"Expected {expected}, got {actual}.");
     private static void Require(bool condition, string message)

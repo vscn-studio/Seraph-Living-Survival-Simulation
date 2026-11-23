@@ -256,7 +256,9 @@ public class BlockEntityBathtub : BlockEntity
     private MeshData? waterMesh;
     private MeshData? structureMesh;
     private long treatmentListener;
-    private const double TreatmentTickSeconds = 30;
+    private const double TreatmentTickSeconds = 5;
+    private double lastTreatmentHours = double.NaN;
+    private double heatingRateCPerHour;
     internal int Direction { get; private set; }
     private BlockPos PartnerPos => IsCopper
         ? IsPart ? FixtureOrientation.BathOffset(Pos, Direction, Block?.Code?.Path == "copperbathtub-end" ? -1 : 1)
@@ -311,6 +313,7 @@ public class BlockEntityBathtub : BlockEntity
             else if (!IsPart)
             {
                 RedrawWater();
+                lastTreatmentHours = api.World.Calendar.TotalHours;
                 treatmentListener = RegisterGameTickListener(_ => TickWaterTreatment(), (int)(TreatmentTickSeconds * 1000));
             }
         }
@@ -324,47 +327,57 @@ public class BlockEntityBathtub : BlockEntity
 
     private void TickWaterTreatment()
     {
-        if (Api?.Side != EnumAppSide.Server || IsPart || water is null) return;
+        if (Api?.Side != EnumAppSide.Server || IsPart) return;
+        var hours = Api.World.Calendar.TotalHours;
+        var gameSeconds = double.IsFinite(lastTreatmentHours) && double.IsFinite(hours)
+            ? Math.Max(0, (hours - lastTreatmentHours) * 3600) : 0;
+        lastTreatmentHours = hours;
+        if (water is null) { heatingRateCPerHour = 0; return; }
         var config = Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
         var climate = WaterQuality.Ambient(Api.World, Pos);
         var ambient = Api is ICoreServerAPI sapi
             ? MicroclimateAdapter.RoomAirTemperature(sapi, Pos, climate, config) : climate;
-        var next = BathWaterTreatment.Advance(water, ambient, TreatmentTickSeconds,
-            config.BathWaterCoolingHalfLifeSeconds, config.BathWaterThermalKillPerDegreeSecond);
-        if (IsCopper && next.VolumeL > 0)
+        WaterBatch next;
+        var previousRate = heatingRateCPerHour;
+        if (IsCopper)
         {
-            // Direct conduction is an energy input, not a change to the 90-minute
-            // air-cooling boundary. A burning native firepit supplies 20 kJ/s.
-            var energy = CopperHeatStrength() * 2 * TreatmentTickSeconds;
-            if (energy > 0) next = WaterHeating.AtTemperature(next,
-                Math.Min(100, next.TemperatureC + energy / (next.VolumeL * 4.184)));
+            (next, heatingRateCPerHour) = CopperBathHeating.Advance(water, ambient, CopperHeatSources(), gameSeconds,
+                config.BathWaterCoolingHalfLifeSeconds, config.BathWaterThermalKillPerDegreeSecond);
         }
+        else next = BathWaterTreatment.Advance(water, ambient, TreatmentTickSeconds,
+            config.BathWaterCoolingHalfLifeSeconds, config.BathWaterThermalKillPerDegreeSecond);
         if (Math.Abs(next.TemperatureC - water.TemperatureC) < .01
+            && Math.Abs(previousRate - heatingRateCPerHour) < .01
             && Math.Abs(next.EntericHazardPerL - water.EntericHazardPerL) < 1e-9
             && next.PathogensPerL.All(pair => Math.Abs(pair.Value - water.PathogensPerL.GetValueOrDefault(pair.Key)) < 1e-9)) return;
         water = next;
         RedrawWater();
     }
 
-    private double CopperHeatStrength()
+    private BathHeatSource[] CopperHeatSources()
     {
         var blocks = Api.World.BlockAccessor;
-        double strength = 0;
+        var sources = new List<BathHeatSource>(3);
         for (int offset = -1; offset <= 1; offset++)
         {
             var receiver = FixtureOrientation.BathOffset(Pos, Direction, offset);
             var below = receiver.DownCopy();
             if (blocks.GetChunkAtBlockPos(below) is null) continue;
-            var source = blocks.GetBlockEntity(below) as IHeatSource ?? blocks.GetBlock(below) as IHeatSource;
+            var entity = blocks.GetBlockEntity(below);
+            var source = entity as IHeatSource ?? blocks.GetBlock(below) as IHeatSource;
             if (source is null) continue;
             try
             {
                 var heat = source.GetHeatStrength(Api.World, below, receiver);
-                if (float.IsFinite(heat)) strength += Math.Clamp(heat, 0, 10);
+                if (!float.IsFinite(heat) || heat <= 0) continue;
+                // Native firepits expose their actual furnace temperature. Other IHeatSource
+                // providers expose strength only, so map their calibrated heat to a boundary.
+                var temperature = entity is BlockEntityFirepit fire ? fire.furnaceTemperature : 20 + Math.Clamp(heat, 0, 10) * 60;
+                if (double.IsFinite(temperature)) sources.Add(new(temperature, Math.Clamp(heat, 0, 10) * 3.5));
             }
             catch { /* Ignore an unavailable third-party source without stopping the bath tick. */ }
         }
-        return strength;
+        return sources.ToArray();
     }
 
     protected virtual bool CanUse(IPlayer player)
@@ -572,6 +585,7 @@ public class BlockEntityBathtub : BlockEntity
         var level = Lang.Get("vsslssmod:bathtub-level", WaterLitres.ToString("0.0"), ReservoirCapacity.ToString("0"))
             + "\n" + LocalizedText.Get("vsslssmod:bathtub-cost")
             + "\n" + LocalizedText.Get("vsslssmod:bathtub-soap-status", soapCharges.Values.Sum(), MaxSoapCharges);
+        if (IsCopper && water is not null) level += "\n" + LocalizedText.Get("vsslssmod:bathtub-heating-rate", heatingRateCPerHour);
         return water is null ? level : level + "\n" + string.Join("\n", WaterInfoText.Lines(water,
             (key, args) => LocalizedText.Get("vsslssmod:" + key, args), includeVolume: false, includeWaste: false));
     }
@@ -584,6 +598,7 @@ public class BlockEntityBathtub : BlockEntity
         tree.SetInt("seraphVersion", 1);
         tree.SetInt("direction", Direction);
         tree.SetDouble("visualWaterVolume", IsPart ? visualVolume : WaterLitres);
+        tree.SetDouble("heatingRateCPerHour", heatingRateCPerHour);
         tree.SetString("soapCharges", JsonSerializer.Serialize(soapCharges));
         if (water is null) return;
         tree.SetDouble("waterVolume", water.VolumeL);
@@ -608,6 +623,8 @@ public class BlockEntityBathtub : BlockEntity
         { releaseFormatRejected = true; throw new InvalidDataException("Unsupported release bath format; original state preserved."); }
         base.FromTreeAttributes(tree, worldAccessForResolve);
         Direction = tree.GetInt("direction", 0);
+        var savedRate = tree.GetDouble("heatingRateCPerHour", 0);
+        heatingRateCPerHour = double.IsFinite(savedRate) ? savedRate : 0;
         if (Direction is < 0 or > 3)
         { releaseFormatRejected = true; throw new InvalidDataException("Invalid release bath direction."); }
         structureMesh = null;

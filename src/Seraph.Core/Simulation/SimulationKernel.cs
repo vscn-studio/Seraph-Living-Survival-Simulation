@@ -192,10 +192,9 @@ public sealed class SimulationKernel
             plasmaWater += Math.Clamp(requestedFlow * dt, -plasmaWater, nonVascularWater);
         }
 
-        var hotError = Math.Max(0, old.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + inputs.FeverTemperatureRiseC)
-            + 0.1 * (old.SkinTemperatureC - profile.ReferenceSkinTemperatureC));
-        var coldError = Math.Max(0, (profile.ReferenceCoreTemperatureC + inputs.FeverTemperatureRiseC) - old.CoreTemperatureC
-            + 0.1 * (profile.ReferenceSkinTemperatureC - old.SkinTemperatureC));
+        var coreError = old.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + inputs.FeverTemperatureRiseC);
+        var hotError = ThermalAdaptation.HotDemand(old, profile, inputs.FeverTemperatureRiseC);
+        var coldError = ThermalAdaptation.ColdDemand(old, profile, inputs.FeverTemperatureRiseC);
         var hydrationFactor = Hydration.PerformanceFactor(Hydration.Stage(ReserveDisplay.HydrationCapacityG
             + (bodyWater - profile.ReferenceBodyWaterL) * 1000));
         var requestedShiveringPower = Math.Min(options.MaximumShiveringPowerW, 150 * coldError) * inputs.EnergyDemandMultiplier;
@@ -312,13 +311,15 @@ public sealed class SimulationKernel
         ledger.EvaporatedWaterKg += evaporated;
 
         var bloodVolumeAfterLoss = plasmaWater / profile.PlasmaWaterFraction + rbc;
-        var neutralConductance = Math.Clamp(15 + 20 * (old.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + inputs.FeverTemperatureRiseC))
-            + 1.5 * (old.SkinTemperatureC - profile.ReferenceSkinTemperatureC), 5, 50);
+        var skinError = old.SkinTemperatureC - profile.ReferenceSkinTemperatureC;
+        // Peripheral cold must not trap heat in an already overheated core.
+        var skinVascularDrive = skinError < 0 ? skinError * ThermalAdaptation.ColdSkinWeight(coreError) : skinError;
+        var neutralConductance = Math.Clamp(15 + 20 * coreError + 1.5 * skinVascularDrive, 5, 50);
         // Scale continuously with circulating blood. The former 2*ratio-1
         // disabled all active core/skin transfer below half the reference blood.
         var perfusion = Math.Clamp(bloodVolumeAfterLoss / profile.ReferenceBloodVolumeL, 0, 1);
         var coreSkinConductance = 5 + (neutralConductance - 5) * perfusion;
-        if (ThermalAdaptation.ColdDemand(old, profile) > .05) coreSkinConductance *= 1 - .10 * inputs.ColdAdaptation;
+        if (coldError > .05) coreSkinConductance *= 1 - .10 * inputs.ColdAdaptation;
         var coreSkinW = coreSkinConductance * (old.CoreTemperatureC - old.SkinTemperatureC);
         var respiratoryHeatJ = LatentHeatJPerKg * respiratoryWater
             + 1.2 * 1005 * ventilationM3PerSecond * (exhaleTemperatureC - environment.AirTemperatureC) * dt;

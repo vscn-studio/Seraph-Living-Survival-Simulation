@@ -451,7 +451,9 @@ internal sealed partial class ServerCoordinator
         var now = api.World.ElapsedMilliseconds / 1000d;
         if (s.SpoilageEvents.TryGetValue(key, out var last) && now - last < 10 && now >= last) return;
         s.SpoilageEvents[key] = now;
+        var beforeDirt = s.Framework.Dirtiness;
         s.Framework = s.Framework with { Dirtiness = Math.Clamp(s.Framework.Dirtiness + gain, 0, 1) };
+        RecordDirtEvent(s, "spoiled-contact", beforeDirt);
         SendSnapshot(s);
     }
     internal void CreditFood(EntityAgent entity, FoodDose dose, double fraction = 1)
@@ -514,6 +516,7 @@ internal sealed partial class ServerCoordinator
             if (vomit.Triggered) TriggerVomit(s);
         }
         s.Framework = frame;
+        RecordDirtEvent(s, "spoiled-food", beforeIntake.Dirtiness);
         ProjectPhysiology(entity); SendSnapshot(s);
     }
 

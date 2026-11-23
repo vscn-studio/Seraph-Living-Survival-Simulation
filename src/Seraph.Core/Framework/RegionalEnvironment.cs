@@ -81,6 +81,12 @@ public static class RegionalEnvironmentModel
 {
     public const double RegionalIntervalHours = 5d / 60;
     public const double WorldIntervalHours = 1;
+    // Short recovery periods keep occasional waste from accumulating across daily chores.
+    public const double SoilHalfLifeHours = 2;
+    public const double SurfaceHalfLifeHours = 1;
+    public const double GroundHalfLifeHours = 6;
+    public const double BiologicalAirHalfLifeHours = .25;
+    private const double ResidueCutoff = .001;
     // Emission rates per game hour for an active source. Charcoal is cleaner, coal has sulfur.
     public static AirChemistry Combustion(BurningFuel fuel) => fuel switch
     {
@@ -106,9 +112,9 @@ public static class RegionalEnvironmentModel
         // vegetation or a chimney radius; that caused gas to remain where smoke had moved.
         var decay = .25 + wind * .8 + rain * .6;
         var temperatureDecay = Math.Clamp(Math.Pow(2, (temperatureC - 15) / 20), .25, 4);
-        var soilDecay = Math.Log(2) / 24 * temperatureDecay;
-        var surfaceDecay = Math.Log(2) / 12 * temperatureDecay;
-        var groundDecay = Math.Log(2) / 72 * temperatureDecay;
+        var soilDecay = Math.Log(2) / SoilHalfLifeHours * temperatureDecay;
+        var surfaceDecay = Math.Log(2) / SurfaceHalfLifeHours * temperatureDecay;
+        var groundDecay = Math.Log(2) / GroundHalfLifeHours * temperatureDecay;
         var biologicalGas = new AirChemistry(0, 0, 0, 0, bio * .018, bio * .009 * wet, bio * .006 * wet);
         var emitted = source.Emissions + biologicalGas;
         var airInput = emitted + incoming.Scale(wind * .2);
@@ -120,10 +126,11 @@ public static class RegionalEnvironmentModel
             RelaxAir(old.Air.NH3, airInput.NH3, decay, dt),
             RelaxAir(old.Air.CH4, airInput.CH4, decay, dt),
             RelaxAir(old.Air.H2S, airInput.H2S, decay, dt)).Clamp();
-        return old with
+        var next = old with
         {
             Air = air,
-            AirbornePathogens = Relax(old.AirbornePathogens, bio * .016, .3 + wind * .8 + rain * .4, dt),
+            AirbornePathogens = Relax(old.AirbornePathogens, bio * .016,
+                Math.Log(2) / BiologicalAirHalfLifeHours + wind * .8 + rain * .4, dt),
             SoilPathogens = Relax(old.SoilPathogens, unknownBio * .06, soilDecay, dt),
             SurfacePathogens = Unit(Transport(old.SurfacePathogens, unknownBio * .035, old.SoilPathogens, unknownBio * .06, soilDecay, surfaceDecay, rain * .12, dt)),
             GroundPathogens = Unit(Transport(old.GroundPathogens, 0, old.SoilPathogens, unknownBio * .06, soilDecay, groundDecay, wet * .016, dt)),
@@ -131,6 +138,17 @@ public static class RegionalEnvironmentModel
             SurfaceAgents = TransportAgents(old.SurfaceAgents, old.SoilAgents, source.Pathogens, .035, soilDecay, surfaceDecay, rain * .12, dt),
             GroundAgents = TransportAgents(old.GroundAgents, old.SoilAgents, source.Pathogens, 0, soilDecay, groundDecay, wet * .016, dt)
         };
+        // Only finish cleanup after emissions cease. Clear coupled reservoirs together
+        // so a remaining soil load cannot immediately reseed a cleared water reservoir.
+        if (bio == 0 && !source.Pathogens.Values.Any(v => v > 0))
+        {
+            if (next.AirbornePathogens < ResidueCutoff) next = next with { AirbornePathogens = 0 };
+            if (next.SoilPathogens + next.SurfacePathogens + next.GroundPathogens
+                + next.SoilAgents.Values.Sum() + next.SurfaceAgents.Values.Sum() + next.GroundAgents.Values.Sum() < ResidueCutoff)
+                next = next with { SoilPathogens = 0, SurfacePathogens = 0, GroundPathogens = 0,
+                    SoilAgents = PathogenLoads.Empty, SurfaceAgents = PathogenLoads.Empty, GroundAgents = PathogenLoads.Empty };
+        }
+        return next;
     }
 
     public static RegionalEnvironment World(RegionalEnvironment old, RegionalSources source, double hours, double extractedL)

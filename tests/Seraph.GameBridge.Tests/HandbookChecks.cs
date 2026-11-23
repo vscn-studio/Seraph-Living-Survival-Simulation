@@ -40,6 +40,7 @@ internal static class HandbookChecks
             "get_Logger" => logger, "get_Gui" => gui, _ => throw new Exception(m.Name)
         });
         var layouts = 0;
+        var previews = 0;
         var output = TestArtifacts.DirectoryPath("handbook-render");
         try
         {
@@ -57,6 +58,7 @@ internal static class HandbookChecks
                 Lang.AvailableLanguages[locale] = service;
                 Lang.ChangeLanguage(locale);
                 if (Lang.Get("handbook-category-vsslssmod") == "handbook-category-vsslssmod") throw new Exception("Native category untranslated.");
+                CheckMetricCoverage(paths, locale);
                 foreach (var scale in new[] { 1f, 1.5f, 2f })
                 foreach (var width in new[] { 360d, 550d })
                 foreach (var path in paths)
@@ -76,8 +78,9 @@ internal static class HandbookChecks
                     var links = components.OfType<LinkTextComponent>().ToArray();
                     if (links.Length == 0 || links.Any(l => !paths.Any(p => "handbook://vsslssmod:" + Path.GetFileNameWithoutExtension(p)[3..] == l.Href)))
                         throw new Exception("Native chapter links missing or broken: " + path);
-                    // Render the overview and a practical recipe page in each language.
-                    if (scale == 1 && width == 550 && (page.pageCode.EndsWith(":start") || page.pageCode.EndsWith(":filter")))
+                    // Include the longer metric references, not only the short practical pages.
+                    if (scale == 1 && width == 550 && new[] { ":start", ":filter", ":vitals", ":functions", ":environment", ":nutrition-recovery" }
+                        .Any(code => page.pageCode.EndsWith(code, StringComparison.Ordinal)))
                     {
                         using var surface = new ImageSurface(Format.Argb32, (int)width, (int)Math.Ceiling(rich.Bounds.fixedHeight) + 8);
                         using var ctx = new Context(surface);
@@ -91,6 +94,7 @@ internal static class HandbookChecks
                         }
                         previewContext = null; composingLink = null;
                         surface.WriteToPng($"{output}/{locale}-{page.pageCode.Split(':')[1]}.png");
+                        previews++;
                     }
                     layouts++;
                 }
@@ -103,6 +107,35 @@ internal static class HandbookChecks
                 if (pair.Value is null) Lang.AvailableLanguages.Remove(pair.Key); else Lang.AvailableLanguages[pair.Key] = pair.Value;
             Lang.ChangeLanguage(originalLocale);
         }
-        Console.WriteLine($"PASS {paths.Length} native handbook chapters: localization/search text, native VTML links, {layouts} Cairo layouts (2 languages × 3 scales × 2 widths); 4 rendered previews.");
+        Console.WriteLine($"PASS {paths.Length} native handbook chapters: localization/search text, native VTML links, {layouts} Cairo layouts (2 languages × 3 scales × 2 widths); {previews} rendered previews.");
+    }
+
+    private static void CheckMetricCoverage(string[] paths, string locale)
+    {
+        // Read the actual panel definitions so a newly displayed row cannot silently
+        // miss the handbook. Panel ownership/pinning IDs are not metric names.
+        var panel = Assembly.Load("vsslssmod").GetType("Seraph.Client.CharacterPanelIntegration", true)!;
+        var keys = panel.GetFields(BindingFlags.Static | BindingFlags.NonPublic)
+            .Where(f => f.FieldType == typeof(string[]) && f.Name.EndsWith("Keys", StringComparison.Ordinal)
+                && f.Name is not ("OwnedKeys" or "PinnableKeys"))
+            .SelectMany(f => (string[])f.GetValue(null)!)
+            .Concat(new[] { "glycogen", "fatenergy", "gutenergy", "health", "oxygen", "bowel", "ketosis" }).Distinct().ToArray();
+        var nutrients = (Seraph.Core.Framework.NutrientDefinition[])panel
+            .GetField("DisplayNutrients", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var bodies = string.Join("\n", paths.Select(path => {
+            using var page = JsonDocument.Parse(File.ReadAllText(path));
+            return Lang.Get(page.RootElement.GetProperty("text").GetString()!);
+        }));
+        void Require(string labelKey, string helpKey)
+        {
+            var label = Lang.Get("vsslssmod:" + labelKey);
+            var help = Lang.Get("vsslssmod:" + helpKey);
+            if (label.Contains("vsslssmod:") || help.Contains("vsslssmod:") || help.Length < 40
+                || !bodies.Contains("<strong>" + label + "</strong><br>" + help, StringComparison.Ordinal))
+                throw new Exception($"Missing metric reference or handbook/hover mismatch: {locale}/{labelKey}");
+        }
+        foreach (var key in keys) Require("metric-" + key, "metric-help-" + key);
+        foreach (var nutrient in nutrients) Require("nutrient-short-" + nutrient.Id, "nutrition-effect-" + nutrient.Id);
+        Console.WriteLine($"PASS {locale}: handbook covers {keys.Length} panel/HUD metrics and {nutrients.Length} nutrient rows with matching hover guidance.");
     }
 }

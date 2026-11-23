@@ -402,7 +402,6 @@ public sealed partial class SeraphClientBridge : IDisposable
         if (api.World.Player.InventoryManager.ActiveHotbarSlot.Itemstack?.Collectible is BlockLiquidContainerBase) return;
         var target = WaterInteractionTarget.Find(api.World, entity);
         if (target is null) return;
-        var produce = NativeCropPollution.Washable(api.World.Player.InventoryManager.ActiveHotbarSlot.Itemstack, api.World);
         var bucket = WaterInteractionTarget.IsWaterBucket(api.World, target);
         var container = WaterInteractionTarget.IsWaterContainer(api.World, target);
         if (!bucket && !WaterInteractionTarget.IsSurfaceWater(api.World, target)
@@ -412,7 +411,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         // A wooden bucket uses this gesture to wash. Larger placed vessels such
         // as an open barrel use it to drink; quiet shift posture remains the
         // washing gesture through TryAutoWash.
-        bucketWashPressed = bucket && !produce; drinkPressed = !bucket || produce;
+        bucketWashPressed = bucket; drinkPressed = !bucket;
         lastWashHeartbeat = lastDrinkHeartbeat = api.World.ElapsedMilliseconds;
         SendAction(bucketWashPressed ? "clean-start" : "drink-start");
     }
@@ -423,7 +422,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         if (drinkPressed) SendAction("drink-stop");
         if (bucketWashPressed) SendAction("clean-stop");
         drinkPressed = bucketWashPressed = false;
-        if (wasActive && Snapshot?.ActionProgress?.Action is "drink" or "clean" or "produce-wash") Snapshot.ActionProgress = null;
+        if (wasActive && Snapshot?.ActionProgress?.Action is "drink" or "clean") Snapshot.ActionProgress = null;
     }
 
     private void PollWaterHold()
@@ -481,7 +480,7 @@ public sealed partial class SeraphClientBridge : IDisposable
             return;
         }
         if (Snapshot?.SessionEpoch == packet.SessionEpoch && packet.Sequence <= Snapshot.Sequence) return;
-        if (!drinkPressed && packet.ActionProgress?.Action is "drink" or "produce-wash") packet.ActionProgress = null;
+        if (!drinkPressed && packet.ActionProgress?.Action is "drink") packet.ActionProgress = null;
         if (!pressurePressed && packet.ActionProgress?.Action == "pressure") packet.ActionProgress = null;
         if (Snapshot is { } previous && previous.SessionEpoch != packet.SessionEpoch) { Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; }
         Snapshot = packet;

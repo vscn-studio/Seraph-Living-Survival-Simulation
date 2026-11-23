@@ -15,7 +15,7 @@ public sealed record PondContamination
 /// <summary>Exact decay and conservative exchange with the body mean, for equal-volume cells.</summary>
 public static class PondContaminationModel
 {
-    public const double HalfLifeHours = 12;
+    public const double HalfLifeHours = RegionalEnvironmentModel.SurfaceHalfLifeHours;
     public const double MixingHours = 2;
     public static PondContamination Mean(IReadOnlyList<PondContamination> cells)
     {

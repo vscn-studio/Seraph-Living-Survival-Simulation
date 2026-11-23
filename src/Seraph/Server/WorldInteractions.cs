@@ -79,9 +79,9 @@ internal sealed partial class ServerCoordinator
             SendSnapshot(session); return;
         }
         if (packet.Action == "drink-stop")
-        { session.GroundDrink = null; session.ProduceWash = null; session.LastDrinkHoldSeconds = double.NegativeInfinity; SendSnapshot(session); return; }
+        { session.GroundDrink = null; session.LastDrinkHoldSeconds = double.NegativeInfinity; SendSnapshot(session); return; }
         if (packet.Action == "drink-hold")
-        { if (session.GroundDrink is not null || session.ProduceWash is not null) session.LastDrinkHoldSeconds = ServerSeconds; return; }
+        { if (session.GroundDrink is not null) session.LastDrinkHoldSeconds = ServerSeconds; return; }
         if (packet.Action == "clean-stop")
         { CancelWash(session, notify: true); SendSnapshot(session); return; }
         if (packet.Action == "clean-hold")
@@ -160,7 +160,6 @@ internal sealed partial class ServerCoordinator
         // Loaded real seconds only: no time acceleration and no completion after a long stall.
         var step = Math.Clamp(dt, 0, 0.25);
         TickGroundDrink(s, advancing, step);
-        TickProduceWash(s, advancing, step);
         try { TickDefecation(s, advancing, step); }
         finally { UpdateGroundSquat(s); }
         TickLatrineDefecation(s, advancing, step);
@@ -328,7 +327,7 @@ internal sealed partial class ServerCoordinator
         var plan = BowelSettlement.PlanDefecation(old.BowelUnits, PreferredManureStorage()!.Capacity - pending.OriginalQuantity);
         if (plan.MassG <= 0) { Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
         var massG = plan.MassG;
-        s.Framework = HandContamination.AfterDefecation(oldFrame with { Dirtiness = 1 }, PathogenMetadata.Shed(oldFrame));
+        s.Framework = oldFrame with { Dirtiness = 1 };
         s.Interactions = old with { BowelUnits = old.AfterDefecation(massG), DefecationCount = checked(old.DefecationCount + 1) };
         if (!Save(s)) { s.Framework = oldFrame; s.Interactions = old; Notify(s, "action-save-failed"); return; }
         // Stage the charge first. Player moddata and chunk saves are NOT a cross-store disk transaction.
@@ -343,6 +342,7 @@ internal sealed partial class ServerCoordinator
         {
             s.Framework = oldFrame; s.Interactions = old; Save(s); throw;
         }
+        RecordDirtEvent(s, "defecation", oldFrame.Dirtiness);
         Notify(s, "world-defecation-complete"); Trace(s, "defecate-placed"); SendSnapshot(s);
     }
 
@@ -396,9 +396,9 @@ internal sealed partial class ServerCoordinator
         var plan = BowelSettlement.PlanDefecation(old.BowelUnits, pending.Storage.AvailablePortions);
         if (plan.MassG <= 0) { s.LatrineDefecation = null; Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
         var massG = plan.MassG;
-        s.Framework = HandContamination.AfterDefecation(oldFrame with {
+        s.Framework = oldFrame with {
             Dirtiness = Math.Min(1, oldFrame.Dirtiness + .01 * Sanitation.GainMultiplier(oldFrame))
-        }, PathogenMetadata.Shed(oldFrame));
+        };
         s.Interactions = old with { BowelUnits = old.AfterDefecation(massG), DefecationCount = checked(old.DefecationCount + 1) };
         if (!Save(s)) { s.Framework = oldFrame; s.Interactions = old; s.LatrineDefecation = null; Notify(s, "action-save-failed"); return; }
         try
@@ -409,6 +409,7 @@ internal sealed partial class ServerCoordinator
         }
         catch { s.Framework = oldFrame; s.Interactions = old; Save(s); s.LatrineDefecation = null; throw; }
         s.LatrineDefecation = null;
+        RecordDirtEvent(s, "latrine", oldFrame.Dirtiness);
         Notify(s, "latrine-use-complete"); Trace(s, "defecate-latrine"); SendSnapshot(s);
     }
 
@@ -477,10 +478,9 @@ internal sealed partial class ServerCoordinator
 
     private TextCommandResult BeginHeldDrink(IServerPlayer player, Session session)
     {
-        if (session.GroundDrink is not null || session.ProduceWash is not null) return TextCommandResult.Success("");
+        if (session.GroundDrink is not null) return TextCommandResult.Success("");
         session.LastDrinkHoldSeconds = ServerSeconds;
-        return NativeCropPollution.Washable(player.InventoryManager.ActiveHotbarSlot.Itemstack, api.World)
-            ? BeginProduceWash(session) : Drink(player);
+        return Drink(player);
     }
 
     private TextCommandResult Drink(IServerPlayer? player)
@@ -584,7 +584,10 @@ internal sealed partial class ServerCoordinator
             s.Framework = s.Framework with { Nutrition = s.Framework.Nutrition with { Pending = salts,
                 PendingWaterWasteMl = s.Framework.Nutrition.PendingWaterWasteMl + source.Batch.PotentialBloodWasteMl(amount) } };
             if (settings.Config.EnableClinicalEffects)
+            {
                 s.Framework = ExposeIngestion(s.Framework, source.Batch.PathogensPerL, source.Batch.EntericHazardPerL, amount);
+                s.Framework = DrinkingTemperature.Drink(s.Framework, source.Batch.TemperatureC, ColdWaterResistance(), amount, s.State.ElapsedBioSeconds);
+            }
             s.Interactions = s.Interactions with { LastWater = source.Batch with { VolumeL = amount } };
             if (!Save(s)) throw new InvalidOperationException("Water checkpoint rejected.");
         }
@@ -595,6 +598,8 @@ internal sealed partial class ServerCoordinator
             throw;
         }
         s.LastDrinkSeconds = ServerSeconds; Trace(s, "drink-verified-volume");
+        if (s.Framework.Complaints.Any(c => c.Source == "drinking-water" && !oldFrame.Complaints.Contains(c)))
+            Notify(s, source.Batch.TemperatureC > 60 ? "water-hot-stomach-warning" : "water-cold-stomach-warning");
         return TextCommandResult.Success(L(player, "world-drink-result", Number(amount, "0.00"), L(player, "water-source-" + source.Batch.Source)));
     }
 
@@ -602,8 +607,6 @@ internal sealed partial class ServerCoordinator
         ? new() { Action = WashAction(s.Wash), ElapsedSeconds = ServerSeconds - wash.StartedRealSeconds, DurationSeconds = wash.DurationSeconds }
         : s.WellBucketRaise is { } raise
         ? new() { Action = "well-bucket-raise", ElapsedSeconds = raise.Elapsed, DurationSeconds = raise.Duration }
-        : s.ProduceWash is { } produce
-        ? new() { Action = "produce-wash", ElapsedSeconds = produce.Elapsed, DurationSeconds = 3 }
         : s.GroundDrink is { } drink
         ? new() { Action = "drink", ElapsedSeconds = drink.Elapsed, DurationSeconds = 3 }
         : s.LatrineDefecation is { } latrine

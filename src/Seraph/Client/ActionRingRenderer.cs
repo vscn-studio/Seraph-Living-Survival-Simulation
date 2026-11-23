@@ -12,7 +12,6 @@ internal sealed class ActionRingRenderer : IDisposable
         "drink" or "well-bucket-raise" => (.15f, .6f, .95f),
         "clean" or "clean-body" or "bathe" or "bathe-wound" => (.2f, .8f, .85f),
         "clean-wound" => (.95f, .8f, .35f),
-        "produce-wash" => (.35f, .75f, .35f),
         "defecate" => (.6f, .4f, .2f),
         "pressure" => (.9f, .2f, .2f),
         _ => (1f, 1f, 1f)

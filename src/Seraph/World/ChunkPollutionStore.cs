@@ -37,6 +37,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         internal PollutionSnapshot? Snapshot;
         internal long Due;
         internal long Revision;
+        internal long SnapshotRevision;
         internal bool EcologyDirty = true;
         internal bool FormatRejected;
         internal double EcologyHour;
@@ -98,6 +99,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
     private readonly List<int> palette = new();
     private readonly Dictionary<int, (bool Animal, bool Biological)> animalTypes = new();
     private Scan? scan;
+    private IEnumerator<bool>? simulationWork;
     private long reconcileAt;
     private bool disposed;
     private int classifiedCount;
@@ -123,14 +125,14 @@ internal sealed partial class ChunkPollutionStore : IDisposable
 
     private void OnSourceEntity(Entity entity)
     {
-        if (!disposed && (entity is EntityItem || !entity.Alive
+        if (!disposed && (entity is EntityItem item && OrganicPollutionSource.PotentialWaste(item.Itemstack) || !entity.Alive
             || entity.Code is { } code && OrganicPollutionSource.IsPlayerCorpse(code)))
-            WaterQuality.Invalidate(api.World, entity.Pos.AsBlockPos);
+            WaterQuality.InvalidateSource(api.World, entity.Pos.AsBlockPos);
     }
     private void OnSourceDespawn(Entity entity, EntityDespawnData _) => OnSourceEntity(entity);
     private void OnSourceDeath(Entity entity, DamageSource _)
     {
-        if (!disposed) WaterQuality.Invalidate(api.World, entity.Pos.AsBlockPos);
+        if (!disposed) WaterQuality.InvalidateSource(api.World, entity.Pos.AsBlockPos);
     }
 
     private void OnColumnLoaded(Vec2i coordinate, IWorldChunk[] chunks)
@@ -168,6 +170,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         {
             if (scan is { } failed) Schedule(failed.Key, failed.Column, now + 60000);
             scan = null;
+            simulationWork?.Dispose(); simulationWork = null;
             reconcileAt = Math.Max(reconcileAt, now + 5000);
             LogFailure(now, ex);
         }
@@ -185,7 +188,10 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         var settings = config();
         if (classifiedCount != api.World.Blocks.Count || !ReferenceEquals(classifiedConfig, settings))
         {
-            ClassifyBlocks(); classifiedCount = api.World.Blocks.Count; classifiedConfig = settings;
+            // Classify only IDs encountered in loaded palettes/cells, not every
+            // registered block variant in a large modpack during one callback.
+            sourceBlocks.Clear(); scan = null;
+            classifiedCount = api.World.Blocks.Count; classifiedConfig = settings;
             foreach (var pair in columns)
             { pair.Value.Revision++; pair.Value.EcologyDirty = true; Schedule(pair.Key, pair.Value, now); }
         }
@@ -200,7 +206,9 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         var routeBudget = 256;
         Plants.Advance(now, 128, watch);
         routes.Advance(ref routeBudget, watch);
-        AdvancePonds();
+        // Pond transfers consume the same reservoirs. Finish a yielded regional
+        // transaction before starting another transfer; neither path may overwrite the other.
+        if (simulationWork is null) AdvancePonds();
         var completed = 0;
         while (budget > 0 && completed < 8 && watch.Elapsed.TotalMilliseconds < 2)
         {
@@ -269,9 +277,15 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         var key = Key(pos);
         routes.Invalidate(pos);
         Plants.Invalidate(pos);
+        if (columns.TryGetValue(key, out var column)) column.EcologyDirty = true;
+        InvalidateSource(pos);
+    }
+
+    internal void InvalidateSource(BlockPos pos)
+    {
+        var key = Key(pos);
         if (!columns.TryGetValue(key, out var column)) return;
         column.Revision++;
-        column.EcologyDirty = true;
         var due = api.World.ElapsedMilliseconds;
         if (column.Due > due) Schedule(key, column, due);
     }
@@ -462,32 +476,37 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         points.Add(new(x, y, z, rainY, load, agents, leaches, gasEscape, sulfideFactor, kind, waterEscape, entityId));
     }
 
-    private void ClassifyBlocks()
+    private BlockSource SourceFor(int id)
     {
-        sourceBlocks.Clear();
-        var settings = config();
-        foreach (var block in api.World.Blocks)
+        if (!sourceBlocks.TryGetValue(id, out var source))
         {
-            if (block?.Code is not { } code) continue;
-            var name = code.ToString();
-            var manure = code.Domain is "vsslssmod" or "naturalfertilizer"
-                && (code.Path.StartsWith("smallpoop-", StringComparison.Ordinal) || code.Path.StartsWith("compostdung-", StringComparison.Ordinal)
-                    || code.Path.StartsWith("dung-", StringComparison.Ordinal) || code.Path.StartsWith("chickenpoop", StringComparison.Ordinal));
-            const double chemical = 0; // Obsolete chemistry configuration is ignored.
-            var salt = block.LiquidCode == "saltwater";
-            var fresh = block.LiquidCode == "water";
-            var plant = PollutionVegetation.Classify(block);
-            var forest = plant.LeafUnits >= 1;
-            var vegetation = plant.LeafUnits > 0 && !forest;
-            var flame = code.Domain == "game" && (code.Path == "fire" || code.Path.StartsWith("fire-", StringComparison.Ordinal)) ? 1d
-                : code.Domain == "game" && code.Path.StartsWith("torch-", StringComparison.Ordinal)
-                    && !code.Path.Contains("extinct", StringComparison.Ordinal) && !code.Path.Contains("burnedout", StringComparison.Ordinal) ? .05 : 0;
-            // Other mods can declare an actual waste source, without treating natural ore as pollution.
-            const double metals = 0;
-            Api.ApiData.Pollution.TryGetValue(block, out var addon);
-            if (manure || chemical > 0 || salt || fresh || forest || vegetation || flame > 0 || metals > 0 || addon is not null)
-                sourceBlocks[block.Id] = new(manure, chemical, fresh, salt, forest, vegetation, flame, metals, addon);
+            if (id >= 0 && id < api.World.Blocks.Count) ClassifyBlock(api.World.Blocks[id]);
+            source = sourceBlocks.GetValueOrDefault(id);
+            sourceBlocks[id] = source; // Cache non-source IDs as well.
         }
+        return source;
+    }
+
+    private void ClassifyBlock(Block? block)
+    {
+        if (block?.Code is not { } code) return;
+        var manure = code.Domain is "vsslssmod" or "naturalfertilizer"
+            && (code.Path.StartsWith("smallpoop-", StringComparison.Ordinal) || code.Path.StartsWith("compostdung-", StringComparison.Ordinal)
+                || code.Path.StartsWith("dung-", StringComparison.Ordinal) || code.Path.StartsWith("chickenpoop", StringComparison.Ordinal));
+        const double chemical = 0; // Obsolete chemistry configuration is ignored.
+        var salt = block.LiquidCode == "saltwater";
+        var fresh = block.LiquidCode == "water";
+        var plant = PollutionVegetation.Classify(block);
+        var forest = plant.LeafUnits >= 1;
+        var vegetation = plant.LeafUnits > 0 && !forest;
+        var flame = code.Domain == "game" && (code.Path == "fire" || code.Path.StartsWith("fire-", StringComparison.Ordinal)) ? 1d
+            : code.Domain == "game" && code.Path.StartsWith("torch-", StringComparison.Ordinal)
+                && !code.Path.Contains("extinct", StringComparison.Ordinal) && !code.Path.Contains("burnedout", StringComparison.Ordinal) ? .05 : 0;
+        // Other mods can declare an actual waste source, without treating natural ore as pollution.
+        const double metals = 0;
+        Api.ApiData.Pollution.TryGetValue(block, out var addon);
+        if (manure || chemical > 0 || salt || fresh || forest || vegetation || flame > 0 || metals > 0 || addon is not null)
+            sourceBlocks[block.Id] = new(manure, chemical, fresh, salt, forest, vegetation, flame, metals, addon);
     }
 
     private bool Step(Scan job, ref int budget)
@@ -507,10 +526,10 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (!CaptureEntities(job, chunk, ref budget)) return false;
             if (!chunk.Unpack_ReadOnly()) { Next(job); return false; }
             palette.Clear(); chunk.Data.FuzzyListBlockIds(palette);
-            job.ReadSolids = palette.Any(id => sourceBlocks.TryGetValue(id, out var s)
+            job.ReadSolids = palette.Any(id => SourceFor(id) is var s
                 && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0 || s.Addon is not null));
             // Flora and water presence are estimates. Exact reads are reserved for actual pollutants.
-            job.SampleOnly = !palette.Any(id => sourceBlocks.TryGetValue(id, out var s)
+            job.SampleOnly = !palette.Any(id => SourceFor(id) is var s
                 && (s.Manure || s.Chemical > 0 || s.Flame > 0 || s.Metals > 0 || s.Addon is not null));
             // Native FuzzyListBlockIds only lists solids. A null native fluid layer is empty;
             // other implementations use bounded public GetFluid reads instead.
@@ -531,7 +550,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             var index = job.SampleOnly ? (job.BlockIndex % 8 * 4 + 2)
                 + 32 * ((job.BlockIndex / 8 % 8 * 4 + 2) + 32 * (job.BlockIndex / 64 * 4 + 2)) : job.BlockIndex;
             var id = job.ReadSolids ? chunk.Data.GetBlockId(index, BlockLayersAccess.Solid) : 0;
-            if (job.ReadSolids && sourceBlocks.TryGetValue(id, out var source))
+            if (job.ReadSolids && SourceFor(id) is var source)
             {
                 var local = new PollutionLoad(source.Manure ? 1 : 0, 0, 0, 0, source.Chemical + source.Metals * .01)
                     + (source.Addon?.Load ?? default);
@@ -546,7 +565,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
                     job.Emissions += RegionalEnvironmentModel.Combustion(BurningFuel.Wood).Scale(source.Flame);
                     job.Load += new PollutionLoad(0, 0, 0, source.Flame, 0); }
             }
-            if (job.ReadFluids && sourceBlocks.TryGetValue(chunk.Data.GetFluid(index), out var fluid))
+            if (job.ReadFluids && SourceFor(chunk.Data.GetFluid(index)) is var fluid)
             {
                 if (fluid.Fresh && !job.FoundFresh) { job.Fresh++; job.FoundFresh = true; }
                 if (fluid.Salt && !job.FoundSalt) { job.Salt++; job.FoundSalt = true; }
@@ -585,7 +604,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (chunk is null) return EcologyCell.Unavailable;
             var id = chunk.Data.GetBlockId(x + 32 * (z + 32 * (y & 31)), BlockLayersAccess.Solid);
             if (id == 0) return EcologyCell.Open;
-            sourceBlocks.TryGetValue(id, out var source);
+            var source = SourceFor(id);
             var flags = (source.Forest ? EcologyCell.Forest : 0) | (source.Vegetation ? EcologyCell.Vegetation : 0);
             return flags != 0 || api.World.Blocks[id].Replaceable >= 6000 ? flags : EcologyCell.Ground;
         }
@@ -606,7 +625,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             job.EntitiesPrepared = true;
         }
         // A dense farm/storage chunk must yield just like block reads do.
-        var end = Math.Min(job.BlockEntities.Length, job.BlockEntityIndex + Math.Min(64, budget));
+        var end = Math.Min(job.BlockEntities.Length, job.BlockEntityIndex + Math.Min(4, budget));
         for (; job.BlockEntityIndex < end; job.BlockEntityIndex++, budget--)
         {
             var be = job.BlockEntities[job.BlockEntityIndex];
@@ -682,7 +701,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             catch (Exception ex) { LogFailure(api.World.ElapsedMilliseconds, ex); }
         }
         if (job.BlockEntityIndex < job.BlockEntities.Length) return false;
-        end = Math.Min(job.Entities.Length, job.EntityIndex + Math.Min(64, budget));
+        end = Math.Min(job.Entities.Length, job.EntityIndex + Math.Min(16, budget));
         for (; job.EntityIndex < end; job.EntityIndex++, budget--)
         {
             var entity = job.Entities[job.EntityIndex];
@@ -740,6 +759,9 @@ internal sealed partial class ChunkPollutionStore : IDisposable
     {
         if (!columns.TryGetValue(job.Key, out var column) || !ReferenceEquals(column, job.Column)
             || column.Chunks.Values.All(c => c.Disposed)) return;
+        // A removal while a scan was yielded must not republish the removed source.
+        if (column.Revision != job.Revision) { Schedule(job.Key, column, now); return; }
+        column.SnapshotRevision = job.Revision;
         var pos = new BlockPos(job.Key.X * 32 + 16, 0, job.Key.Z * 32 + 16, job.Key.Dimension);
         pos.Y = api.World.BlockAccessor.GetTerrainMapheightAt(pos);
         var agents = PathogenLoads.Empty;
@@ -787,9 +809,17 @@ internal sealed partial class ChunkPollutionStore : IDisposable
     private void Simulate(long now)
     {
         using var timing = simulationProbe.Measure(api);
+        var watch = Stopwatch.StartNew();
+        simulationWork ??= SimulateColumns(now).GetEnumerator();
+        // Bound residue work as well as column count; no serialization on this hot path.
+        for (var operations = 0; operations < 32 && watch.Elapsed.TotalMilliseconds < 1; operations++)
+            if (!simulationWork.MoveNext()) { simulationWork.Dispose(); simulationWork = null; break; }
+    }
+
+    private IEnumerable<bool> SimulateColumns(long now)
+    {
         var hour = WorldCalendarTime.Hours(api.World);
-        if (!double.IsFinite(hour)) return;
-        var updates = new List<(Column Column, RegionalEnvironment Region)>();
+        if (!double.IsFinite(hour)) yield break;
         for (var processed = 0; processed < 8 && simulationDue.TryPeek(out var nextDue, out var due) && due <= now; processed++)
         {
             simulationDue.Dequeue();
@@ -797,7 +827,10 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             var column = nextDue.Column;
             column.SimulationDue = now + 5000;
             simulationDue.Enqueue(nextDue, column.SimulationDue);
-            if (column.Chunks.Values.All(c => c.Disposed) || column.Region is not { } old || column.Snapshot is not { } sample) continue;
+            yield return true;
+            if (column.Chunks.Values.All(c => c.Disposed) || column.Region is not { } old || column.Snapshot is not { } sample
+                || column.SnapshotRevision != column.Revision) continue;
+            var revision = column.Revision;
             if (hour < column.RegionalHour || hour < column.WorldHour) column.RegionalHour = column.WorldHour = hour;
             if (hour - column.RegionalHour < RegionalEnvironmentModel.RegionalIntervalHours) continue;
             var key = nextDue.Key;
@@ -817,13 +850,16 @@ internal sealed partial class ChunkPollutionStore : IDisposable
                     && Math.Abs(wind.Z) > 0 && z.Region is { } zr && z.Chunks.Values.Any(c => !c.Disposed))
                     incoming += zr.Air.Scale(Math.Abs(wind.Z) / magnitude);
             }
+            yield return true;
             var elapsed = Math.Min(.25, hour - column.RegionalHour);
             var next = RegionalEnvironmentModel.Regional(old, sample.Sources, elapsed,
                 climate?.Rainfall ?? 0, speed, incoming, climate?.Temperature ?? 15);
-            var active = column.Points.Values.SelectMany(p => p).GroupBy(p => (p.X, p.Y, p.Z)).ToDictionary(g => g.Key, g => g.ToArray());
+            var changes = new List<((int X, int Y, int Z) Site, Residue Old, Residue? Next)>();
             foreach (var pair in column.Residues.ToArray())
             {
-                var current = (active.GetValueOrDefault(pair.Key) ?? []).Where(p => p.Leaches).ToArray();
+                if (column.Revision != revision) break;
+                var current = (column.Points.GetValueOrDefault((pair.Key.X >> 2, pair.Key.Z >> 2)) ?? [])
+                    .Where(p => p.X == pair.Key.X && p.Y == pair.Key.Y && p.Z == pair.Key.Z && p.Leaches).ToArray();
                 var localAgents = PathogenLoads.Empty;
                 foreach (var point in current) localAgents = PathogenLoads.Add(localAgents, PathogenLoads.Scale(point.Agents, point.WaterEscape));
                 var localBio = current.Sum(p => (p.Load.Fecal + p.Load.Animals * .12 + p.Load.Carrion * .75) * p.WaterEscape);
@@ -836,21 +872,33 @@ internal sealed partial class ChunkPollutionStore : IDisposable
                 // baselines are added at withdrawal and never purified by this sink.
                 state = state with { SurfacePathogens = state.SurfacePathogens * retention,
                     SurfaceAgents = PathogenLoads.Scale(state.SurfaceAgents, retention) };
-                column.Residues[pair.Key] = pair.Value with { State = state };
-                if (current.Length == 0 && state.SoilPathogens + state.SurfacePathogens + state.GroundPathogens
-                    + state.SoilAgents.Values.Sum() + state.SurfaceAgents.Values.Sum() + state.GroundAgents.Values.Sum() < 1e-6)
-                    column.Residues.Remove(pair.Key);
+                var removed = current.Length == 0 && state.SoilPathogens + state.SurfacePathogens + state.GroundPathogens
+                    + state.SoilAgents.Values.Sum() + state.SurfaceAgents.Values.Sum() + state.GroundAgents.Values.Sum() < 1e-6;
+                changes.Add((pair.Key, pair.Value, removed ? null : pair.Value with { State = state }));
+                yield return true;
             }
+            // Sources, pond transfers and unloads may change while this job yields.
+            // Retry from the committed clock instead of publishing stale or double-counted water.
+            if (!columns.TryGetValue(key, out var owner) || !ReferenceEquals(owner, column)
+                || column.Revision != revision || !ReferenceEquals(column.Region, old)
+                || !ReferenceEquals(column.Snapshot, sample)
+                || changes.Any(c => !column.Residues.TryGetValue(c.Site, out var current) || !ReferenceEquals(current, c.Old))) continue;
+            foreach (var change in changes)
+                if (change.Next is null) column.Residues.Remove(change.Site);
+                else column.Residues[change.Site] = change.Next;
+            if (changes.Any(c => c.Next is null)) IndexResidues(column);
             column.RegionalHour += elapsed;
             if (hour - column.WorldHour >= RegionalEnvironmentModel.WorldIntervalHours)
             {
                 next = RegionalEnvironmentModel.World(next, sample.Sources, hour - column.WorldHour, column.ExtractedL);
                 column.ExtractedL = 0; column.WorldHour += Math.Min(1, hour - column.WorldHour);
             }
-            updates.Add((column, next));
+            column.Region = next;
+            column.Snapshot = sample with { Region = next };
+            // World save, extraction checkpoints and unload persist the complete state.
+            // Serializing every residue and pond every five seconds caused large stalls.
+            yield return true;
         }
-        foreach (var (column, region) in updates)
-        { column.Region = region; column.Snapshot = column.Snapshot! with { Region = region }; Persist(column); }
     }
 
     internal IEnumerable<(BlockPos Position, AirChemistry Gas, long EntityId)> OrganicGasSources()
@@ -977,5 +1025,5 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         api.Event.OnEntitySpawn -= OnSourceEntity; api.Event.OnEntityDespawn -= OnSourceDespawn;
         api.Event.OnEntityDeath -= OnSourceDeath;
         columns.Clear(); captureDue.Clear(); simulationDue.Clear(); scan = null;
-        pondWork?.Dispose(); pondWork = null; }
+        pondWork?.Dispose(); pondWork = null; simulationWork?.Dispose(); simulationWork = null; }
 }

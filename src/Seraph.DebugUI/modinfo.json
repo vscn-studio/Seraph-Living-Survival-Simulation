@@ -2,7 +2,7 @@
   "type": "code",
   "name": "炽天使：生存模拟 - 调试工具",
   "modid": "vsslssmoddebug",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Client diagnostics and tuning window for Seraph.",
   "authors": [
     "HansJack",
@@ -16,7 +16,7 @@
   "requiredOnServer": false,
   "dependencies": {
     "game": "1.22.0",
-    "vsslssmod": "1.0.3",
+    "vsslssmod": "1.0.4",
     "vsimgui": "1.2.7"
   }
 }

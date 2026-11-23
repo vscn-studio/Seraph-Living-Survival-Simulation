@@ -34,7 +34,7 @@ internal static class BathActionChecks
         var claims = Proxy<ILandClaimAPI>((m, _) => m.Name == "TryAccess" ? true : throw new Exception(m.Name));
         var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
             "get_BlockAccessor" => accessor, "get_Claims" => claims, "get_ElapsedMilliseconds" => 1000L,
-            "get_Side" => EnumAppSide.Server,
+            "get_Side" => EnumAppSide.Server, "PlayerByUid" => player,
             _ => throw new Exception("Unexpected bath world " + m.Name)
         });
         var saveType = typeof(IWorldManagerAPI).GetProperty("SaveGame")!.PropertyType;
@@ -97,9 +97,11 @@ internal static class BathActionChecks
             && ((FrameworkState)Get("Framework")!).Barriers.Ingested["giardia"] == 40,
             "Failed bath checkpoint changed route barriers.");
         player.FailSave = false;
+        Require(((System.Collections.ICollection)Get("DirtEvents")!).Count == 0, "Rolled-back wash created a dirt event.");
         Require((bool)Call("CompleteWash", session)! && bath.WaterLitres == 90
             && SoapCharges() == 0 && ((FrameworkState)Get("Framework")!).Dirtiness == 0,
             "Completed bath did not clean and consume water/soap exactly once.");
+        Require(((System.Collections.ICollection)Get("DirtEvents")!).Count == 1, "Completed wash omitted its dirt event.");
         Require(((FrameworkState)Get("Framework")!).Treatments.Length == 0,
             "Plain soap attached a herbal treatment to the completed bath wash.");
         Require(((FrameworkState)Get("Framework")!).Barriers.Skin["skin-fungal"] == 5
@@ -206,37 +208,32 @@ internal static class BathActionChecks
         }
         medical.Cancel(player.PlayerUID);
         Console.WriteLine("PASS six-agent bath: skin carriage is not infection, closed injuries reject exposure, open cuts retain only actual wound agents");
-        var produce = new ItemStack(new Item { Code = new("game:vegetable-carrot"),
-            NutritionProps = new() { FoodCategory = EnumFoodCategory.Vegetable, Satiety = 100 } }, 3);
-        produce.Attributes.SetString("vsslssmod:pathogens-v1", """{"salmonella":0.8}""");
-        slot.Itemstack = produce;
-        var remainingWater = 1d;
-        var sourceType = type.GetNestedType("WaterSource", flags)!;
-        object Source(WaterBatch batch) => Activator.CreateInstance(sourceType, flags, null,
-            [batch, "game:waterportion", (System.Func<double, bool>)(amount => { remainingWater -= amount; return true; }),
-                (Action)(() => remainingWater = 1)], null)!;
-        var waterSource = Source(initial with { VolumeL = 1 });
-        Require((bool)Call("CommitProduceWash", session, slot, waterSource)!
-            && slot.StackSize == 3 && remainingWater == .25,
-            "Produce washing did not wash the whole stack and consume 0.25 L per item.");
-        var agents = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double>>(
-            slot.Itemstack!.Attributes.GetString("vsslssmod:pathogens-v1"))!;
-        Require(Math.Abs(agents["salmonella"] - .08) < 1e-9, "Clean water did not remove 90 percent of produce contamination.");
-        var beforeFailure = slot.Itemstack.Clone(); remainingWater = 1; player.FailSave = true;
-        Require(!(bool)Call("CommitProduceWash", session, slot, waterSource)!
-            && slot.StackSize == 3 && remainingWater == 1
-            && slot.Itemstack!.Attributes.GetString("vsslssmod:pathogens-v1") == beforeFailure.Attributes.GetString("vsslssmod:pathogens-v1"),
-            "Produce checkpoint failure did not roll back item and water.");
-        player.FailSave = false;
-        var insufficient = Source(initial with { VolumeL = .5 });
-        Require(!(bool)Call("CommitProduceWash", session, slot, insufficient)! && remainingWater == 1 && slot.StackSize == 3,
-            "Insufficient water partially washed the stack.");
-        var dirtySource = Source(initial with { VolumeL = 1, PathogensPerL = new Dictionary<string, double> { ["ecoli"] = 2 } });
-        Require((bool)Call("CommitProduceWash", session, slot, dirtySource)!, "Dirty-water produce wash failed.");
-        agents = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, double>>(
-            slot.Itemstack!.Attributes.GetString("vsslssmod:pathogens-v1"))!;
-        Require(agents["ecoli"] == .5 && !agents.ContainsKey("giardia"), "Dirty water invented or lost pathogen identity.");
-        Console.WriteLine("PASS whole-stack produce washing, per-item water and pathogen dose, insufficient water and checkpoint rollback");
+        entity.Pos.SetPos(10.5, 20.125, 30.5); entity.ServerControls.FloorSitting = true;
+        foreach (var temperature in new[] { -20d, 50, 80 })
+        {
+            medical.Cancel(player.PlayerUID); Set("Wash", null);
+            Set("Framework", FrameworkState.Create(player.PlayerUID) with { Dirtiness = .5 });
+            bath.RestoreWater(initial with { TemperatureC = temperature });
+            var started = (TextCommandResult)Call("BeginBathWash", session, bath)!;
+            Require(started.Status == EnumCommandStatus.Success && Call("CurrentWashSource", session) is not null
+                && (bool)Call("CompleteWash", session)!, "Bath start/completion disagreed at " + temperature + " C.");
+        }
+        medical.Cancel(player.PlayerUID); Set("Wash", null);
+        type.GetField("capabilities", flags)!.SetValue(coordinator, CapabilityRegistry.Create(new(), []));
+        entity.Api = api; entity.WatchedAttributes.SetString("playerUID", player.PlayerUID);
+        Set("Framework", FrameworkState.Create(player.PlayerUID));
+        bath.RestoreWater(initial with { TemperatureC = 80 });
+        Call("TickWaterTemperature", session, true, 1d);
+        var scalded = (FrameworkState)Get("Framework")!;
+        Require(scalded.Wounds.Any(w => w.WaterScald) && scalded.Vitals.Health < scalded.Vitals.EffectiveMaximum,
+            "Standing in hot bath water did not produce skin scalds.");
+        bath.RestoreWater(initial with { TemperatureC = 20 });
+        sessionType.GetField("LastWaterTemperatureSample", flags)!.SetValue(session, double.NegativeInfinity);
+        for (int i = 0; i < 10; i++) Call("TickWaterTemperature", session, true, 1d);
+        var cooled = (FrameworkState)Get("Framework")!;
+        Require(cooled.Wounds.All(w => w.ResidualHeat == 0) && cooled.Vitals.Health == scalded.Vitals.Health
+            && cooled.Wounds.Length > 0, "Cold bath failed to stop afterburn or erased established injury.");
+        Console.WriteLine("PASS -20/50 C and hot bath actions, actual skin contact and immediate cold-water treatment");
         Console.WriteLine("PASS timed bath: Shift/G posture, shared occupancy, interruption, exact consumption, checkpoint rollback and no clean-player repeats");
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }

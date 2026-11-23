@@ -42,9 +42,12 @@ internal static class GroundDrinkChecks
         long milliseconds = 1000;
         var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch { "get_TotalHours" => (object)10d, "get_HoursPerDay" => 24f, _ => throw new Exception(m.Name) });
         var claims = Proxy<ILandClaimAPI>((m, _) => m.Name == "TryAccess" ? true : throw new Exception(m.Name));
+        var worldConfig = new Vintagestory.API.Datastructures.TreeAttribute();
+        worldConfig.SetString("bodyTemperatureResistance", "-15");
         var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
             "get_ElapsedMilliseconds" => milliseconds, "get_Calendar" => calendar, "get_BlockAccessor" => accessor,
             "get_Claims" => claims, "get_SeaLevel" => 100, "PlayerByUid" => player,
+            "get_Config" => worldConfig,
             _ => throw new Exception("Drink world: " + m.Name)
         });
         entity.World = world;
@@ -119,7 +122,29 @@ internal static class GroundDrinkChecks
         entity.ServerControls.ShiftKey = false; Tick();
         Require(sessionType.GetProperty("GroundDrink")!.GetValue(session) is null,
             "Releasing the barrel drink gesture did not cancel it.");
-        Console.WriteLine("PASS ground drinking from visible water and open wooden barrels: timing, cancellation, heartbeat and checkpoint rollback");
+        Require((double)Call("ColdWaterResistance")! == -15, "Drinking ignored the server cold-resistance setting.");
+        worldConfig.SetString("bodyTemperatureResistance", "NaN");
+        Require((double)Call("ColdWaterResistance")! == -5, "Invalid cold-resistance setting did not fall back safely.");
+        var sourceType = type.GetNestedType("WaterSource", flags)!;
+        var remaining = 1d;
+        object Source(double temperature) => Activator.CreateInstance(sourceType, flags, null,
+            [new WaterBatch { VolumeL = 1, TemperatureC = temperature }, "water", (System.Func<double, bool>)(amount => { remaining -= amount; return true; }),
+                (Action)(() => remaining = 1)], null)!;
+        milliseconds += 5000;
+        var prior = Get<FrameworkState>("Framework");
+        player.FailSave = true;
+        try { Call("CommitWater", session, Source(80), .25d); throw new Exception("Hot drink checkpoint unexpectedly succeeded."); }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+        Require(ReferenceEquals(prior, Get<FrameworkState>("Framework")) && remaining == 1,
+            "Failed hot drink retained injury or consumed water.");
+        player.FailSave = false;
+        Require(((TextCommandResult)Call("CommitWater", session, Source(80), .25d)!).Status == EnumCommandStatus.Success
+            && Get<FrameworkState>("Framework").Complaints.Any(c => c.Id == "hot-stomach") && remaining == .75,
+            "Hot drink was blocked or failed to create committed stomach injury.");
+        milliseconds += 5000;
+        Require(((TextCommandResult)Call("CommitWater", session, Source(-20), .25d)!).Status == EnumCommandStatus.Success,
+            "The new -20 C drinking boundary was rejected.");
+        Console.WriteLine("PASS ground drinking, configured cold resistance, hot-water injury and checkpoint rollback");
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
 }

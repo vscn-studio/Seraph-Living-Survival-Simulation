@@ -106,7 +106,7 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
         actionView.Update(current, pressure, deltaTime, capi.World.Player?.Entity.Alive == true && !isStale && (fresh?.Invoke() ?? true), capi.IsGamePaused);
         if (!actionView.Visible) { actionRing.ClearText(); return; }
         var key = actionView.Action switch {
-            "drink" or "produce-wash" or "defecate" or "clean" or "clean-body" or "clean-wound" or "bathe" or "bathe-wound" or "well-bucket-raise" or "pressure" => actionView.Action,
+            "drink" or "defecate" or "clean" or "clean-body" or "clean-wound" or "bathe" or "bathe-wound" or "well-bucket-raise" or "pressure" => actionView.Action,
             _ => "generic"
         };
         var label = LocalizedText.Get("vsslssmod:world-action-" + key);

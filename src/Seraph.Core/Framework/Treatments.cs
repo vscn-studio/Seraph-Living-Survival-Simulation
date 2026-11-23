@@ -61,7 +61,7 @@ public static class Treatments
     public static double SleepQuality(FrameworkState s, double observed) => Math.Clamp(observed
         + Active(s).Select(t => t.Definition.SleepSupport).DefaultIfEmpty().Max(), 0, 1);
     public static double Pain(FrameworkState s, double lactateCapacity = 100) => Math.Max(WoundPain.Resolve(s.Wounds, w => Relief(s, "pain", w.EventSequence)),
-        .35 * s.MuscleSoreness) * AdrenalineEffects.Pain(s);
+        Math.Max(.35 * s.MuscleSoreness, DrinkingTemperature.StomachInjury(s) * .5)) * AdrenalineEffects.Pain(s);
     public static double ComplaintSeverity(FrameworkState s, string id) => s.Complaints.Where(c => c.Id == id)
         .Select(c => c.Severity * Math.Clamp((c.EndsBioSeconds - s.TreatmentClockBioSeconds)
             / (c.EndsBioSeconds - c.StartsBioSeconds), 0, 1)).DefaultIfEmpty().Max() * (1 - Relief(s, id));

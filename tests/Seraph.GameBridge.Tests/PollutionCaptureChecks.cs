@@ -95,7 +95,7 @@ internal static class PollutionCaptureChecks
         var key = Key(); var column = Activator.CreateInstance(columnType, true)!;
         ((IDictionary)Field(column, "Chunks")!)[0] = chunk;
         ((IDictionary)Field(store, "columns")!)[key] = column;
-        Call(store, "ClassifyBlocks");
+        Require(((IDictionary)Field(store, "sourceBlocks")!).Count == 0, "Source classification scanned the block registry eagerly.");
         var scan = Activator.CreateInstance(scanType, flags, null, [key, column, hours, new SeraphServerConfig()], null)!;
         var done = false;
         for (var batch = 0; batch < 1000 && !done; batch++) {
@@ -185,6 +185,13 @@ internal static class PollutionCaptureChecks
         Require((long)Field(column, "Revision")! == revision + 3,
             "Source creation/removal/death did not invalidate the cached column immediately.");
         Call(store, "Finish", scan, now);
+        Require(Field(column, "Snapshot") is null, "A scan invalidated by source removal published stale pollution.");
+        scan = Activator.CreateInstance(scanType, flags, null, [key, column, hours, new SeraphServerConfig()], null)!;
+        for (var batch = 0; batch < 1000; batch++) {
+            object?[] args = [scan, 8192];
+            if ((bool)type.GetMethod("Step", flags)!.Invoke(store, args)!) break;
+        }
+        Call(store, "Finish", scan, now);
         var pos = new BlockPos(16, 15, 16, 0);
         var sample = Call(store, "Get", pos)!;
         Require((int)sample.GetType().GetProperty("Manure")!.GetValue(sample)! == 1, "Exact manure count used the wrong chunk index.");
@@ -196,6 +203,26 @@ internal static class PollutionCaptureChecks
             object?[] routeArgs = [512, System.Diagnostics.Stopwatch.StartNew()];
             Call(routes, "Advance", routeArgs);
         }
+        // Temperature-only dirty events must preserve routes and ecology. Removing
+        // actual contents must still schedule a source capture, including the last item.
+        var stampContainer = new BlockEntityGroundStorage { Pos = new(2, 3, 2, 0) };
+        Require(PollutionChangeBridge.SourceStamp(stampContainer) == 0, "Empty storage became a source.");
+        stampContainer.Inventory[0].Itemstack = new ItemStack(rot, 16);
+        var contentStamp = PollutionChangeBridge.SourceStamp(stampContainer);
+        stampContainer.Inventory[0].Itemstack!.Attributes.SetFloat("temperature", 30);
+        Require(contentStamp == PollutionChangeBridge.SourceStamp(stampContainer), "Temperature dirtied the source signature.");
+        stampContainer.Inventory[0].Itemstack = null;
+        Require(contentStamp != PollutionChangeBridge.SourceStamp(stampContainer), "Removing the last waste item retained its signature.");
+        var previousRevision = (long)Field(column, "Revision")!;
+        var previousEcology = (bool)Field(column, "EcologyDirty")!;
+        var beforeRoutes = (double)Call(routes, "Weight", new BlockPos(5, 3, 6, 0), new BlockPos(6, 2, 6, 0), false)!;
+        WaterQuality.InvalidateSource((IWorldAccessor)world, new(5, 3, 6, 0));
+        Require((long)Field(column, "Revision")! == previousRevision + 1
+            && (bool)Field(column, "EcologyDirty")! == previousEcology
+            && (double)Call(routes, "Weight", new BlockPos(5, 3, 6, 0), new BlockPos(6, 2, 6, 0), false)! == beforeRoutes,
+            "A content change restarted terrain/connectivity surveys.");
+        // Restore the fixture's accepted source revision for the remaining independent checks.
+        columnType.GetField("Revision", flags)!.SetValue(column, previousRevision);
         var beforeLookup = reads;
         var debugVolumes = ((ChunkPollutionStore)store).DebugVolumes(new(5, 3, 6, 0));
         Require(debugVolumes.Any(p => p.Kind == Seraph.Network.PollutionDebugKind.Source) && debugVolumes.Length <= 768
@@ -469,6 +496,54 @@ internal static class PollutionCaptureChecks
         Require(((IDictionary)Field(store, "columns")!).Count == 1, "Chunk load events did not register a column.");
         hooks["ChunkColumnUnloaded"].DynamicInvoke(new Vec3i(0, 0, 0));
         Require(((IDictionary)Field(store, "columns")!).Count == 0, "Chunk unload events retained the column.");
+        // Dense residual pollution must yield across callbacks and decay after all sources
+        // are removed, without reserializing the whole chunk during ordinary simulation.
+        hooks["ChunkColumnLoaded"].DynamicInvoke(new Vec2i(2, 0), new IWorldChunk[] { (IWorldChunk)chunk });
+        var denseKey = Activator.CreateInstance(keyType, [2, 0, 0])!;
+        var dense = ((IDictionary)Field(store, "columns")!)[denseKey]!;
+        var denseScan = Activator.CreateInstance(scanType, flags, null, [denseKey, dense, hours, new SeraphServerConfig()], null)!;
+        Call(store, "Finish", denseScan, now);
+        var residualState = new RegionalEnvironment { SoilPathogens = .5, AirbornePathogens = .5 };
+        columnType.GetField("Region", flags)!.SetValue(dense, residualState);
+        var denseSites = (IDictionary)Field(dense, "Residues")!;
+        for (var i = 0; i < 2048; i++) {
+            var point = Activator.CreateInstance(sourceType, [64 + i % 32, 3 + i / 1024, i / 32 % 32, 3,
+                default(PollutionLoad), PathogenLoads.Empty, true, 1d, 1d, OrganicWasteKind.Fecal, 1d, 0L])!;
+            denseSites[(64 + i % 32, 3 + i / 1024, i / 32 % 32)] = Activator.CreateInstance(residueType, [point, residualState])!;
+        }
+        var committedHour = (double)Field(dense, "RegionalHour")!;
+        hours += .25;
+        var savedBeforeSimulation = persisted.ToDictionary(p => p.Key, p => p.Value);
+        var durations = new List<double>();
+        for (var i = 0; i < 2000 && (double)Field(dense, "RegionalHour")! == committedHour; i++) {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Call(store, "Simulate", now);
+            durations.Add(watch.Elapsed.TotalMilliseconds);
+            if (i == 0) Require((double)Field(dense, "RegionalHour")! == committedHour,
+                "A full 2048-site region ran in one callback instead of yielding.");
+        }
+        var decayed = (RegionalEnvironment)Field(dense, "Region")!;
+        Require((double)Field(dense, "RegionalHour")! > committedHour && decayed.SoilPathogens < .5
+            && decayed.AirbornePathogens < .5 && decayed.SoilPathogens > 0,
+            "Source-free soil/air residue did not decay, or was silently erased.");
+        Require(savedBeforeSimulation.All(p => ReferenceEquals(p.Value, persisted[p.Key])),
+            "Ordinary pollution simulation serialized chunk state.");
+        Require(denseSites.Values.Cast<object>().All(r => ((RegionalEnvironment)r.GetType().GetProperty("State")!.GetValue(r)!).SoilPathogens < .5),
+            "Dense spatial residues failed to advance with their column.");
+        Console.WriteLine($"PERF 2048 pollution residues: {durations.Count} bounded callbacks, max {durations.Max():0.00} ms; no tick serialization.");
+        // A source edit during a yielded transaction must discard all staged changes.
+        while (Field(store, "simulationWork") is not null) Call(store, "Simulate", now);
+        now += 6000; hours += .25;
+        var beforeInterrupted = Field(dense, "Region");
+        var beforeInterruptedHour = (double)Field(dense, "RegionalHour")!;
+        Call(store, "Simulate", now);
+        Require(Field(store, "simulationWork") is not null, "Dense simulation did not yield for source-edit test.");
+        Call(store, "InvalidateSource", new BlockPos(64, 3, 0, 0));
+        for (var i = 0; i < 2000 && Field(store, "simulationWork") is not null; i++) Call(store, "Simulate", now);
+        Require(Field(store, "simulationWork") is null && ReferenceEquals(beforeInterrupted, Field(dense, "Region"))
+            && (double)Field(dense, "RegionalHour")! == beforeInterruptedHour,
+            "A yielded simulation published stale pollution or consumed time after a source edit.");
+        hooks["ChunkColumnUnloaded"].DynamicInvoke(new Vec3i(2, 0, 0));
         disposed = true;
         Require(Call(store, "Get", pos) is null && ((PollutionLoad)Call(store, "LoadAt", pos)!).Fecal == 0,
             "Unloaded chunks still contributed active pollution.");

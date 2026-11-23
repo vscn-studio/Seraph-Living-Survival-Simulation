@@ -26,6 +26,19 @@ internal static class SanitationChecks
         Near(result.Dirtiness, .4 + (.3 * .2 + .5 * .5 + .2) * .0025);
         Near(result.Dirtiness, Hour(protectedState, context, 1).Dirtiness);
         Near(result.CleanRemainingGameHours, 0);
+        foreach (var dirt in new[] { 0d, .4, .8, 1d })
+        foreach (var c in new[] {
+            new SanitationContext { DirtyGround = true, Moving = true, PollutionPoints = 100 },
+            new SanitationContext { Raining = true },
+            new SanitationContext { Immersed = true, Raining = true, WaterDirtiness = .5 },
+            new SanitationContext { CarriesWaste = true, Raining = true } })
+        {
+            var initial = f with { Dirtiness = dirt, BathedRemainingGameHours = 2d / 3600 };
+            var settled = Sanitation.Advance(initial, c, 8, out var change);
+            Near(settled.Dirtiness - dirt, change.Ground + change.Pollution + change.Water + change.Rain + change.Waste + change.Limit);
+            Near(settled.Dirtiness, Sanitation.Advance(initial, c, 8).Dirtiness);
+            if (c.Immersed && change.Rain != 0) throw new Exception("Immersion counted rain washing twice.");
+        }
         foreach (var (kind, floor) in new[] { ("pond", .09), ("lake", .048), ("river", .03) })
         {
             var water = SurfaceWater.Apply(new() { VolumeL = 1 }, kind, new());

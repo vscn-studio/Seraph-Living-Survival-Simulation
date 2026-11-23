@@ -66,12 +66,12 @@ internal static class WaterRiskChecks
             return old.Select((c, i) => PondContaminationModel.AdvanceCell(c, m, inputs[i], flow, hours)).ToArray();
         }
         void Near(double a, double b) => Check(Math.Abs(a - b) < 1e-9, $"Pond transport expected {a}, got {b}");
-        var mixed = Step(cells, 12);
+        var mixed = Step(cells, 1);
         Near(.5, mixed.Sum(c => c.Generic));
         Near(.2, mixed.Sum(c => c.Agents.GetValueOrDefault("giardia")));
         Check(mixed.All(c => c.Generic > 0 && c.Agents.GetValueOrDefault("giardia") > 0), "Pollution did not reach the entire closed pond.");
         Check(mixed[0].Generic > mixed[63].Generic, "Pond mixing was instantaneous.");
-        var split = Step(Step(cells, 4), 8);
+        var split = Step(Step(cells, .25), .75);
         for (var i = 0; i < cells.Length; i++) Near(mixed[i].Generic, split[i].Generic);
         var inputs = cells.Select((_, i) => i == 0 ? polluted : new PondContamination()).ToArray();
         var continuous = Step(cells, 4, inputs);

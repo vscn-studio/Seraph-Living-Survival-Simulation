@@ -10,7 +10,13 @@ using Vintagestory.GameContent;
 namespace Seraph.Server;
 
 internal sealed record MicroclimateResult(EnvironmentSample Environment, bool Sheltered, double RawWind, double Rainfall,
-    int MappedGarments, double? RoomAirTemperatureC, bool RoomKnown);
+    int MappedGarments, double? RoomAirTemperatureC, bool RoomKnown)
+{
+    // Captured with the environmental values; tooltip rendering must never rescan the world.
+    internal PollutionLoad PollutionLoad { get; init; }
+    internal double SoilPathogens { get; init; }
+    internal double RegionalAirbornePathogens { get; init; }
+}
 
 internal static class MicroclimateAdapter
 {
@@ -119,7 +125,9 @@ internal static class MicroclimateAdapter
             DampSkin = wet > .5,
             SourceQuality = EnvironmentSourceQuality.AllEstimated
         };
-        return environment.Validate() is null ? new(environment, sheltered, raw, rainfall, mapped, roomAir, room is not null) : null;
+        return environment.Validate() is null ? new(environment, sheltered, raw, rainfall, mapped, roomAir, room is not null) {
+            PollutionLoad = load, SoilPathogens = regional.SoilPathogens, RegionalAirbornePathogens = regional.AirbornePathogens
+        } : null;
     }
 
     /// <summary>Returns daylight reaching skin after local cover and headgear.</summary>

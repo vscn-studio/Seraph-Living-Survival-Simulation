@@ -173,7 +173,11 @@ internal static class AddonApiChecks
         mod.RegisterEnvironmentV1("addon:a-heat", (_, e) => e with { AirTemperatureC = 35 });
         mod.RegisterEnvironmentV1("addon:b-invalid", (_, e) => e with { AirTemperatureC = double.NaN });
         mod.RegisterEnvironmentV1("addon:c-shade", (_, e) => e with { AbsorbedSolarPowerW = 0 });
-        var env = mod.ApplyAddonEnvironment(null!, new EnvironmentSample());
+        mod.RegisterEnvironmentV1("addon:d-pollution", (_, e) => e with { AirPollution = .2 });
+        var observed = new List<(string Code, double Delta)>();
+        var env = mod.ApplyAddonEnvironment(null!, new EnvironmentSample(), (code, before, after) => observed.Add((code, after.AirPollution - before.AirPollution)));
+        Check(!observed.Any(p => p.Code == "addon:b-invalid") && observed.Last() == ("addon:d-pollution", .2),
+            "Pollution attribution included a rejected provider or lost its accepted change.");
         Near(env.AirTemperatureC, 35, "Environment provider order/isolation");
         Near(env.AbsorbedSolarPowerW, 0, "Later provider did not run");
         var logCount = logs;

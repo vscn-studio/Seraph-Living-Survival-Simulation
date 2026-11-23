@@ -3,6 +3,9 @@ using System.Reflection;
 using Seraph;
 using Seraph.Application;
 using Seraph.Core.Framework;
+using Seraph.Core.State;
+using Seraph.Server;
+using HarmonyLib;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
@@ -24,7 +27,10 @@ internal static class SmokeBridgeChecks
         entity.LocalEyePos.Set(0, 1.6, 0);
         var player = FixturePlayer.Make(entity, Proxy<IPlayerInventoryManager>((_, _) => null));
         player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : null);
-        var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch { "get_ElapsedMilliseconds" => now, "PlayerByUid" => player, _ => null });
+        var ground = new Block { Code = new("game:stone-granite"), BlockMaterial = EnumBlockMaterial.Stone };
+        var blocks = Proxy<IBlockAccessor>((m, _) => m.Name == "GetBlock" ? ground : null);
+        var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
+            "get_ElapsedMilliseconds" => now, "PlayerByUid" => player, "get_BlockAccessor" => blocks, _ => null });
         entity.World = world;
         var logger = Proxy<ILogger>((_, _) => null);
         var api = Proxy<ICoreServerAPI>((m, _) => m.Name switch { "get_ModLoader" => loader, "get_World" => world, "get_Logger" => logger, _ => null });
@@ -64,6 +70,7 @@ internal static class SmokeBridgeChecks
         source.SmokeController.Amount = 0;
         for (var i = 0; i < 720; i++) { now += 250; tick.Invoke(server, [session, true, .25d]); }
         Require(Math.Abs(Frame().SmokeDose - 30) < 1e-7, "Clean-air half-life diverged in coordinator");
+        CheckSanitationSampling(serverType, server, sessionType, session);
         var settle = serverType.GetMethod("SettleSmokeInjury", flags)!;
         var pendingDamage = sessionType.GetField("SmokeDamageThisTick", flags)!;
         var clinicalDamage = sessionType.GetField("ClinicalDamageThisTick", flags)!;
@@ -86,6 +93,47 @@ internal static class SmokeBridgeChecks
             "Failed source charged dose or invented clean air");
         scent.TickFirepitSmoke(.5f); Require(scent.Drains == 5, "Adapter failure removed fallback penalty");
         Console.WriteLine("PASS measured smoke eyes/relative units, real-time dose, clean-air half-life, accepted injury accounting/downed/replay, stale/dimension/fault fallback and scoped external drain ownership");
+    }
+
+    private static MicroclimateResult rawSanitationSample = null!;
+    private static bool SupplyMicroclimate(ref MicroclimateResult? __result)
+    {
+        __result = rawSanitationSample;
+        return false;
+    }
+
+    private static void CheckSanitationSampling(Type serverType, object server, Type sessionType, object session)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        var harmony = new Harmony("seraph.tests.sanitation-sampling");
+        harmony.Patch(AccessTools.Method(typeof(MicroclimateAdapter), nameof(MicroclimateAdapter.Sample)),
+            prefix: new HarmonyMethod(typeof(SmokeBridgeChecks), nameof(SupplyMicroclimate)));
+        try
+        {
+            // Exercise the real coordinator boundary with a stale regional smoke value.
+            foreach (var (measured, valid, pathogens, expected) in new[] {
+                (0d, true, 0d, 0d), (.2, true, 0d, 100d),
+                (.2, false, 0d, 0d), (0d, true, .1, 50d) })
+            {
+                rawSanitationSample = new(new EnvironmentSample { AirPollution = .8, AirbornePathogens = pathogens },
+                    false, 0, 0, 0, null, false);
+                sessionType.GetField("SmokeConcentration", flags)!.SetValue(session, measured);
+                sessionType.GetField("SmokeSampleValid", flags)!.SetValue(session, valid);
+                sessionType.GetProperty("Sanitation")!.SetValue(session, new SanitationContext { PollutionPoints = 999 });
+                serverType.GetMethod("Sample", flags)!.Invoke(server, [session]);
+                var environment = (EnvironmentSample)sessionType.GetProperty("Environment")!.GetValue(session)!;
+                var sanitation = (SanitationContext)sessionType.GetProperty("Sanitation")!.GetValue(session)!;
+                if (sanitation.PollutionPoints != expected
+                    || sanitation.PollutionPoints != 500 * (environment.AirPollution + environment.AirbornePathogens))
+                    throw new Exception("Hygiene and panel pollution inputs diverged after environment sampling.");
+                var before = new FrameworkState { Dirtiness = .531 };
+                var after = Sanitation.Advance(before, sanitation, 8);
+                if (Math.Abs(after.Dirtiness - (before.Dirtiness + expected * .00025 * 8 / 3600)) > 1e-12)
+                    throw new Exception("Idle dirt gain did not follow the final pollution exposure.");
+            }
+        }
+        finally { harmony.UnpatchAll(harmony.Id); }
+        Console.WriteLine("PASS hygiene sampling matches final smoke: clean air, measured smoke, unavailable smoke and biological pollution");
     }
 }
 

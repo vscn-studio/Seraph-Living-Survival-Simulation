@@ -7,7 +7,7 @@ $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $pages = @(Get-ChildItem -LiteralPath (Join-Path $workspace 'assets/vsslssmod/config/handbook') -Filter '*.json' | Sort-Object Name | ForEach-Object {
     Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
 })
-if ($pages.Count -lt 18) { throw 'Missing handbook chapters.' }
+if ($pages.Count -lt 22) { throw 'Missing handbook chapters.' }
 $codes = @($pages.pageCode)
 if (@($codes | Sort-Object -Unique).Count -ne $pages.Count) { throw 'Duplicate handbook page code.' }
 foreach ($locale in @('en', 'zh-cn')) {

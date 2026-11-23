@@ -32,6 +32,7 @@ public static class ClinicalEffects
         Add("exhaustion", state.Fatigue >= .6 ? state.Fatigue : 0);
         Add("ketosis", Ketosis.Symptomatic(state.Clinical.Ketosis) ? state.Clinical.Ketosis : 0);
         Add("pain", Treatments.Pain(state, BloodCirculation.LactateCapacityG(body, profile)));
+        Add("water-scald", state.Wounds.Select(w => w.ResidualHeat).DefaultIfEmpty().Max());
         Add("smoke-inhalation", SmokeInhalation.Severity(state.SmokeDose));
         Add("carbon-monoxide", state.CarbonMonoxideBurden >= .15 ? state.CarbonMonoxideBurden : 0);
         Add("toxic-exposure", Math.Max(state.ToxicBurden, state.DrugToxicBurden) >= .2 ? Math.Max(state.ToxicBurden, state.DrugToxicBurden) : 0);

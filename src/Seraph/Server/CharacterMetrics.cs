@@ -124,8 +124,8 @@ internal sealed partial class ServerCoordinator
             Metric("wind", s.Environment?.WindSpeedMps, "m/s"),
             Metric("roomheat", s.Environment?.RoomHeatDeltaC, "°C"),
             Metric("ventilation", s.Environment?.RoomVentilation * 100, "%"),
-            Metric("airpollution", s.Environment?.AirPollution * 100, "%"),
-            Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%"),
+            Metric("airpollution", s.Environment?.AirPollution * 100, "%", detail: PollutionDetail(s, air: true)),
+            Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%", detail: PollutionDetail(s, air: false)),
             Metric("coretemp", s.State.CoreTemperatureC, "°C"),
             Metric("skintemp", s.State.SkinTemperatureC, "°C"),
             Metric("feelslike", s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null, "°C"),
@@ -170,16 +170,13 @@ internal sealed partial class ServerCoordinator
         var healing = rates.Max() - rates.Min() < .005 ? L(s.Player, "healing-rate-value", rates[0])
             : L(s.Player, "healing-rate-range", rates.Min(), rates.Max());
         return [
-            Metric("dirtiness", frame.Dirtiness * 100, "%", detail: string.Join("\n", new[] {
-                s.Sanitation.CarriesWaste ? L(s.Player, "sanitation-carry-floor") : "",
-                frame.BathedRemainingGameHours > 0 ? L(s.Player, "sanitation-bathed-protection", frame.BathedRemainingGameHours)
-                    : frame.CleanRemainingGameHours > 0 ? L(s.Player, "sanitation-clean-protection", frame.CleanRemainingGameHours) : ""
-            }.Where(line => line.Length > 0))),
+            Metric("dirtiness", frame.Dirtiness * 100, "%", detail: DirtinessDetail(s)),
             Metric("immune", frame.ImmuneReserve * 100, "%"),
             Metric("immunesystem", ImmuneSystem.Effective(frame) * 100, "%"),
             Metric("healingrate", text: healing, detail: L(s.Player, wounds.Length == 0 ? "healing-rate-new-wound" : "healing-rate-existing")),
             .. ClinicalEffects.Evaluate(frame, s.State, s.Profile)
-                .Where(e => e.Id is "fever" or "food-poisoning" or "dysentery" or "sepsis" or "insect-carrier" or "renal-hyperactivity" or "smoke-inhalation")
+                .Where(e => e.Id is "fever" or "food-poisoning" or "dysentery" or "sepsis" or "insect-carrier" or "renal-hyperactivity" or "smoke-inhalation"
+                    or "water-scald" or "cold-stomach" or "hot-stomach")
                 .Select(e => Metric("syndrome-" + e.Id, text: L(s.Player, "syndrome-row", L(s.Player, "effect-" + e.Id), e.Severity * 100),
                     detail: e.Id == "insect-carrier" ? L(s.Player, "vector-hours", frame.Syndromes.VectorHours, settings.Config.DiseaseExposure.VectorMaturationGameHours)
                         : L(s.Player, "effect-help-" + e.Id) + (e.Id == "smoke-inhalation"
@@ -245,7 +242,8 @@ internal sealed partial class ServerCoordinator
                 ? L(s.Player, "vector-hours", s.Framework.Syndromes.VectorHours, settings.Config.DiseaseExposure.VectorMaturationGameHours) : "" },
         new() { Key = "dysentery", Available = true, Active = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0,
             Detail = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0 ? L(s.Player, "effect-help-dysentery") : "" },
-        new() { Key = "soiled", Available = true, Active = s.Framework.Dirtiness >= Sanitation.DirtyThreshold, Detail = L(s.Player, "medical-wash-help") },
+        new() { Key = "soiled", Available = true, Active = s.Framework.Dirtiness >= Sanitation.DirtyThreshold,
+            Detail = L(s.Player, "medical-wash-help") + "\n" + DirtinessDetail(s) },
         .. new[] { "dehydration", "hypothermia", "heat-illness", "ketosis", "bone-weakness", "anemia" }.Select(key => new StatusIconSnapshot {
             Key = key, Available = true, Active = ClinicalProjection(s).Any(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
                 : e.Key == key),

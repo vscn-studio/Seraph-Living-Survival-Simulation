@@ -83,6 +83,15 @@ internal static class WaterQuality
     {
         if (PollutionStores.TryGetValue(world, out var store)) store.Invalidate(changed);
         if (Classifiers.TryGetValue(world, out var classifier)) classifier.InvalidateAt(changed);
+        InvalidateWaterCache(world, changed);
+    }
+    internal static void InvalidateSource(IWorldAccessor world, BlockPos changed)
+    {
+        if (PollutionStores.TryGetValue(world, out var store)) store.InvalidateSource(changed);
+        InvalidateWaterCache(world, changed);
+    }
+    private static void InvalidateWaterCache(IWorldAccessor world, BlockPos changed)
+    {
         if (!Caches.TryGetValue(world, out var cache)) return;
         foreach (var key in cache.Entries.Keys.Where(k => k.D == changed.dimension
             && Math.Abs(k.X - changed.X) <= 8 && k.Y <= changed.Y && Math.Abs(k.Z - changed.Z) <= 8).ToArray())

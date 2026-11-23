@@ -28,12 +28,18 @@ public sealed record SanitationContext
     public double PollutionPoints { get; init; }
 }
 
+public readonly record struct SanitationChange(double Ground, double Pollution, double Water, double Rain, double Waste, double Limit);
+
 public static class Sanitation
 {
     public const double DirtyThreshold = .8;
     public static double GainMultiplier(FrameworkState state) => state.BathedRemainingGameHours > 0 ? .2
         : state.CleanRemainingGameHours > 0 ? .5 : 1;
     public static FrameworkState Advance(FrameworkState state, SanitationContext context, double seconds, SanitationOptions? options = null)
+        => Advance(state, context, seconds, out _, options);
+
+    public static FrameworkState Advance(FrameworkState state, SanitationContext context, double seconds,
+        out SanitationChange change, SanitationOptions? options = null)
     {
         options ??= new();
         if (!BodyProfile.In(seconds, 0, 8) || options.Validate() is not null
@@ -44,14 +50,20 @@ public static class Sanitation
         var bathed = Math.Min(hours, state.BathedRemainingGameHours);
         var clean = Math.Max(0, Math.Min(hours, state.CleanRemainingGameHours) - bathed);
         var effectiveHours = bathed * .2 + clean * .5 + Math.Max(0, hours - bathed - clean);
-        var dirt = state.Dirtiness + effectiveHours * ((context.DirtyGround && context.Moving ? options.DirtyGroundPerGameHour : 0)
-            + context.PollutionPoints * options.PollutionPerPointPerGameHour);
+        var ground = effectiveHours * (context.DirtyGround && context.Moving ? options.DirtyGroundPerGameHour : 0);
+        var pollution = effectiveHours * context.PollutionPoints * options.PollutionPerPointPerGameHour;
+        var dirt = state.Dirtiness + ground + pollution;
+        var beforeWater = dirt;
         if (context.Immersed)
             dirt = dirt < context.WaterDirtiness
                 ? Math.Min(context.WaterDirtiness, dirt + effectiveHours * options.DirtyWaterRisePerGameHour)
                 : Math.Max(context.WaterDirtiness, dirt - hours * options.CleanWaterFallPerGameHour);
-        else if (context.Raining) dirt -= hours * options.RainWashPerGameHour;
+        var water = dirt - beforeWater;
+        var rain = !context.Immersed && context.Raining ? -hours * options.RainWashPerGameHour : 0;
+        dirt += rain;
+        var beforeWaste = dirt;
         if (context.CarriesWaste) dirt = Math.Max(DirtyThreshold, dirt);
+        change = new(ground, pollution, water, rain, dirt - beforeWaste, Math.Clamp(dirt, 0, 1) - dirt);
         return state with { Dirtiness = Math.Clamp(dirt, 0, 1),
             CleanRemainingGameHours = Math.Max(0, state.CleanRemainingGameHours - hours),
             BathedRemainingGameHours = Math.Max(0, state.BathedRemainingGameHours - hours) };

@@ -131,19 +131,21 @@ internal sealed partial class ServerCoordinator
     }
 
     private WaterSource? WashSource(Session s, BlockPos target) => SourceAt(s, false, target)
-        is { Batch.VolumeL: >= .25, Batch.TemperatureC: >= 0 and <= 45 } water ? water : null;
+        is { Batch.VolumeL: >= .25, Batch.TemperatureC: >= -80 and <= 110 } water ? water : null;
 
     private static bool BathPosture(EntityPlayer entity) => entity.ServerControls.ShiftKey
         || entity.ServerControls.Sneak || entity.ServerControls.FloorSitting;
 
     private BlockEntityBathtub? OccupiedBath(Session s)
+        => ContactBath(s) is { } bath && api.World.Claims.TryAccess(s.Player, bath.Pos, EnumBlockAccessFlags.Use) ? bath : null;
+
+    private BlockEntityBathtub? ContactBath(Session s)
     {
         var entity = s.Player.Entity;
         var pos = entity.Pos.AsBlockPos;
         for (var dy = 0; dy >= -1; dy--)
             if (BlockBathtub.GetMaster(api.World, pos.AddCopy(0, dy, 0)) is { } bath
-                && bath.Contains(entity.Pos.XYZ, entity.Pos.Dimension)
-                && api.World.Claims.TryAccess(s.Player, bath.Pos, EnumBlockAccessFlags.Use)) return bath;
+                && bath.Contains(entity.Pos.XYZ, entity.Pos.Dimension)) return bath;
         return null;
     }
 
@@ -151,7 +153,7 @@ internal sealed partial class ServerCoordinator
     {
         if (s.Wash is not { } wash) return null;
         if (wash.Bath is not { } bath) return WashSource(s, wash.Target);
-        if (bath.Water is not { VolumeL: >= 40, TemperatureC: >= 0 and <= 45 } batch) return null;
+        if (bath.Water is not { VolumeL: >= 40, TemperatureC: >= -80 and <= 110 } batch) return null;
         WaterBatch? before = null;
         return new(batch, "water", amount => { before = bath.Water; return bath.TryConsume(amount, out _); },
             () => { if (before is not null) bath.RestoreWater(before); });
@@ -162,7 +164,6 @@ internal sealed partial class ServerCoordinator
         var wash = s.Wash;
         medical.Cancel(s.Player.PlayerUID);
         s.Wash = null;
-        s.ProduceWash = null;
         if (notify && wash is not null && !s.Deceased && s.Player.Entity?.Alive == true)
             s.Player.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,
                 WashMessage(s, "cancelled", wash), EnumChatType.Notification);
@@ -181,6 +182,8 @@ internal sealed partial class ServerCoordinator
             || WashSource(s, target) is not { } source)
             return TextCommandResult.Error(L(s.Player, "water-required"));
         var kind = WashKind(s.Framework, s.State.ElapsedBioSeconds, Sanitation.WaterResidue(source.Batch));
+        if (kind.Length == 0 && WaterScalding.CoolingWater(source.Batch.TemperatureC)
+            && s.Framework.Wounds.Any(w => w.WaterScald && w.ResidualHeat > 0)) kind = "clean-body";
         if (kind.Length == 0)
             return TextCommandResult.Error(L(s.Player, "medical-no-wash-needed"));
         if (entity.MountedOn is not null || entity.ServerControls.TriesToMove)
@@ -205,10 +208,11 @@ internal sealed partial class ServerCoordinator
         var gesture = bath is not null ? BathPosture(entity) : entity.ServerControls.ShiftKey && ImmersionTarget(s) is not null;
         if (!gesture) { s.WaterWashLatched = false; return; }
         if (s.ClosedEyeRest != ClosedEyeRestMode.None || pendingTreatments.ContainsKey(s.Player.PlayerUID) || s.LatrineDefecation is not null
-            || s.WaterWashLatched || s.Wash is not null || s.ProduceWash is not null || s.Pressure is not null || s.GroundDrink is not null
+            || s.WaterWashLatched || s.Wash is not null || s.Pressure is not null || s.GroundDrink is not null
             || s.Defecation is not null || s.WellBucketRaise is not null || entity.ServerControls.TriesToMove
             || entity.ServerControls.RightMouseDown || entity.ServerControls.LeftMouseDown
-            || !WoundCare.NeedsWash(s.Framework, s.State.ElapsedBioSeconds)) return;
+            || !WoundCare.NeedsWash(s.Framework, s.State.ElapsedBioSeconds)
+                && !s.Framework.Wounds.Any(w => w.WaterScald && w.ResidualHeat > 0)) return;
         var result = bath is null ? BeginWash(s, bucket: false) : BeginBathWash(s, bath);
         s.WaterWashLatched = true; // One attempt per Shift/immersion gesture, including unsuitable water.
         s.Player.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup, result.StatusMessage, EnumChatType.Notification);
@@ -241,7 +245,7 @@ internal sealed partial class ServerCoordinator
         var water = CurrentWashSource(s);
         if (water is null) return false;
         var residue = Sanitation.WaterResidue(water.Batch);
-        if (!WoundCare.NeedsWash(s.Framework, s.State.ElapsedBioSeconds, residue)) return false;
+        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.Batch.TemperatureC)) return false;
         var result = frameworkKernel.Treat(s.Framework, "clean", s.State.ElapsedBioSeconds);
         if (!result.Accepted) return false;
         var before = s.Framework;
@@ -279,6 +283,8 @@ internal sealed partial class ServerCoordinator
         {
             next = SoapCare.CleanAll(next, s.State.ElapsedBioSeconds);
         }
+        if (settings.Config.EnableClinicalEffects && bath is null && !(s.Environment?.WaterImmersionFraction > 0))
+            next = WaterScalding.Advance(frameworkKernel, next, s.State.ElapsedBioSeconds, water.Batch.TemperatureC, 1, 5, washing: true);
         if (!water.Take(bath is null ? .25 : 10))
         {
             water.Restore();
@@ -304,6 +310,7 @@ internal sealed partial class ServerCoordinator
             if (soapUsed) bath!.RestoreSoapCharge();
             throw;
         }
+        RecordDirtEvent(s, soapUsed ? "soap-bath" : bath is not null ? "bath" : "washing", before.Dirtiness);
         s.Wash = null; // A completed transaction cannot be submitted twice.
         if (dirty) Notify(s, "medical-dirty-water");
         if (soapUsed) Notify(s, "bathtub-soap-wash");
@@ -314,10 +321,10 @@ internal sealed partial class ServerCoordinator
     {
         if (!ReadyForAction(s.Player, out _) || !settings.Config.EnableMedicalActions)
             return TextCommandResult.Error(L(s.Player, "action-unavailable"));
-        if (bath.Water is not { VolumeL: >= 40, TemperatureC: >= -20 and <= 45 } water)
+        if (bath.Water is not { VolumeL: >= 40, TemperatureC: >= -80 and <= 110 } water)
             return TextCommandResult.Error(L(s.Player, "water-required"));
         var residue = Sanitation.WaterResidue(water);
-        if (!WoundCare.NeedsWash(s.Framework, s.State.ElapsedBioSeconds, residue))
+        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.TemperatureC))
             return TextCommandResult.Error(L(s.Player, "medical-no-wash-needed"));
         var entity = s.Player.Entity;
         if (!BathPosture(entity) || entity.MountedOn is not null || !ReferenceEquals(OccupiedBath(s), bath))
@@ -330,7 +337,7 @@ internal sealed partial class ServerCoordinator
             return TextCommandResult.Error(WashBusy(s));
         var slot = s.Player.InventoryManager.ActiveHotbarSlot;
         s.Wash = new(bath.Pos.Copy(), false, bath.Block.Id, bath, entity.WatchedAttributes.GetInt("onHurtCounter"),
-            slot, slot.Itemstack, ServerSeconds, bath, WashKind(s.Framework, s.State.ElapsedBioSeconds, residue));
+            slot, slot.Itemstack, ServerSeconds, bath, WashKind(s.Framework, s.State.ElapsedBioSeconds, residue) is { Length: > 0 } kind ? kind : "clean-body");
         return TextCommandResult.Success(WashMessage(s, "start", s.Wash));
     }
 

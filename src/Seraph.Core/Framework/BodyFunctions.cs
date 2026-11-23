@@ -131,6 +131,7 @@ public static class BodyFunctionResolver
         => Limit((Hydration.OrganFactor(Hydration.Stage(body, profile)), "dehydration"),
             (1 - StructuralDamage(state, "abdomen") * .5, "torso"),
             (1 - ClinicalEffects.EntericBurden(state) * .4, "enteric-disease"),
+            (1 - DrinkingTemperature.StomachInjury(state) * .4, "stomach-injury"),
             (1 - Math.Clamp(Math.Max(34 - body.CoreTemperatureC, body.CoreTemperatureC - 39.5) * .15, 0, .5), "temperature"),
             (body.GlycogenEnergyKJ + body.FatEnergyKJ < 100 ? .7 : 1, "energy"));
 

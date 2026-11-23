@@ -50,7 +50,7 @@ public static class WoundRecovery
         var protein = paid * ProteinPerHp;
         var energy = paid * EnergyKJPerHp;
         var glycogen = Math.Min(body.GlycogenEnergyKJ, energy);
-        var wounds = next.Values.Where(w => w.Healing < 1 - 1e-12).OrderBy(w => w.EventSequence).ToArray();
+        var wounds = next.Values.Where(w => w.Healing < 1 - 1e-12 || w.ResidualHeat > 0).OrderBy(w => w.EventSequence).ToArray();
         var state = proposed with { Vitals = vitals, Wounds = wounds,
             Nutrition = DietaryMetabolism.SpendProtein(proposed.Nutrition, protein) };
         return new(state with { Pain = Treatments.Pain(state, BloodCirculation.LactateCapacityG(body, profile)) }, body with {

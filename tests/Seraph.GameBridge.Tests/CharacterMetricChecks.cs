@@ -25,6 +25,7 @@ internal static class CharacterMetricChecks
             Vintagestory.API.Config.Lang.AvailableLanguages[locale] = service;
         }
         Vintagestory.API.Config.Lang.ChangeLanguage("zh-cn");
+        PollutionDetailChecks.Run();
         var entity = new EntityPlayer { Alive = true };
         var player = FixturePlayer.Make(entity, null!);
         player.WorldData = (IWorldPlayerData)RoutingProxy.Make(typeof(IWorldPlayerData), (m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : throw new Exception(m.Name));

@@ -80,8 +80,6 @@ internal sealed class NativeCropPollution : IDisposable
     internal static bool Edible(ItemStack? stack, IWorldAccessor world) => stack is not null
         && !stack.Collectible.Code.Path.StartsWith("seeds-", StringComparison.Ordinal)
         && stack.Collectible.GetNutritionProperties(world, stack, null) is not null;
-    internal static bool Washable(ItemStack? stack, IWorldAccessor world) => Edible(stack, world)
-        && stack!.Collectible.GetNutritionProperties(world, stack, null)?.FoodCategory is EnumFoodCategory.Fruit or EnumFoodCategory.Vegetable;
     private static void Unloaded(BlockEntityFarmland __instance) => Cursors.Remove(__instance);
     private static void Clear(BlockEntityFarmland __instance)
     { __instance.CropAttributes.RemoveAttribute(PathogenMetadata.Key); Cursors.Remove(__instance); }

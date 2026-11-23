@@ -80,7 +80,8 @@ public sealed partial class SeraphModSystem
         Registration(); ApiData.Code(providerCode); ArgumentNullException.ThrowIfNull(provider);
         if (!addonEnvironment.TryAdd(providerCode, provider)) throw new ArgumentException("Duplicate environment provider.");
     }
-    internal EnvironmentSample ApplyAddonEnvironment(IServerPlayer player, EnvironmentSample environment)
+    internal EnvironmentSample ApplyAddonEnvironment(IServerPlayer player, EnvironmentSample environment,
+        Action<string, EnvironmentSample, EnvironmentSample>? observe = null)
     {
         foreach (var entry in addonEnvironment)
         {
@@ -90,7 +91,9 @@ public sealed partial class SeraphModSystem
                 var next = entry.Value(player, ApiData.Copy(environment));
                 if (next is null) continue;
                 if (next.Validate() is { } error) throw new ArgumentException(error);
-                environment = ApiData.Copy(next);
+                var accepted = ApiData.Copy(next);
+                observe?.Invoke(entry.Key, environment, accepted);
+                environment = accepted;
             }
             catch (Exception ex)
             {

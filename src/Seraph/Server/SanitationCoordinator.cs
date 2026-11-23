@@ -32,7 +32,9 @@ internal sealed partial class ServerCoordinator
     {
         if (player is not IServerPlayer serverPlayer || !Current(serverPlayer, out var s)
             || !OwnsPhysiology(serverPlayer.Entity)) return;
+        var before = s.Framework.Dirtiness;
         s.Framework = s.Framework with { Dirtiness = Math.Min(1, s.Framework.Dirtiness + .025 * Sanitation.GainMultiplier(s.Framework)) };
+        RecordDirtEvent(s, "butchering", before);
     }
 }
 

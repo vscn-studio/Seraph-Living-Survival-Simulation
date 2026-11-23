@@ -37,6 +37,8 @@ public sealed record Wound
     public double Healing { get; init; }
     public double PressureUntilBioSeconds { get; init; }
     public double CleanUntilBioSeconds { get; init; }
+    public bool WaterScald { get; init; }
+    public double ResidualHeat { get; init; }
 }
 
 public sealed record DiseaseState
@@ -149,7 +151,8 @@ public sealed record FrameworkState
     public IReadOnlyDictionary<string, double> InfectionThresholdHistory { get; init; } = PathogenLoads.Empty;
     public IReadOnlyDictionary<string, double> ImmuneMemory { get; init; } = PathogenLoads.Empty;
     public IReadOnlyDictionary<string, double> SkinPathogens { get; init; } = PathogenLoads.Empty;
-    public IReadOnlyDictionary<string, double> HandPathogens { get; init; } = PathogenLoads.Empty;
+    // Consume the removed field from existing release saves without retaining or writing it.
+    public IReadOnlyDictionary<string, double>? HandPathogens { init { } }
     public ChronicEffect[] ChronicEffects { get; init; } = [];
     public string[] RecentReceipts { get; init; } = [];
     public string[] RecentInjuryEvents { get; init; } = [];
@@ -182,8 +185,7 @@ public sealed record FrameworkState
     {
         if (Barriers is null || Barriers.Validate() is not null || InfectionThresholdHistory is null || InfectionThresholdHistory.Count > 32
             || InfectionThresholdHistory.Any(p => !TreatmentDefinition.Key(p.Key) || !BodyProfile.In(p.Value, double.Epsilon, 100))) return "Invalid barrier or threshold history.";
-        if (!PathogenLoads.Valid(ImmuneMemory, .5) || !PathogenLoads.Valid(SkinPathogens)
-            || !PathogenLoads.Valid(HandPathogens)) return "Invalid pathogen memory or skin load.";
+        if (!PathogenLoads.Valid(ImmuneMemory, .5) || !PathogenLoads.Valid(SkinPathogens)) return "Invalid pathogen memory or skin load.";
         if (ColdExposureByRegion is null || ColdExposureByRegion.Count > 16
             || ColdExposureByRegion.Any(p => !Anatomy.Known(p.Key) || p.Key == "general" || !BodyProfile.In(p.Value, 0, 10)))
             return "Invalid regional cold exposure.";
@@ -229,7 +231,7 @@ public sealed record FrameworkState
                 || !BodyProfile.In(w.OccurredBioSeconds, 0, 1e15)
                 || w.IntegrityDamage is { } hp && !BodyProfile.In(hp, 0, 1000001)
                 || w.TissueDamage is { } tissue && !BodyProfile.In(tissue, 0, 1)
-                || w.PainPools is { Valid: false }
+                || w.PainPools is { Valid: false } || !BodyProfile.In(w.ResidualHeat, 0, 1)
                 || w.PainIntensity is { } pain && !BodyProfile.In(pain, 0, 1)) return "Invalid wound.";
         foreach (var d in Diseases)
             if (d is null || d.Pathogen is null || d.Pathogen.Length is 0 or > 64 || !Enum.IsDefined(d.Phase)

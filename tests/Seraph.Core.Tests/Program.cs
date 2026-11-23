@@ -32,6 +32,7 @@ internal static class Program
             ("Solar exposure, sweat cap and nutrition support preserve thermal and water balance", ThermalHydrationChecks.Run),
             ("Immersion partitions air, evaporation and contact heat without duplicate surface area", ImmersionHeatChecks.Boundaries),
             ("Warm-water cooling works with low blood; cold water cools and hot water heats", ImmersionHeatChecks.Cooling),
+            ("Cold skin cannot drive shivering hyperthermia during cold-water rest or labor", ImmersionHeatChecks.ColdSkinHotCore),
             ("Adrenaline preserves resources while changing flow, pain, digestion and melee timing", AdrenalineChecks.Effects),
             ("Bounded running, reserve curves, jogging and phase partitions", RunningChecks.BoundedRunning),
             ("Burst transitions, held-key protection, empty-reserve running and prediction", RunningChecks.PaceAndReserves),
@@ -74,7 +75,10 @@ internal static class Program
             }),
             ("Drinking temperature bounds and neutral range", () =>
             {
-                True(!DrinkingTemperature.IsDrinkable(-6) && !DrinkingTemperature.IsDrinkable(51));
+                True(!DrinkingTemperature.IsDrinkable(double.NaN) && !DrinkingTemperature.IsDrinkable(111));
+                True(DrinkingTemperature.InNormalRange(-20) && DrinkingTemperature.InNormalRange(50)
+                    && !DrinkingTemperature.InNormalRange(-20.1) && !DrinkingTemperature.InNormalRange(50.1));
+                True(DrinkingTemperature.IsDrinkable(-30) && DrinkingTemperature.IsDrinkable(80));
                 True(DrinkingTemperature.IsDrinkable(-5) && DrinkingTemperature.IsDrinkable(0)
                     && DrinkingTemperature.IsDrinkable(20) && DrinkingTemperature.IsDrinkable(50));
                 Near(1, DrinkingTemperature.AbsorptionMultiplier(-5));
@@ -84,6 +88,7 @@ internal static class Program
                 Near(0, DrinkingTemperature.ThermalStimulusC(20));
                 Near(0, DrinkingTemperature.ThermalStimulusC(50));
             }),
+            ("Water temperature injuries, immediate cooling and copper heat balance", WaterTemperatureChecks.Run),
             ("Fever adjusts thermoregulation; sepsis requires sustained severe infection and danger", DiseaseChecks.FeverAndSepsis),
             ("Insect landing and bites survive partition, reload and washing", DiseaseChecks.Vectors),
             ("Respiratory contact accumulates by distance, ventilation and declared protection", DiseaseChecks.RespiratoryTransmission),
@@ -96,7 +101,8 @@ internal static class Program
             ("All wound types support care, coagulation and material-paid regional repair", WoundRecoveryChecks.AllKinds),
             ("Stomach combines food and water in grams without duplicate food moisture", NutritionChecks.ContentsMass),
             ("Healing, immune support and accepted heat rates match simulation", MetricProjectionChecks.Rates),
-            ("Environmental agents retain identity and 12/24/72-hour half lives", PollutionChecks.AgentPersistence),
+            ("Environmental agents retain identity and 1/2/6-hour half lives", PollutionChecks.AgentPersistence),
+            ("Pollution clears between intermittent sources and source-free traces reach zero", PollutionChecks.CleanupBetweenSources),
             ("Agent concentrations survive mixing, filtering, heat and persistence", PathogenChecks.Conservation),
             ("Generic enteric contamination does not duplicate identified agents", PathogenChecks.GenericEntericDeduplication),
             ("Exposure clearance and acquired memory use persisted clocks", PathogenChecks.Memory),
@@ -120,7 +126,7 @@ internal static class Program
             ("Boiling threshold, evaporation, residual solutes and recontamination", WaterHeatingChecks.Boiling),
             ("Bath water cools and reduces pathogens by temperature without removing other pollution", WaterHeatingChecks.BathTreatment),
             ("Large water batches mix above 10,000 L, conserve quality and retain volume bounds", WaterBatchChecks.LargeReservoir),
-            ("Defecation contaminates hands; clean and dirty produce washing transfer distinct pathogen loads", HandContaminationChecks.Transfers),
+            ("Removed hand contamination loads old release saves without persisting a hidden burden", RemovedHygieneChecks.LegacyState),
             ("Well shaft capacity, gradual refill and regional water conservation", WellReservoirChecks.Storage),
             ("Filtration preserves salt, heat and volume with distinct media effects", FiltrationChecks.Treatment),
             ("Filtration flow respects receiver, water, media and tick bounds", FiltrationChecks.FlowBounds),

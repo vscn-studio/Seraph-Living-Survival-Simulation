@@ -158,12 +158,28 @@ internal static class PondPollutionChecks
         hours += 12; Pump();
         Check(store.WaterResidueAt(far, false).Generic < farLoad.Generic && store.WaterResidueAt(far, false).Generic > 0,
             "Removing the source erased the pond or failed to decay its residue.");
-        divided = true; classifier.InvalidateAt(new(35, 64, 1, 0)); Classify(near); Classify(far);
+        divided = true;
+        // Use the production block-change path: both pond topology and source routes change.
+        WaterQuality.Invalidate(world, new(35, 64, 1, 0));
+        routes.Request(origin, now);
+        for (var i = 0; i < 1000; i++) { var budget = 128; routes.Advance(ref budget, Stopwatch.StartNew()); }
+        Classify(near); Classify(far);
         Check(!ReferenceEquals(classifier.PondAt(near), classifier.PondAt(far)), "A new solid divider did not split the pond.");
         Pump();
-        var isolated = store.WaterResidueAt(far, false).Generic;
+        // Mixing may raise one low-concentration cell while total mass decays.
+        // Check the entire isolated body, including pathogen identity, against one hour of decay.
+        var isolatedCells = classifier.PondAt(far)!.Cells;
+        (double Generic, double Giardia) IsolatedMass()
+        {
+            var loads = isolatedCells.Select(p => (PondContamination)Call(store, "PondAt", p, null)!).ToArray();
+            return (loads.Sum(p => p.Generic), loads.Sum(p => p.Agents.GetValueOrDefault("giardia")));
+        }
+        var isolated = IsolatedMass();
         hours += 1; Pump();
-        Check(store.WaterResidueAt(far, false).Generic <= isolated, "A split pond manufactured pollution.");
+        var afterSplit = IsolatedMass();
+        Check(Math.Abs(afterSplit.Generic - isolated.Generic * .5) < 1e-10
+            && Math.Abs(afterSplit.Giardia - isolated.Giardia * .5) < 1e-10,
+            $"A split pond changed mass beyond its one-hour decay or received a source through the divider: {isolated} -> {afterSplit}.");
         unloaded = true; columns.Remove(new PollutionChunk(1, 0, 0)); classifier.Invalidate(); Classify(near);
         Check(classifier.PondAt(near) is null, "Unloaded topology was treated as a closed pond.");
         drained = true; Pump();

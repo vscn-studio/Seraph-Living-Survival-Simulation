@@ -38,6 +38,13 @@ internal static class OrganicPollutionSource
         _ when container.Block is BlockLiquidContainerBase => WasteContainment.OpenWatertight,
         _ => WasteContainment.ClosedStorage };
 
+    // Event hooks must not advance third-party spoilage logic or clone food every tick.
+    // Regular bounded capture computes the actual decay dose.
+    internal static bool PotentialWaste(ItemStack? stack) => stack is not null
+        && (LatrineWasteStorage.IsManure(stack) || IsRot(stack) || IsButcherRemains(stack)
+            || stack.Attributes.HasAttribute("transitionstate") || stack.Collectible.NutritionProps is not null
+            || stack.Collectible.Attributes?["foodNutritionProps"].Exists == true);
+
     internal static double DecayQuantity(IWorldAccessor world, ItemStack? stack)
     {
         if (stack is null || stack.StackSize <= 0) return 0;
