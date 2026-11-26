@@ -1,0 +1,37 @@
+{
+  "code": "pumphandle",
+  "creativeinventory": {
+    "general": [
+      "*"
+    ],
+    "vsslssmod": [
+      "*"
+    ]
+  },
+  "shape": {
+    "base": "vsslssmod:item/pumphandle",
+    "voxelizeTexture": false
+  },
+  "guiTransform": {
+    "rotate": true,
+    "rotation": {
+      "x": -25,
+      "y": 35,
+      "z": 0
+    },
+    "origin": {
+      "x": 0.5,
+      "y": 0.46,
+      "z": 0.5
+    },
+    "scale": 1.55
+  },
+  "textures": {
+    "iron": {
+      "base": "game:block/metal/sheet-plain/iron1"
+    },
+    "oak": {
+      "base": "game:block/wood/debarked/oak"
+    }
+  }
+}

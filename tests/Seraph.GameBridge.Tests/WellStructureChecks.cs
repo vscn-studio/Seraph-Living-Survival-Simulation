@@ -37,6 +37,9 @@ internal static class WellStructureChecks
         }
         foundation = support;
         Require(Resolve("TryFromWall", pos.AddCopy(0, -1, 0)), "Restored foundation ignored.");
+        head.Code = new("vsslssmod:pumpbase");
+        Require(Resolve("TryFromHead", pos) && Resolve("TryFromWall", pos.DownCopy()), "Pump shaft did not resolve from both ends.");
+        head.Code = new("vsslssmod:wellhead");
         var strata = support;
         var loaded = true;
         var terrain = 12;
@@ -206,8 +209,17 @@ internal static class WellStructureChecks
         Require(!(bool)draw.Invoke(reservoir, [81d])! && !(bool)draw.Invoke(reservoir, [double.NaN])!, "Well overdraft accepted.");
         Require((bool)draw.Invoke(reservoir, [10d])!, "Local well water could not be drawn.");
         saved = new(); reservoir.ToTreeAttributes(saved);
-        Require(saved.GetDouble("storageL") == 70 && reservoir.FillFraction > 0 && reservoir.FillFraction < .1,
+        Require(saved.GetDouble("storageL") == 70 && reservoir.FillFraction > .3 && reservoir.FillFraction < .4,
             "Drawing did not reduce local storage/water height independently from the aquifer.");
+        var legacyCapacity = new TreeAttribute();
+        legacyCapacity.SetString("seraphFormat", "seraph.release.well"); legacyCapacity.SetInt("seraphVersion", 1);
+        legacyCapacity.SetInt("wellReservoirSchema", 1); legacyCapacity.SetBool("wellComplete", true);
+        legacyCapacity.SetInt("wellDepth", 2); legacyCapacity.SetDouble("storageL", 100);
+        legacyCapacity.SetDouble("capacityL", 937.5); legacyCapacity.SetDouble("waterTemperature", 15);
+        legacyCapacity.SetDouble("waterSalt", 0); legacyCapacity.SetDouble("waterHazard", 0);
+        var legacyBatch = new Seraph.Core.Framework.WaterBatch { VolumeL = 100, TemperatureC = 15 };
+        legacyCapacity.SetString("storedWater", System.Text.Json.JsonSerializer.Serialize(legacyBatch));
+        new BlockEntityWellHead { Pos = pos, Block = head }.FromTreeAttributes(legacyCapacity, world);
         var reloaded = new BlockEntityWellHead { Pos = pos, Block = head };
         reloaded.FromTreeAttributes(saved, world);
         var again = new TreeAttribute(); reloaded.ToTreeAttributes(again);
@@ -229,9 +241,194 @@ internal static class WellStructureChecks
         var replaced = new BlockEntityWellHead { Pos = pos, Block = head };
         var fresh = new TreeAttribute(); replaced.ToTreeAttributes(fresh);
         Require(fresh.GetDouble("storageL") == 0, "A replacement well head started filled.");
+        var pump = new BlockEntityHandPump { Pos = pos, Block = new BlockHandPump { Code = new("vsslssmod:pumpbase") } };
+        mixedSave.SetInt("pumpStage", 6);
+        pump.FromTreeAttributes(mixedSave, world);
+        var migrated = new TreeAttribute();
+        pump.ToTreeAttributes(migrated);
+        Require(pump.IsAssembled && migrated.GetInt("pumpStage") == 5 && migrated.GetBool("extraSleeve"),
+            "Old full pump lost its second sleeve.");
+        Require(pump.StorageL == 100 && pump.StoredWater.TemperatureC == 12,
+            "Legacy pump state changed the actual well volume or water quality.");
+        CheckPumpBaths(pos);
+        var asset = new Vintagestory.Common.Asset(File.ReadAllBytes(Path.Combine(root, "assets/vsslssmod/shapes/block/handpump.json")),
+            new("vsslssmod:shapes/block/handpump.json"), null!);
+        var assets = RoutingProxy.Make(typeof(IAssetManager), (_, _) => asset);
+        var api = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (_, _) => assets);
+        var pumpShape = BlockEntityHandPump.MovingParts(api);
+        Require(pumpShape.Elements.Select(e => e.Name).SequenceEqual(new[] { "handle", "piston" }),
+            "Stationary pump parts entered the animated mesh.");
+        var baseGroup = ReadAsset("assets/vsslssmod/shapes/block/pumpbase.json").GetProperty("elements")[0];
+        foreach (var fixture in new[] { "wellwall", "wellhead", "pumpbase" })
+        {
+            var soundJson = ReadAsset("assets/vsslssmod/blocktypes/" + fixture + ".json").GetProperty("sounds");
+            Require(soundJson.TryGetProperty("place", out _) && soundJson.TryGetProperty("break", out _)
+                && soundJson.TryGetProperty("hit", out _)
+                && soundJson.GetProperty("place").GetString() == "game:block/loosestone"
+                && soundJson.GetProperty("break").GetString() == "game:block/loosestone",
+                fixture + " is missing valid stone block sounds.");
+        }
+        var drySound = BlockEntityHandPump.PumpSoundParams(pos, wet: false);
+        var wetSound = BlockEntityHandPump.PumpSoundParams(pos, wet: true);
+        Require(File.Exists(Path.Combine(root, "assets/vsslssmod/sounds/effect/handpump.ogg"))
+            && File.Exists(Path.Combine(root, "assets/vsslssmod/sounds/effect/handpump-water.ogg"))
+            && drySound.ShouldLoop && wetSound.ShouldLoop && !drySound.RelativePosition && !wetSound.RelativePosition
+            && !drySound.DisposeOnFinish && !wetSound.DisposeOnFinish
+            && drySound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump")
+            && wetSound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump-water")
+            && drySound.Range == 16 && wetSound.Range == 16 && drySound.Position.X == pos.X + .5f,
+            "Dry and flowing pump sounds are not separate, looping positional sounds with a finite range.");
+        var assembled = ReadAsset("assets/vsslssmod/shapes/block/handpump.json").GetProperty("elements");
+        Require(JsonElement.DeepEquals(assembled[0], baseGroup) && baseGroup.GetProperty("children").GetArrayLength() == 8,
+            "Assembly changed the eight-piece pump base.");
+        foreach (var part in baseGroup.GetProperty("children").EnumerateArray())
+        {
+            var from = part.GetProperty("from");
+            var to = part.GetProperty("to");
+            var top = part.GetProperty("faces").GetProperty("up");
+            Require(top.GetProperty("texture").GetString() == "#stone" && top.GetProperty("uv").EnumerateArray().Select(x => x.GetDouble())
+                .SequenceEqual(new[] { from[0].GetDouble()+8, from[2].GetDouble()+8, to[0].GetDouble()+8, to[2].GetDouble()+8 }),
+                "Pump base top no longer samples a continuous cobblestone texture.");
+        }
+        var logger = (ILogger)RoutingProxy.Make(typeof(ILogger), (_, _) => null);
+        pumpShape.InitForAnimations(logger, "handpump");
+        var stroke = pumpShape.Animations.Single();
+        Require(stroke.OnAnimationEnd == EnumEntityAnimationEndHandling.Repeat, "Pump grip no longer loops across strokes.");
+        stroke.GenerateAllFrames(pumpShape.Elements, pumpShape.JointsById);
+        Require(pumpShape.GetElementByName("handle").JointId != pumpShape.GetElementByName("piston").JointId
+            && stroke.PrevNextKeyFrameByFrame.Length == 75, "Missing pump joints or animation frames.");
+        var pumpAnimator = new ClientAnimator(() => 1, [stroke], pumpShape.Elements, pumpShape.JointsById) { CalculateMatrices = true };
+        var action = new Dictionary<string, AnimationMetaData> { [stroke.Code] = new AnimationMetaData { Code = stroke.Code, Animation = stroke.Code }.Init() };
+        float highestPiston = float.MinValue, lowestPiston = float.MaxValue;
+        for (int frame = 0; frame < 225; frame++)
+        {
+            pumpAnimator.OnFrame(action, 1f / 30);
+            var rod = ReadMatrix(pumpAnimator.GetPosebyName("活塞杆").AnimModelMatrix, 0).Translation;
+            var headCenter = System.Numerics.Vector3.Transform(new(.125f, .125f, .125f),
+                ReadMatrix(pumpAnimator.GetPosebyName("活塞头").AnimModelMatrix, 0));
+            highestPiston = Math.Max(highestPiston, headCenter.Y);
+            lowestPiston = Math.Min(lowestPiston, headCenter.Y);
+            Require(Math.Abs(headCenter.X - .5f) < .0001f && Math.Abs(headCenter.Z - .5f) < .0001f
+                && Math.Abs(rod.Y - headCenter.Y + 1.1f / 16) < .0001f,
+                "Piston head or shaft moved off the well axis during the stroke.");
+            var wood = ReadMatrix(pumpAnimator.GetPosebyName("木握柄").AnimModelMatrix, 0);
+            var point = System.Numerics.Vector3.Transform(new(.04f, .034f, .31f), wood);
+            var grip = BlockHandPump.GripBox;
+            Require(point.X >= grip.X1 && point.X <= grip.X2 && point.Y >= grip.Y1 && point.Y <= grip.Y2
+                && point.Z >= grip.Z1 && point.Z <= grip.Z2, $"Grip leaves selection on frame {frame}: {point}");
+        }
+        Require(Math.Abs(highestPiston - lowestPiston - .25f) < .01f, "Incorrect piston travel.");
+        pumpShape = Shape.TryGet(api, asset.Location).Clone();
+        var spout = pumpShape.GetElementByName("spout");
+        Require(spout.Children is { Length: > 0 } parts && parts.All(part =>
+            part.From is { } from && part.To is { } to && Enumerable.Range(0, 3).All(i => from[i] < to[i])),
+            "A flat overlay overlaps a solid spout face.");
+        pumpShape.Elements = [spout];
+        var source = (Vintagestory.API.Client.ITexPositionSource)RoutingProxy.Make(typeof(Vintagestory.API.Client.ITexPositionSource),
+            (m, _) => m.Name == "get_AtlasSize" ? new Size2i(1024, 1024) : new Vintagestory.API.Client.TextureAtlasPosition { x2 = 1, y2 = 1 });
+        var tess = new Vintagestory.Client.NoObf.ShapeTesselator(null!, null!, null!, null!);
+        foreach (var part in new[] { "pumphandle", "pumppiston", "pumpsleeve" })
+        {
+            var loc = new AssetLocation($"vsslssmod:shapes/item/{part}.json");
+            var partAsset = new Vintagestory.Common.Asset(File.ReadAllBytes(Path.Combine(root, "assets/vsslssmod", loc.Path)), loc, null!);
+            var manager = RoutingProxy.Make(typeof(IAssetManager), (_, _) => partAsset);
+            var loader = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (_, _) => manager);
+            tess.TesselateShape(part, Shape.TryGet(loader, loc), out var partMesh, source);
+            Require(partMesh.VerticesCount > 8 && Enumerable.Range(0, 3).All(axis =>
+                Enumerable.Range(0, partMesh.VerticesCount).Select(i => partMesh.xyz[i * 3 + axis]).Distinct().Count() > 1),
+                "Flat pump item mesh: " + part);
+        }
+        tess.TesselateShape("pump-spout", pumpShape, out var spoutMesh, source);
+        var tip = Enumerable.Range(0, spoutMesh.VerticesCount).MinBy(i => spoutMesh.xyz[3 * i + 2]);
+        Require(spoutMesh.xyz[3 * tip + 2] is > .06f and < .11f && spoutMesh.xyz[3 * tip + 1] > 1,
+            "Short spout moved relative to the centred pump.");
+        Console.WriteLine($"PASS pump shaft, five-litre strokes, legacy sleeve refund, 3D item meshes and short spout ({spoutMesh.xyz[3 * tip + 2]:0.00} blocks)");
+        Require(File.ReadAllText(Path.Combine(root, "ASSET-CREDITS.md")).Contains("audiopapkin", StringComparison.OrdinalIgnoreCase),
+            "Hand pump sound asset or attribution is missing.");
+        Require(File.ReadAllText(Path.Combine(root, "src/Seraph/World/BlockEntityHandPump.cs")).Contains(
+            "EnsurePumpSound(client, data[8] > 0)", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(root, "src/Seraph/World/BlockEntityHandPump.cs")).Contains(
+                "pumpSound.Start()", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(root, "src/Seraph/World/BlockEntityHandPump.cs")).Contains(
+                "if (pumpSound is { IsDisposed: false, IsPlaying: true }) pumpSound.Stop()", StringComparison.Ordinal),
+            "Hand pump sound does not start on pumping and stop when the hold ends.");
+        CheckPumpArms(gamePath, logger);
         Console.WriteLine("PASS release well format rejection, draw bounds, physical water height, save reload and empty replacement heads");
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+
+    private static void CheckPumpBaths(BlockPos pumpPos)
+    {
+        T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> handler) => (T)RoutingProxy.Make(typeof(T), handler);
+        var cells = new Dictionary<BlockPos, BlockEntityBathtub>();
+        var air = new Block { Code = new("game:air"), CollisionBoxes = [] };
+        var chunk = Proxy<IWorldChunk>((_, _) => null);
+        var accessor = Proxy<IBlockAccessor>((m, args) => m.Name switch {
+            "GetBlock" => cells.GetValueOrDefault((BlockPos)args![0]!)?.Block ?? air,
+            "GetBlockEntity" => cells.GetValueOrDefault((BlockPos)args![0]!),
+            "GetChunkAtBlockPos" => chunk, _ => null });
+        var claims = Proxy<ILandClaimAPI>((_, _) => true);
+        var world = Proxy<IWorldAccessor>((m, _) => m.Name switch {
+            "get_BlockAccessor" => accessor, "get_Claims" => claims, "get_Side" => EnumAppSide.Server, _ => null });
+        var api = Proxy<ICoreAPI>((m, _) => m.Name == "get_World" ? world : null);
+        var player = FixturePlayer.Make(new EntityPlayer(), null!);
+        var pump = new BlockEntityHandPump { Pos = pumpPos, Api = api };
+        var batch = new Seraph.Core.Framework.WaterBatch { VolumeL = 5, TemperatureC = 31, SaltGramsPerL = .4 };
+        foreach (var copper in new[] { false, true })
+        foreach (var y in new[] { 0, -1 })
+        foreach (var offset in copper ? new[] { -1, 0, 1 } : new[] { 0, 1 })
+        {
+            cells.Clear();
+            var master = pumpPos.AddCopy(-offset, y, -1);
+            foreach (var x in copper ? new[] { -1, 0, 1 } : new[] { 0, 1 })
+            {
+                var pos = master.AddCopy(x, 0, 0);
+                var name = copper ? x switch { -1 => "copperbathtub-part", 1 => "copperbathtub-end", _ => "copperbathtub" }
+                    : x == 0 ? "bathtub" : "bathtub-part";
+                cells[pos] = new BlockEntityBathtub { Api = api, Pos = pos, Block = new BlockBathtub {
+                    Code = new("vsslssmod:" + name), BlockId = 5, CollisionBoxes = [new Cuboidf(0, 0, 0, 1, .75f, 1)] } };
+            }
+            var bath = cells[master];
+            Require(pump.FillReceiver(player, batch, out var landing) == 5 && bath.WaterLitres == 5
+                && bath.Water?.SaltGramsPerL == .4 && bath.Water.TemperatureC == 31 && landing > y && landing < y + .75,
+                "Pump lost water or quality on bath section " + offset);
+            bath.AcceptWater(batch with { VolumeL = bath.ReservoirCapacity - 7 });
+            Require(pump.FillReceiver(player, batch, out _) == 2 && pump.FillReceiver(player, batch, out _) == 0,
+                "A nearly full bath accepted the spilled portion.");
+        }
+    }
+
+    private static void CheckPumpArms(string gamePath, ILogger logger)
+    {
+        var loc = new AssetLocation("game:shapes/entity/humanoid/seraph-faceless.json");
+        var asset = new Vintagestory.Common.Asset(File.ReadAllBytes(Path.Combine(gamePath, "assets/game", loc.Path)), loc, null!);
+        var assets = RoutingProxy.Make(typeof(IAssetManager), (_, _) => asset);
+        var api = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (_, _) => assets);
+        var body = Shape.TryGet(api, loc);
+        body.InitForAnimations(logger, "pump-operator");
+        var idle = body.Animations.First(a => a.Code == "idle2");
+        idle.GenerateAllFrames(body.Elements, body.JointsById);
+        var animator = new ClientAnimator(() => 1, [idle], body.Elements, body.JointsById) { CalculateMatrices = true };
+        animator.OnFrame(new() { [idle.Code] = new AnimationMetaData { Code = idle.Code, Animation = idle.Code }.Init() }, .03f);
+        foreach (var (side, hand) in new[] { ("L", "LeftHand"), ("R", "RightHand") })
+        {
+            var lower = animator.GetPosebyName("LowerArm" + side);
+            var joint = lower.ForElement.JointId;
+            var before = ReadMatrix(animator.Matrices, 16 * joint);
+            var wrist = ReadMatrix(animator.GetAttachmentPointPose(hand).AnimModelMatrix, 0).Translation;
+            System.Numerics.Matrix4x4.Invert(before, out var inverse);
+            var bindWrist = System.Numerics.Vector3.Transform(wrist, inverse);
+            var target = wrist + new System.Numerics.Vector3(.04f, .12f, .03f);
+            Seraph.Client.PumpHandPose.AimArm(animator, "UpperArm" + side, "LowerArm" + side, hand, target);
+            var drawn = System.Numerics.Vector3.Transform(bindWrist, ReadMatrix(animator.Matrices, 16 * joint));
+            Require(System.Numerics.Vector3.Distance(target, drawn) < .001f, $"Pump {hand} missed grip: {target} vs {drawn}.");
+        }
+        Console.WriteLine("PASS native Seraph left and right arm skinning reaches both grip targets");
+    }
+
+    private static System.Numerics.Matrix4x4 ReadMatrix(float[] data, int offset) =>
+        System.Runtime.InteropServices.MemoryMarshal.Read<System.Numerics.Matrix4x4>(
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(data.AsSpan(offset, 16)));
 }
 
 

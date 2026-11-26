@@ -1,0 +1,74 @@
+{
+  "textureWidth": 16,
+  "textureHeight": 16,
+  "textureSizes": {
+    "steel": [32, 32],
+    "iron": [16, 16]
+  },
+  "textures": {
+    "steel": "game:block/metal/plate/steel",
+    "iron": "game:block/metal/sheet-plain/iron1"
+  },
+  "elements": [
+    {
+      "name": "piston",
+      "from": [8, 10.075, 8],
+      "to": [8, 10.075, 8],
+      "rotationOrigin": [8, 10.075, 8],
+      "children": [
+        {
+          "name": "活塞杆",
+          "from": [-0.15, -3.7, -0.15],
+          "to": [0.15, 0, 0.15],
+          "faces": {
+            "north": {
+              "texture": "#steel", "uv": [0.85, 0, 1.15, 3.7]
+            },
+            "east": {
+              "texture": "#steel", "uv": [0.85, 0, 1.15, 3.7]
+            },
+            "south": {
+              "texture": "#steel", "uv": [0.85, 0, 1.15, 3.7]
+            },
+            "west": {
+              "texture": "#steel", "uv": [0.85, 0, 1.15, 3.7]
+            },
+            "up": {
+              "texture": "#steel", "uv": [0.85, 0.85, 1.15, 1.15]
+            },
+            "down": {
+              "texture": "#steel", "uv": [0.85, 0.85, 1.15, 1.15],
+              "rotation": 180
+            }
+          }
+        },
+        {
+          "name": "活塞头",
+          "from": [-1, -4.15, -1],
+          "to": [1, -2.15, 1],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [0, 0, 2, 2]
+            },
+            "east": {
+              "texture": "#iron", "uv": [0, 0, 2, 2]
+            },
+            "south": {
+              "texture": "#iron", "uv": [0, 0, 2, 2]
+            },
+            "west": {
+              "texture": "#iron", "uv": [0, 0, 2, 2]
+            },
+            "up": {
+              "texture": "#iron", "uv": [5.5, 8.5, 9.5, 12.5]
+            },
+            "down": {
+              "texture": "#iron", "uv": [0, 0, 2, 2],
+              "rotation": 180
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

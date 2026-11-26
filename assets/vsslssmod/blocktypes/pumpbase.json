@@ -1,0 +1,68 @@
+{
+  "code": "pumpbase",
+  "class": "vsslssmodhandpump",
+  "entityClass": "vsslssmodhandpump",
+  "behaviors": [
+    { "name": "Multiblock", "properties": { "sizex": 1, "sizey": 2, "sizez": 1, "cposition": { "x": 0, "y": 0, "z": 0 } } }
+  ],
+  "partialSelection": true,
+  "entityBehaviors": [
+    {
+      "name": "Animatable"
+    }
+  ],
+  "creativeinventory": {
+    "general": [
+      "*"
+    ],
+    "vsslssmod": [
+      "*"
+    ]
+  },
+  "shape": {
+    "base": "vsslssmod:block/pumpbase"
+  },
+  "drawtype": "json",
+  "blockmaterial": "Stone",
+  "resistance": 8,
+  "textures": {
+    "stone": {
+      "base": "game:block/stone/cobblestone/granite1"
+    },
+    "iron": {
+      "base": "game:block/metal/sheet-plain/iron1"
+    },
+    "granite": {
+      "base": "game:block/stone/polishedrock/granite"
+    },
+    "oak": {
+      "base": "game:block/wood/debarked/oak"
+    },
+    "steel": {
+      "base": "game:block/metal/plate/steel"
+    },
+    "hinge": {
+      "base": "game:block/metal/iron/door/bottom-right"
+    }
+  },
+  "collisionSelectionBox": {
+    "x1": 0,
+    "y1": 0,
+    "z1": 0,
+    "x2": 1,
+    "y2": 0.75,
+    "z2": 1
+  },
+  "sideopaque": {
+    "all": false
+  },
+  "sidesolid": {
+    "all": false
+  },
+  "faceCullMode": "NeverCull",
+  "sounds": {
+    "place": "game:block/loosestone",
+    "break": "game:block/loosestone",
+    "hit": "game:block/loosestone"
+  }
+}

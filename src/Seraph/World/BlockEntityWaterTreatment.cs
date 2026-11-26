@@ -99,7 +99,7 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
         }
         // Recover the retained water into an empty bucket; no treatment is applied a second time.
         if (content is not null || slot.Water is null || !container.IsTopOpened) return false;
-        var liquid = Liquid(slot.Water);
+        var liquid = Liquid(Api.World, slot.Water);
         if (liquid is null) return false;
         var units = BlockLiquidContainerBase.GetContainableProps(liquid)!.ItemsPerLitre;
         var put = container.SplitStackAndPerformAction(player.Entity, held,
@@ -110,16 +110,16 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
         held.MarkDirty(); return true;
     }
 
-    private ItemStack? Liquid(WaterBatch batch)
+    internal static ItemStack? Liquid(IWorldAccessor world, WaterBatch batch)
     {
-        var item = Api.World.GetItem(new AssetLocation("game", batch.SaltGramsPerL > 5 ? "saltwaterportion" : "waterportion"));
+        var item = world.GetItem(new AssetLocation("game", batch.SaltGramsPerL > 5 ? "saltwaterportion" : "waterportion"));
         if (item is null) return null;
         var stack = new ItemStack(item);
         var props = BlockLiquidContainerBase.GetContainableProps(stack);
         if (props is not { ItemsPerLitre: > 0 }) return null;
         stack.StackSize = (int)Math.Floor(batch.VolumeL * props.ItemsPerLitre + 1e-6);
         if (stack.StackSize <= 0) return null;
-        WaterMetadata.WriteAt(Api.World, stack, batch);
+        WaterMetadata.WriteAt(world, stack, batch);
         return stack;
     }
 
@@ -281,7 +281,7 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
         if (barrel is { Sealed: true } || !container.IsTopOpened && barrel is null) return amount;
         var current = container.GetContent(containerPos);
         if (current is not null && !WaterQuality.IsWater(current)) return amount;
-        var liquid = Liquid(s.Product(amount));
+        var liquid = Liquid(Api.World, s.Product(amount));
         if (liquid is null) return 0;
         var units = BlockLiquidContainerBase.GetContainableProps(liquid)!.ItemsPerLitre;
         var free = Math.Max(0, container.CapacityLitres - (current?.StackSize ?? 0) / (double)units);

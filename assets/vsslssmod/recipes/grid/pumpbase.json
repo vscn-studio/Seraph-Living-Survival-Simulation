@@ -1,0 +1,15 @@
+{
+  "ingredientPattern": "SS,SS",
+  "width": 2,
+  "height": 2,
+  "ingredients": {
+    "S": {
+      "type": "item",
+      "code": "game:stone-*"
+    }
+  },
+  "output": {
+    "type": "block",
+    "code": "vsslssmod:pumpbase"
+  }
+}

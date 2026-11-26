@@ -41,9 +41,9 @@
   "rainpermeable": true,
   "maxstacksize": 64,
   "sounds": {
-    "place": "game:block/stone",
-    "break": "game:block/stone",
-    "hit": "game:block/stone"
+    "place": "game:block/loosestone",
+    "break": "game:block/loosestone",
+    "hit": "game:block/loosestone"
   },
   "shapeInventory": {
     "base": "vsslssmod:block/wellhead-inventory"

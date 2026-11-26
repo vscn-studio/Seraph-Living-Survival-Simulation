@@ -77,7 +77,7 @@ public sealed class BlockWellHead : Block
     }
 }
 
-public sealed class BlockEntityWellHead : BlockEntity
+public class BlockEntityWellHead : BlockEntity
 {
     private bool releaseFormatRejected;
 
@@ -106,6 +106,7 @@ public sealed class BlockEntityWellHead : BlockEntity
     internal int Direction { get; set; }
 
     public float FillFraction => fillFraction;
+    protected virtual bool HasBucketRig => true;
     internal bool WellComplete => wellComplete;
     internal int WellDepth => wellDepth;
     internal double StorageL => storageL;
@@ -130,7 +131,12 @@ public sealed class BlockEntityWellHead : BlockEntity
         }
     }
 
-    private void RefreshServerState()
+    protected virtual double RechargeMultiplier => 1;
+
+    protected virtual double AquiferTransfer(double naturalInflow, double capacity, double aquifer, double elapsedHours, bool stroke)
+        => naturalInflow;
+
+    protected void RefreshServerState(bool stroke = false)
     {
         if (Api is null) return;
         var owner = Api.ModLoader.GetModSystem<Seraph.SeraphModSystem>().Server;
@@ -158,9 +164,16 @@ public sealed class BlockEntityWellHead : BlockEntity
         var previousStorage = storageL;
         storageL = Math.Min(storageL, nextCapacity);
         storedWater = storedWater with { VolumeL = storageL };
-        var nextFlow = state is { } supplyState ? WellReservoir.InflowPerDay(nextCapacity, storageL, supplyState.Material) : 0;
-        var incoming = WellReservoir.Incoming(nextCapacity, storageL, nextFlow, elapsedDays, state?.StorageL ?? 0);
-        if (incoming > 0 && quality is not null && owner?.TryRefillWell(bounds.Bottom, incoming) == true)
+        var resting = storageL;
+        var nextFlow = state is { } supplyState ? RechargeMultiplier * WellReservoir.InflowPerDay(nextCapacity, resting, supplyState.Material) : 0;
+        var naturalInflow = WellReservoir.Incoming(nextCapacity, resting, nextFlow, elapsedDays, state?.StorageL ?? 0);
+        var incoming = AquiferTransfer(naturalInflow, nextCapacity, state?.StorageL ?? 0, elapsedDays * 24, stroke);
+        if (incoming < 0 && owner is not null && wellComplete)
+        {
+            storageL -= owner.ReturnWellWater(bounds.Bottom, -incoming);
+            storedWater = storedWater with { VolumeL = storageL };
+        }
+        else if (incoming > 0 && quality is not null && owner?.TryRefillWell(bounds.Bottom, incoming) == true)
         {
             storedWater = storedWater.Mix(quality with { VolumeL = incoming });
             storageL = storedWater.VolumeL;
@@ -186,8 +199,7 @@ public sealed class BlockEntityWellHead : BlockEntity
         capacityL = nextCapacity;
         flowLPerDay = nextFlow;
         if (!changed && bucketStack is null) return;
-        MarkDirty(true);
-        Api?.World.BlockAccessor.MarkBlockDirty(Pos);
+        MarkDirty(HasBucketRig);
     }
 
     internal bool TryDraw(double litres)
@@ -195,8 +207,8 @@ public sealed class BlockEntityWellHead : BlockEntity
         if (!wellComplete || !double.IsFinite(litres) || litres <= 0 || litres > storageL) return false;
         storageL -= litres;
         storedWater = storedWater with { VolumeL = storageL };
-        fillFraction = wellDepth > 0 ? (float)(WellReservoir.Height(storageL) / wellDepth) : 0;
-        MarkDirty(true);
+        fillFraction = capacityL > 0 ? (float)(storageL / capacityL) : 0;
+        MarkDirty(HasBucketRig);
         return true;
     }
 
@@ -286,7 +298,9 @@ public sealed class BlockEntityWellHead : BlockEntity
         Api?.World.BlockAccessor.MarkBlockDirty(Pos);
     }
 
-    public string InfoText(IPlayer player)
+    public string InfoText(IPlayer player) => InfoText(player, showBucket: true);
+
+    internal string InfoText(IPlayer player, bool showBucket)
     {
         var bucket = bucketInWell ? Lang.Get(bucketRaised ? "vsslssmod:well-bucket-raised" : "vsslssmod:well-bucket-in-well") : Lang.Get("vsslssmod:well-bucket-none");
         if (!wellComplete) return Lang.Get("vsslssmod:wellhead-incomplete");
@@ -294,7 +308,8 @@ public sealed class BlockEntityWellHead : BlockEntity
             Lang.Get("vsslssmod:wellhead-depth", wellDepth),
             Lang.Get("vsslssmod:wellhead-flow", (flowLPerDay / 24).ToString("0.0")),
             Lang.Get("vsslssmod:water-temperature", waterTemperature.ToString("0.0")),
-            Lang.Get("vsslssmod:water-salt", waterSalt.ToString("0.00")), bucket };
+            Lang.Get("vsslssmod:water-salt", waterSalt.ToString("0.00")) };
+        if (showBucket) lines.Add(bucket);
         lines.AddRange(PollutionText.Water(StoredWater,
             (key, args) => LocalizedText.Get("vsslssmod:" + key, args), includeWaste: false));
         if (pollutionSources.Length > 0)
@@ -364,7 +379,11 @@ public sealed class BlockEntityWellHead : BlockEntity
                 throw new InvalidDataException("Invalid release well geometry.");
             fillFraction = Fraction("fillFraction");
             wellComplete = tree.GetBool("wellComplete", false);
-            var maximum = WellStructureResolver.MaxDepth * WellReservoir.AreaM2 * 1000;
+            // Saves from before the 10 L-per-cell calibration can contain the
+            // former 120/256 m2 cross-section. Read those values so the server
+            // can clamp them to the current physical capacity on refresh.
+            var legacyMaximum = WellStructureResolver.MaxDepth * (120d / 256) * 1000;
+            var maximum = Math.Max(WellStructureResolver.MaxDepth * WellReservoir.AreaM2 * 1000, legacyMaximum);
             storageL = Number("storageL", 0, 0, maximum);
             capacityL = Number("capacityL", 0, 0, maximum);
             flowLPerDay = Number("flowLPerDay", 0, 0, double.MaxValue);
@@ -419,14 +438,14 @@ public sealed class BlockEntityWellHead : BlockEntity
             releaseFormatRejected = true;
             throw new InvalidDataException("Rejected release well state; original data preserved.", error);
         }
-        if (Api is ICoreClientAPI capi)
+        if (HasBucketRig && Api is ICoreClientAPI capi)
         {
             RebuildHangingMeshes(capi);
             // The tree update arrives outside the normal block placement path;
             // explicitly request a client redraw for the new bucket state.
             MarkDirty(true);
         }
-        Api?.World.BlockAccessor.MarkBlockDirty(Pos);
+        if (HasBucketRig) Api?.World.BlockAccessor.MarkBlockDirty(Pos);
     }
 
     public override void OnBlockRemoved()

@@ -1,0 +1,342 @@
+{
+  "textureWidth": 16,
+  "textureHeight": 16,
+  "textureSizes": {
+    "stone": [16, 16],
+    "iron": [16, 16],
+    "granite": [16, 16],
+    "oak": [32, 32],
+    "steel": [32, 32],
+    "hinge": [32, 32]
+  },
+  "textures": {
+    "stone": "game:block/stone/cobblestone/granite1",
+    "iron": "game:block/metal/sheet-plain/iron1",
+    "granite": "game:block/stone/polishedrock/granite",
+    "oak": "game:block/wood/debarked/oak",
+    "steel": "game:block/metal/plate/steel",
+    "hinge": "game:block/metal/iron/door/bottom-right"
+  },
+  "elements": [
+    {
+      "name": "sleeve",
+      "from": [8, 4, 8],
+      "to": [8, 4, 8],
+      "rotationOrigin": [8, 4, 8],
+      "children": [
+        {
+          "name": "底座套筒_01",
+          "from": [-3.5, 1, -2],
+          "to": [-2, 4, 2],
+          "rotationOrigin": [-8, -12, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [10, 0, 12, 3]
+            },
+            "east": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "south": {
+              "texture": "#iron", "uv": [4, 0, 6, 3]
+            },
+            "west": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "up": {
+              "texture": "#iron", "uv": [4, 6, 6, 10]
+            },
+            "down": {
+              "texture": "#iron", "uv": [4, 6, 6, 10]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_02",
+          "from": [-3, 1, -3],
+          "to": [3, 4, -2],
+          "rotationOrigin": [-8, -12, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [5, 0, 11, 3]
+            },
+            "east": {
+              "texture": "#iron", "uv": [10, 0, 11, 3]
+            },
+            "south": {
+              "texture": "#iron", "uv": [5, 0, 11, 3]
+            },
+            "west": {
+              "texture": "#iron", "uv": [5, 0, 6, 3]
+            },
+            "up": {
+              "texture": "#iron", "uv": [5, 5, 11, 6]
+            },
+            "down": {
+              "texture": "#iron", "uv": [5, 10, 11, 11]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_03",
+          "from": [-3, 1, 2],
+          "to": [3, 4, 3],
+          "rotationOrigin": [-8, -12, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [5, 0, 11, 3]
+            },
+            "east": {
+              "texture": "#iron", "uv": [5, 0, 6, 3]
+            },
+            "south": {
+              "texture": "#iron", "uv": [5, 0, 11, 3]
+            },
+            "west": {
+              "texture": "#iron", "uv": [10, 0, 11, 3]
+            },
+            "up": {
+              "texture": "#iron", "uv": [5, 10, 11, 11]
+            },
+            "down": {
+              "texture": "#iron", "uv": [5, 5, 11, 6]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_04",
+          "from": [-2, 1, -3.5],
+          "to": [2, 4, -2.5],
+          "rotationOrigin": [-8, -12, -7.5],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "east": {
+              "texture": "#iron", "uv": [11, 0, 12, 3]
+            },
+            "south": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "west": {
+              "texture": "#iron", "uv": [4, 0, 5, 3]
+            },
+            "up": {
+              "texture": "#iron", "uv": [6, 4, 10, 5]
+            },
+            "down": {
+              "texture": "#iron", "uv": [6, 11, 10, 12]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_05",
+          "from": [-2, 1, 3],
+          "to": [2, 4, 3.5],
+          "rotationOrigin": [-8, -12, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "east": {
+              "texture": "#iron", "uv": [4, 0, 5, 3]
+            },
+            "south": {
+              "texture": "#iron", "uv": [6, 0, 10, 3]
+            },
+            "west": {
+              "texture": "#iron", "uv": [11, 0, 12, 3]
+            },
+            "up": {
+              "texture": "#iron", "uv": [6, 11, 10, 12]
+            },
+            "down": {
+              "texture": "#iron", "uv": [6, 4, 10, 5]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_06",
+          "from": [2, 0, -2],
+          "to": [3.5, 4, 2],
+          "rotationOrigin": [-8.5, -12, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [4, 0, 6, 4]
+            },
+            "east": {
+              "texture": "#iron", "uv": [6, 0, 10, 4]
+            },
+            "south": {
+              "texture": "#iron", "uv": [10, 0, 12, 4]
+            },
+            "west": {
+              "texture": "#iron", "uv": [6, 0, 10, 4]
+            },
+            "up": {
+              "texture": "#iron", "uv": [10, 6, 12, 10]
+            },
+            "down": {
+              "texture": "#iron", "uv": [10, 6, 12, 10]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_07",
+          "from": [-3.5, 4, -2],
+          "to": [-2, 5, 2],
+          "rotationOrigin": [-8, 4, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [10, 15, 12, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [4, 15, 6, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [4, 6, 6, 10]
+            },
+            "down": {
+              "texture": "#iron", "uv": [4, 6, 6, 10]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_08",
+          "from": [-3, 4, -3],
+          "to": [3, 5, -2],
+          "rotationOrigin": [-8, 4, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [5, 15, 11, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [10, 15, 11, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [5, 15, 11, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [5, 15, 6, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [5, 5, 11, 6]
+            },
+            "down": {
+              "texture": "#iron", "uv": [5, 10, 11, 11]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_09",
+          "from": [-3, 4, 2],
+          "to": [3, 5, 3],
+          "rotationOrigin": [-8, 4, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [5, 15, 11, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [5, 15, 6, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [5, 15, 11, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [10, 15, 11, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [5, 10, 11, 11]
+            },
+            "down": {
+              "texture": "#iron", "uv": [5, 5, 11, 6]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_10",
+          "from": [-2, 4, -3.5],
+          "to": [2, 5, -2.5],
+          "rotationOrigin": [-8, 4, -7.5],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [11, 15, 12, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [4, 15, 5, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [6, 4, 10, 5]
+            },
+            "down": {
+              "texture": "#iron", "uv": [6, 11, 10, 12]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_11",
+          "from": [-2, 4, 3],
+          "to": [2, 5, 3.5],
+          "rotationOrigin": [-8, 4, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [4, 15, 5, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [11, 15, 12, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [6, 11, 10, 12]
+            },
+            "down": {
+              "texture": "#iron", "uv": [6, 4, 10, 5]
+            }
+          }
+        },
+        {
+          "name": "底座套筒_12",
+          "from": [2, 4, -2],
+          "to": [3.5, 5, 2],
+          "rotationOrigin": [-8.5, 4, -8],
+          "faces": {
+            "north": {
+              "texture": "#iron", "uv": [4, 15, 6, 16]
+            },
+            "east": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "south": {
+              "texture": "#iron", "uv": [10, 15, 12, 16]
+            },
+            "west": {
+              "texture": "#iron", "uv": [6, 15, 10, 16]
+            },
+            "up": {
+              "texture": "#iron", "uv": [10, 6, 12, 10]
+            },
+            "down": {
+              "texture": "#iron", "uv": [10, 6, 12, 10]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -257,6 +257,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     }
 
     internal bool TryRefillWell(BlockPos bottom, double amountL) => groundwater?.TryExtract(bottom, amountL) == true;
+    internal double ReturnWellWater(BlockPos bottom, double amountL) => groundwater?.ReturnWater(bottom, amountL) ?? 0;
 
     private BlockEntityWellHead? FindWell(BlockPos pos)
     {
@@ -264,9 +265,9 @@ internal sealed partial class ServerCoordinator : IDisposable
             for (var dz = -1; dz <= 1; dz++)
             {
                 var target = pos.AddCopy(dx, 0, dz);
-                if (api.World.BlockAccessor.GetBlockEntity(target) is BlockEntityWellHead head) return head;
+                if (api.World.BlockAccessor.GetBlockEntity(target) is BlockEntityWellHead head && head is not BlockEntityHandPump) return head;
                 if (WellStructureResolver.TryFromWall(api.World.BlockAccessor, target, out var bounds)
-                    && api.World.BlockAccessor.GetBlockEntity(bounds.Head) is BlockEntityWellHead owner) return owner;
+                    && api.World.BlockAccessor.GetBlockEntity(bounds.Head) is BlockEntityWellHead owner && owner is not BlockEntityHandPump) return owner;
             }
         return null;
     }

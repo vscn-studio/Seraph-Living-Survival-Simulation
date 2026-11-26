@@ -441,6 +441,15 @@ public class BlockEntityBathtub : BlockEntity
         MarkDirty(true);
     }
 
+    internal double AcceptInflow(IPlayer player, WaterBatch incoming)
+    {
+        var blocks = Api.World.BlockAccessor;
+        if (blocks.GetChunkAtBlockPos(Pos) is null || blocks.GetChunkAtBlockPos(PartnerPos) is null
+            || IsCopper && blocks.GetChunkAtBlockPos(FixtureOrientation.BathOffset(Pos, Direction, -1)) is null
+            || !CanUse(player)) return 0;
+        return AcceptWater(incoming);
+    }
+
     // Both gravity inflow and held-container filling use this reservoir boundary.
     internal virtual double AcceptWater(WaterBatch incoming)
     {

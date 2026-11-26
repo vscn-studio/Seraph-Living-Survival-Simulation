@@ -1,0 +1,19 @@
+{
+  "ingredientPattern": "LL,T_",
+  "width": 2,
+  "height": 2,
+  "ingredients": {
+    "L": {
+      "type": "item",
+      "code": "game:leather-*"
+    },
+    "T": {
+      "type": "item",
+      "code": "game:sewingkit"
+    }
+  },
+  "output": {
+    "type": "item",
+    "code": "vsslssmod:pumppiston"
+  }
+}

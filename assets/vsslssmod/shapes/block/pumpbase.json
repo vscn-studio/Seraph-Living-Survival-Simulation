@@ -1,0 +1,238 @@
+{
+  "textureWidth": 16,
+  "textureHeight": 16,
+  "textureSizes": {
+    "stone": [16, 16],
+    "iron": [16, 16],
+    "granite": [16, 16],
+    "oak": [32, 32],
+    "steel": [32, 32],
+    "hinge": [32, 32]
+  },
+  "textures": {
+    "stone": "game:block/stone/cobblestone/granite1",
+    "iron": "game:block/metal/sheet-plain/iron1",
+    "granite": "game:block/stone/polishedrock/granite",
+    "oak": "game:block/wood/debarked/oak",
+    "steel": "game:block/metal/plate/steel",
+    "hinge": "game:block/metal/iron/door/bottom-right"
+  },
+  "elements": [
+    {
+      "name": "base",
+      "from": [8, 0, 8],
+      "to": [8, 0, 8],
+      "rotationOrigin": [8, 0, 8],
+      "children": [
+        {
+          "name": "井座石壁_01",
+          "from": [-8, 0, -8],
+          "to": [8, 12, -6],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 4, 16, 16]
+            },
+            "east": {
+              "texture": "#stone", "uv": [14, 4, 16, 16]
+            },
+            "south": {
+              "texture": "#stone", "uv": [0, 4, 16, 16]
+            },
+            "west": {
+              "texture": "#stone", "uv": [0, 4, 2, 16]
+            },
+            "up": {
+              "texture": "#stone", "uv": [0, 0, 16, 2]
+            },
+            "down": {
+              "texture": "#stone", "uv": [0, 14, 16, 16]
+            }
+          }
+        },
+        {
+          "name": "井座石壁_02",
+          "from": [-8, 0, -6],
+          "to": [-6, 12, 8],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [14, 4, 16, 16]
+            },
+            "east": {
+              "texture": "#stone", "uv": [0, 4, 14, 16]
+            },
+            "south": {
+              "texture": "#stone", "uv": [0, 4, 2, 16]
+            },
+            "west": {
+              "texture": "#stone", "uv": [2, 4, 16, 16]
+            },
+            "up": {
+              "texture": "#stone", "uv": [0, 2, 2, 16]
+            },
+            "down": {
+              "texture": "#stone", "uv": [0, 0, 2, 14]
+            }
+          }
+        },
+        {
+          "name": "井座石壁_03",
+          "from": [-6, 0, 6],
+          "to": [8, 12, 8],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 4, 14, 16]
+            },
+            "east": {
+              "texture": "#stone", "uv": [0, 4, 2, 16]
+            },
+            "south": {
+              "texture": "#stone", "uv": [2, 4, 16, 16]
+            },
+            "west": {
+              "texture": "#stone", "uv": [14, 4, 16, 16]
+            },
+            "up": {
+              "texture": "#stone", "uv": [2, 14, 16, 16]
+            },
+            "down": {
+              "texture": "#stone", "uv": [2, 0, 16, 2]
+            }
+          }
+        },
+        {
+          "name": "井座石壁_04",
+          "from": [6, 0, -6],
+          "to": [8, 10, 6],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 6, 2, 16]
+            },
+            "east": {
+              "texture": "#stone", "uv": [2, 6, 14, 16]
+            },
+            "south": {
+              "texture": "#stone", "uv": [14, 6, 16, 16]
+            },
+            "west": {
+              "texture": "#stone", "uv": [2, 6, 14, 16]
+            },
+            "up": {
+              "texture": "#stone", "uv": [14, 2, 16, 14]
+            },
+            "down": {
+              "texture": "#stone", "uv": [14, 2, 16, 14]
+            }
+          }
+        },
+        {
+          "name": "井座顶板_01",
+          "from": [-6, 10, -6],
+          "to": [8, 12, -2],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 4, 14, 6]
+            },
+            "east": {
+              "texture": "#stone", "uv": [10, 4, 14, 6]
+            },
+            "south": {
+              "texture": "#stone", "uv": [2, 4, 16, 6]
+            },
+            "west": {
+              "texture": "#stone", "uv": [2, 4, 6, 6]
+            },
+            "up": {
+              "texture": "#stone", "uv": [2, 2, 16, 6]
+            },
+            "down": {
+              "texture": "#stone", "uv": [2, 10, 16, 14]
+            }
+          }
+        },
+        {
+          "name": "井座顶板_02",
+          "from": [-6, 10, -2],
+          "to": [-2, 12, 6],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [10, 4, 14, 6]
+            },
+            "east": {
+              "texture": "#stone", "uv": [2, 4, 10, 6]
+            },
+            "south": {
+              "texture": "#stone", "uv": [2, 4, 6, 6]
+            },
+            "west": {
+              "texture": "#stone", "uv": [6, 4, 14, 6]
+            },
+            "up": {
+              "texture": "#stone", "uv": [2, 6, 6, 14]
+            },
+            "down": {
+              "texture": "#stone", "uv": [2, 2, 6, 10]
+            }
+          }
+        },
+        {
+          "name": "井座顶板_03",
+          "from": [-2, 10, 2],
+          "to": [8, 12, 6],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 4, 10, 6]
+            },
+            "east": {
+              "texture": "#stone", "uv": [2, 4, 6, 6]
+            },
+            "south": {
+              "texture": "#stone", "uv": [6, 4, 16, 6]
+            },
+            "west": {
+              "texture": "#stone", "uv": [10, 4, 14, 6]
+            },
+            "up": {
+              "texture": "#stone", "uv": [6, 10, 16, 14]
+            },
+            "down": {
+              "texture": "#stone", "uv": [6, 2, 16, 6]
+            }
+          }
+        },
+        {
+          "name": "井座顶板_04",
+          "from": [2, 10, -2],
+          "to": [8, 12, 2],
+          "rotationOrigin": [-8, 0, -8],
+          "faces": {
+            "north": {
+              "texture": "#stone", "uv": [0, 4, 6, 6]
+            },
+            "east": {
+              "texture": "#stone", "uv": [6, 4, 10, 6]
+            },
+            "south": {
+              "texture": "#stone", "uv": [10, 4, 16, 6]
+            },
+            "west": {
+              "texture": "#stone", "uv": [6, 4, 10, 6]
+            },
+            "up": {
+              "texture": "#stone", "uv": [10, 6, 16, 10]
+            },
+            "down": {
+              "texture": "#stone", "uv": [10, 6, 16, 10]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

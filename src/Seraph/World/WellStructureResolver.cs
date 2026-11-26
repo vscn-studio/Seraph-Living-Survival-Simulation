@@ -83,5 +83,5 @@ internal static class WellStructureResolver
         return block is { Id: > 0, MatterState: EnumMatterState.Solid }
             && block.SideSolid[BlockFacing.UP.Index];
     }
-    internal static bool IsHead(Block? block) => block?.Code?.Domain == "vsslssmod" && block.Code.Path == "wellhead";
+    internal static bool IsHead(Block? block) => block?.Code?.Domain == "vsslssmod" && block.Code.Path is "wellhead" or "pumpbase";
 }

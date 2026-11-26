@@ -33,6 +33,7 @@ public sealed partial class SeraphModSystem : ModSystem
     private NativeInjuryActionBridge? injuryActionBridge;
     private NativeLaborBridge? laborBridge;
     private NativeVehicleBridge? vehicleBridge;
+    private Client.PumpHandPose? pumpHandPose;
     internal ServerCoordinator? Server => server;
     internal SeraphServerConfig InteractionConfig => server?.InteractionConfig ?? new() { Mode = "observe" };
     public SeraphClientBridge? ClientBridge { get; private set; }
@@ -59,6 +60,8 @@ public sealed partial class SeraphModSystem : ModSystem
         api.RegisterBlockClass("vsslssmodwatertreatment", typeof(World.BlockWaterTreatment));
         api.RegisterBlockEntityClass("vsslssmodwatertreatment", typeof(World.BlockEntityWaterTreatment));
         api.RegisterBlockEntityClass("vsslssmodwellhead", typeof(World.BlockEntityWellHead));
+        api.RegisterBlockClass("vsslssmodhandpump", typeof(World.BlockHandPump));
+        api.RegisterBlockEntityClass("vsslssmodhandpump", typeof(World.BlockEntityHandPump));
         api.RegisterBlockEntityClass("vsslssmodwellwall", typeof(World.BlockEntityWellWall));
         api.RegisterBlockEntityClass("vsslssmodbathtub", typeof(World.BlockEntityBathtub));
         api.RegisterBlockEntityClass("vsslssmodlatrine", typeof(World.BlockEntityLatrine));
@@ -127,6 +130,7 @@ public sealed partial class SeraphModSystem : ModSystem
 
     public override void StartClientSide(ICoreClientAPI api)
     {
+        pumpHandPose = new();
         bleedingVisualBridge = new(true, api);
         ClientBridge = new SeraphClientBridge(api);
     }
@@ -134,6 +138,7 @@ public sealed partial class SeraphModSystem : ModSystem
     public override void Dispose()
     {
         PlayerStateChangedV1 = null;
+        pumpHandPose?.Dispose();
         addonEnvironment.Clear();
         ClientBridge?.Dispose();
         physiologyBridge?.Dispose();

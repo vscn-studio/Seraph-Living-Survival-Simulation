@@ -83,6 +83,15 @@ internal sealed class GroundwaterWorldStore : IDisposable
 
     internal bool TryExtract(BlockPos pos, double amountL) => TryExtract(pos, amountL, out _);
 
+    internal double ReturnWater(BlockPos pos, double amountL)
+    {
+        var state = Query(pos);
+        var returned = Math.Clamp(amountL, 0, Math.Max(0, state.CapacityL - state.StorageL));
+        entries[new RegionKey(pos.X >> 4, pos.Z >> 4, pos.dimension)].State = state with { StorageL = state.StorageL + returned };
+        dirty = true;
+        return returned;
+    }
+
     internal bool TryExtract(BlockPos pos, double amountL, out Action rollback)
     {
         rollback = () => { };

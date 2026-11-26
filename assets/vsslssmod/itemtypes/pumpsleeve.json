@@ -1,0 +1,34 @@
+{
+  "code": "pumpsleeve",
+  "creativeinventory": {
+    "general": [
+      "*"
+    ],
+    "vsslssmod": [
+      "*"
+    ]
+  },
+  "shape": {
+    "base": "vsslssmod:item/pumpsleeve",
+    "voxelizeTexture": false
+  },
+  "guiTransform": {
+    "rotate": true,
+    "rotation": {
+      "x": -25,
+      "y": 35,
+      "z": 0
+    },
+    "origin": {
+      "x": 0.5,
+      "y": 0.43,
+      "z": 0.5
+    },
+    "scale": 1.8
+  },
+  "textures": {
+    "iron": {
+      "base": "game:block/metal/sheet-plain/iron1"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "code": "pumppiston",
+  "creativeinventory": {
+    "general": [
+      "*"
+    ],
+    "vsslssmod": [
+      "*"
+    ]
+  },
+  "shape": {
+    "base": "vsslssmod:item/pumppiston",
+    "voxelizeTexture": false
+  },
+  "guiTransform": {
+    "rotate": true,
+    "rotation": {
+      "x": -25,
+      "y": 35,
+      "z": 0
+    },
+    "origin": {
+      "x": 0.5,
+      "y": 0.5,
+      "z": 0.5
+    },
+    "scale": 4
+  },
+  "textures": {
+    "steel": {
+      "base": "game:block/metal/plate/steel"
+    },
+    "iron": {
+      "base": "game:block/metal/sheet-plain/iron1"
+    }
+  }
+}

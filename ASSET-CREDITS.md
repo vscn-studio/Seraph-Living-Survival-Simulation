@@ -10,6 +10,8 @@ Project code and project-created assets are copyright HansJack under the MIT Lic
 
 ## Models
 
+- Hand pump Blockbench model geometry, construction stages and component item shapes are by KitamuraEri (喜多村樱璃Eri). The handle and piston animation is by HansJack. The in-game materials reference Vintage Story textures from the installed game.
+
 - Bathtub and its part/inventory variants: copyright Zhiketangjiang2.
 - Sediment diversion pot (drainpot and pipe/inventory variants) and water purification filter pot (filterpot and inventory variant, also used by watertreatment): copyright buzidao9.
 - These creators authorized use in this project; all other rights remain with them. Permissions were confirmed by the project maintainer on 2026-11-08. This is project-specific permission, not MIT relicensing. See THIRD-PARTY-NOTICES/Authorized-Models.txt; contact the creators for other uses.
@@ -27,6 +29,15 @@ assets/vsslssmod/sounds/body/heartbeat.ogg is a trimmed, faded mono excerpt of t
 
 Author: https://pixabay.com/users/soundreality-31074404/
 Original attribution: https://pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=137135
+License summary: https://pixabay.com/service/license-summary/
+Terms: https://pixabay.com/service/terms/
+
+## Hand pump sound
+
+assets/vsslssmod/sounds/effect/handpump.ogg contains the first second of the supplied hand pump recording and loops while the pump draws without discharging. assets/vsslssmod/sounds/effect/handpump-water.ogg contains the remaining audio and loops while water discharges. Both are format-converted copies of the supplied recording by Paweł Spychała (audiopapkin) from Pixabay. The original MP3 was converted to OGG for Vintage Story sound loading.
+
+Author: https://pixabay.com/users/audiopapkin-14728698/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=329811
+Original attribution: https://pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=329811
 License summary: https://pixabay.com/service/license-summary/
 Terms: https://pixabay.com/service/terms/
 
