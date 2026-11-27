@@ -28,17 +28,23 @@ internal static class CopperBathChecks
         var air = new Block { Code = new("game:air") };
         var nativeFire = new BlockEntityFirepit { fuelBurnTime = 100, furnaceTemperature = 700 };
         var blockHeat = new HeatBlock();
+        var shadeBlock = new Block { Code = new("game:rock"), LightAbsorption = 15 };
         var anchor = new BlockPos(10, 20, 30, 0);
         BlockPos sourcePos = anchor.DownCopy();
+        BlockPos? sunBlock = null;
         bool loaded = true, blockSource = false;
+        int skylight = 31;
+        int? unloadedAbove = null;
         var parts = new Dictionary<BlockPos, BlockEntityBathtub>();
         var accessor = Proxy<IBlockAccessor>((m, a) => m.Name switch
         {
             "GetClimateAt" => new ClimateCondition { Temperature = 20 },
-            "GetChunkAtBlockPos" => loaded ? chunk : null,
+            "GetChunkAtBlockPos" => loaded && (unloadedAbove is null || ((BlockPos)a![0]!).Y < unloadedAbove) ? chunk : null,
+            "GetLightLevel" => skylight,
             "GetBlockEntity" => ((BlockPos)a![0]!).Equals(sourcePos) && !blockSource ? nativeFire
                 : parts.GetValueOrDefault((BlockPos)a![0]!),
-            "GetBlock" => blockSource && ((BlockPos)a![0]!).Equals(sourcePos) ? blockHeat : air,
+            "GetBlock" => blockSource && ((BlockPos)a![0]!).Equals(sourcePos) ? blockHeat
+                : sunBlock is not null && ((BlockPos)a![0]!).Equals(sunBlock) ? shadeBlock : air,
             "MarkBlockDirty" or "MarkBlockEntityDirty" => null,
             _ => throw new Exception("Unexpected bath accessor: " + m.Name)
         });
@@ -54,6 +60,31 @@ internal static class CopperBathChecks
             "get_World" => world, "get_ModLoader" => loader, "get_Side" => EnumAppSide.Server,
             _ => throw new Exception("Unexpected bath API: " + m.Name)
         });
+        var nearbyHeat = typeof(SeraphModSystem).Assembly.GetType("Seraph.Server.MicroclimateAdapter", true)!
+            .GetMethod("NearbyHeatSourceStrength", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var visibility = nearbyHeat.DeclaringType!.GetMethod("SolarVisibility", BindingFlags.Static | BindingFlags.NonPublic)!;
+        double Visible(Vec3f sun) => (double)visibility.Invoke(null, [accessor,
+            new Vintagestory.API.MathTools.Vec3d(anchor.X + .5, anchor.Y, anchor.Z + .5), anchor.dimension, sun])!;
+        Require(Visible(new Vec3f(0, 1, 0)) == 1, "Open sky was treated as shade.");
+        sunBlock = anchor.AddCopy(0, 2, 0);
+        Require(Visible(new Vec3f(0, 1, 0)) == 0, "Overhead rock did not block solar exposure.");
+        sunBlock = anchor.AddCopy(2, 0, 0);
+        Require(Visible(new Vec3f(0, 1, 0)) == 1, "A nearby but off-ray wall incorrectly blocked sunlight.");
+        sunBlock = anchor.AddCopy(0, 60, 0);
+        Require(Visible(new Vec3f(0, 1, 0)) == 0, "Distant overhead rock did not block sunlight.");
+        sunBlock = null;
+        skylight = 0;
+        Require(Visible(new Vec3f(0, 1, 0)) == 0, "Deep underground skylight did not block solar exposure.");
+        unloadedAbove = anchor.Y + 4;
+        Require(Visible(new Vec3f(0, 1, 0)) == 0, "An unloaded ray ignored underground skylight.");
+        skylight = 31;
+        Require(Visible(new Vec3f(0, 1, 0)) == 1, "An unloaded ray incorrectly shaded open skylight.");
+        unloadedAbove = null;
+        double HeatAt(BlockPos receiver) => (double)nearbyHeat.Invoke(null, [world, receiver])!;
+        var close = HeatAt(sourcePos);
+        var distant = HeatAt(sourcePos.AddCopy(4, 0, 0));
+        Require(close == 10 && distant > 0 && distant < close / 2 && HeatAt(sourcePos.AddCopy(5, 0, 0)) == 0,
+            "Player heat exposure failed to decay with distance from a burning native firepit.");
         var blocks = new Dictionary<string, BlockBathtub>();
         foreach (var code in new[] { "copperbathtub-part", "copperbathtub", "copperbathtub-end" })
         {

@@ -16,6 +16,19 @@ public sealed record SurfaceWaterOptions
 
 public static class SurfaceWater
 {
+    public static double Temperature(double annualC, double airC, string? kind)
+    {
+        if (!double.IsFinite(annualC) || !double.IsFinite(airC)) return double.NaN;
+        var response = kind switch
+        {
+            "lake" => .12,
+            "pond" or "swamp" => .20,
+            "river" => .30,
+            _ => .20
+        };
+        return Math.Clamp(annualC + (airC - annualC) * response, -20, 60);
+    }
+
     // Added suspended solids modestly raise unidentified exposure. Natural mud
     // is already represented by the source baseline; solids never identify a species.
     public static double TurbidityHazard(double addedTurbidity) => .03 * Math.Clamp(addedTurbidity, 0, 1);

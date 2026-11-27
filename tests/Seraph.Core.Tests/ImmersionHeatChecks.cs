@@ -63,6 +63,13 @@ internal static class ImmersionHeatChecks
         Require(cold.CoreTemperatureC < warm.CoreTemperatureC, "Colder water failed to improve cooling.");
         var hot = Run(BodyState.Create(), env with { ContactTemperatureC = 45 }, 600, 8);
         Require(hot.CoreTemperatureC > 37.1 && hot.SkinTemperatureC > 33, "Hot water became an unconditional cooling source.");
+        var hotWeather = env with { AirTemperatureC = 54, RadiantTemperatureC = 54, RelativeHumidity = .08,
+            WaterImmersionFraction = 1, ContactConductanceWPerK = 87.5, ContactTemperatureC = 27,
+            AbsorbedSolarPowerW = 120 };
+        var overheated = BodyState.Create(profile) with { CoreTemperatureC = 40.5, SkinTemperatureC = 39 };
+        var cooledInPond = Run(overheated, hotWeather, 1800, 8);
+        Require(cooledInPond.CoreTemperatureC < overheated.CoreTemperatureC - 1,
+            "Cool surface water failed to cool the core during extreme hot weather.");
         var limited = new SimulationKernel(profile, new ModelOptions { EnablePlasmaRedistribution = false });
         var lowBlood = initial with { PlasmaWaterL = .4 * profile.ReferencePlasmaWaterL, RbcVolumeL = .4 * profile.ReferenceRbcVolumeL };
         var transfer = limited.Advance(lowBlood, env, new(), .01);

@@ -181,6 +181,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         public double EnergyTotalKcalPerGameHour { get; set; }
         public bool HasEnergySnapshot { get; set; }
         public ThermalLedger Thermal { get; set; } = new();
+        public (double At, SimulationDiagnostics Flows, EnvironmentSample Boundary, double SkinC,
+            double FeverRise, double MealJ, double RecoveryJ)? LastWarming { get; set; }
         public PhysiologyFlowLedger Flows { get; set; } = new();
         public bool ResetFlowWindow { get; set; } = true;
         public bool PhysiologyAdvancing { get; set; }
@@ -870,6 +872,7 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private static void ClearFlowWindow(Session session)
     {
+        session.LastWarming = null;
         BeginFlowWindow(session, false);
         UpdateEnergySnapshot(session);
         session.ActivityWindowWallSeconds = session.ActivityWindowBioSeconds = session.ActivityWindowPaidEnergyJ = 0;

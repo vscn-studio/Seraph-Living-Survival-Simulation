@@ -84,18 +84,16 @@ public sealed record SeraphServerConfig
     public double WindGameUnitToMps { get; init; } = 1;
     // Gameplay conversion: a nearby burning native firepit (strength 10) adds 40 C radiant warmth.
     public double HeatCacheToRadiantC { get; init; } = 4;
-    // Solar load at full daylight and unobstructed exposure. The thermal core
-    // treats this as absorbed skin power, so the value is intentionally bounded
-    // to keep a bad server config from destabilizing the heat solver.
-    public double SolarPowerWAtFullExposure { get; init; } = 500;
+    // Net heat absorbed by one exposed player at peak sun, in watts.
+    public double SolarPowerWAtFullExposure { get; init; } = 120;
     public double RoomHeatMaxBonusC { get; init; } = 18;
     public double RoomHeatCelsiusPerStrength { get; init; } = 1.8;
     public double RoomHeatHalfLifeHours { get; init; } = 4;
     public double RainGameUnitToFilmKgPerSecond { get; init; } = 0.0001;
     public Dictionary<string, double> ClothingCloByCode { get; init; } = new(StringComparer.Ordinal);
     // Values are fractions of overhead solar exposure blocked by a head item.
-    // Unknown headwear remains warmth-only until it is listed here or carries a
-    // matching shade/sunshade attribute in its item definition.
+    // Explicit per-item values override this baseline for ordinary headwear.
+    public double HeadgearDefaultShadeFraction { get; init; } = 0.35;
     public Dictionary<string, double> HeadgearShadeByCode { get; init; } = new(StringComparer.Ordinal);
     public int CsvMaximumMiB { get; init; } = 16;
 
@@ -119,6 +117,8 @@ public sealed record SeraphServerConfig
             || !double.IsFinite(BathWaterThermalKillPerDegreeSecond) || BathWaterThermalKillPerDegreeSecond is < 0 or > .01
             || !double.IsFinite(EntericWaterLossLPerHour) || EntericWaterLossLPerHour is < 0 or > 10
             || !double.IsFinite(ClinicalDamageMultiplier) || ClinicalDamageMultiplier is < 0 or > 10 ? "Invalid clinical rates."
+        : !double.IsFinite(HeadgearDefaultShadeFraction) || HeadgearDefaultShadeFraction is < 0 or > 1
+            ? "HeadgearDefaultShadeFraction must be between zero and one."
         : CheckpointSeconds is < 10 or > 300 ? "CheckpointSeconds must be between 10 and 300."
         : new[] { SleepPressureRiseGameHours, SleepPressureRecoveryGameHours, FatigueRiseGameHours, FatigueSleepRecoveryGameHours, FatigueSeatedRecoveryGameHours }.Any(x => x.HasValue && (!double.IsFinite(x.Value) || x.Value is < (1d / 60) or > 27777)) ? "Invalid rest pacing constants."
         : new[] { FatigueRiseSeconds, SleepPressureRiseSeconds }.Any(x => !double.IsFinite(x) || x is < 60 or > 1e8)

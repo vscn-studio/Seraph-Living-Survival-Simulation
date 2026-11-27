@@ -16,6 +16,8 @@ void Check(string name, Action action)
 }
 void Require(bool condition) { if (!condition) throw new Exception("Assertion failed."); }
 Check("Release v1 identity, rejection and byte preservation", ReleaseFormatChecks.Run);
+Check("Warm-weather rest, walking, cooling and severe heat", WarmWeatherChecks.Run);
+Check("Honey portions at 27 C with ordinary and full glycogen reserves", WarmWeatherChecks.Honey);
 Check("Metric trends track actual five-second deltas, range changes, stale samples and active time", () =>
 {
     var history = new MetricTrends();

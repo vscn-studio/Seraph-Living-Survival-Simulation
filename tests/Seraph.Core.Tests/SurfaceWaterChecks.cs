@@ -34,6 +34,10 @@ internal static class SurfaceWaterChecks
             throw new Exception("Legacy species preset invented a named pathogen.");
         if (SurfaceWater.BaseTurbidity("pond", options with { PondTurbidity = .36 }) != .36)
             throw new Exception("Configured water baseline was not reflected in its source display.");
+        var hotPond = SurfaceWater.Temperature(20, 54, "pond");
+        var hotLake = SurfaceWater.Temperature(20, 54, "lake");
+        if (hotPond >= 54 || hotLake >= hotPond || hotLake <= 20)
+            throw new Exception("Surface water did not retain thermal lag relative to extreme air temperature.");
         var dirty = custom with { Turbidity = .5 };
         var clean = SurfaceWater.Apply(new() { VolumeL = 1 }, "rain", options);
         var blend = dirty.Mix(clean);

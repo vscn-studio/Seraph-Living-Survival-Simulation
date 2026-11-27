@@ -176,7 +176,7 @@ internal static class Program
             ("Rain is external film water", RainWater),
             ("Skin baseline water is a transfer before evaporation", InsensibleFilmTransfer),
             ("Intake queues, capacities and absorption conserve", IntakeAndAbsorption),
-            ("Full water stores retain water; absorbed excess fuel dissipates as heat", FullStoreAbsorption),
+            ("Full water stores retain water and rejected fuel does not heat the body", FullStoreAbsorption),
             ("Sleep pressure follows elapsed time and quality", SleepDynamics),
             ("Invalid inputs retain the exact prior snapshot", InvalidInputs),
             ("Invalid profiles and settings fail at construction", InvalidConfiguration),
@@ -442,7 +442,8 @@ internal static class Program
         Near(1, result.State.GutWaterL);
         Near(10, result.State.GutEnergyKJ + result.Diagnostics.AbsorbedEnergyKJ);
         Near(0, result.Diagnostics.AbsorbedWaterL);
-        Near(result.Diagnostics.AbsorbedEnergyKJ * 1000, result.Diagnostics.ConversionHeatJ);
+        Near(result.Diagnostics.AbsorbedEnergyKJ, result.Diagnostics.DietaryResidueEnergyKJ);
+        Near(0, result.Diagnostics.ConversionHeatJ);
         Balanced(result.Diagnostics);
     }
 
@@ -755,9 +756,15 @@ internal static class Program
         var coldWind = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 0, RadiantTemperatureC = 0, WindSpeedMps = 8 });
         var still = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 0, RadiantTemperatureC = 0, WindSpeedMps = 0 });
         var fire = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 0, RadiantTemperatureC = 40, WindSpeedMps = 0 });
+        var ordinarySun = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 30, RadiantTemperatureC = 30,
+            WindSpeedMps = .1, AbsorbedSolarPowerW = 120 });
+        var extremeHotWind = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 52, RadiantTemperatureC = 52,
+            WindSpeedMps = 1, ClothingInsulationClo = .6, AbsorbedSolarPowerW = 120 });
         var water = kernel.EquivalentTemperatureC(neutral with { AirTemperatureC = 20, RadiantTemperatureC = 20,
             ContactConductanceWPerK = 40, ContactTemperatureC = 5 });
-        True(coldWind < 0 && still > coldWind && fire > still && water < 20);
+        True(coldWind < 0 && still > coldWind && fire > still && water < 20
+            && ordinarySun is > 30 and < 40 && extremeHotWind is > 52 and <= 57,
+            $"cold={coldWind}, still={still}, fire={fire}, water={water}, sun={ordinarySun}, hot={extremeHotWind}");
     }
 
     private static void GroundwaterMaterialRanges()

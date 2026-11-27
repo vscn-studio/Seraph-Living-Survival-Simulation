@@ -52,21 +52,28 @@ internal static class MicroclimateAdapter
         var wet = float.IsFinite(wetness) ? Math.Clamp(wetness, 0, 1) : 0;
         // Explicit gameplay estimates. Roof is a rain cover proxy, never a certified room or wind measurement.
         clo = Math.Clamp(clo * (1 - 0.4 * wet), 0, 10);
-        var cachedHeat = player.Entity.WatchedAttributes.GetTreeAttribute("bodyTemp")?.GetFloat("nearHeatSourceStrength") ?? 0;
-        // The native cache is client-oriented and can be absent or stale on the
-        // server. Sample loaded nearby heat sources as a bounded fallback so a
-        // fire still affects the server thermal boundary and the panel estimate.
+        // The native bodyTemp value is a client-side cache and can remain stale
+        // after leaving a heat source. Use the server's current world sample.
         var sampledHeat = NearbyHeatSourceStrength(api.World, pos);
-        var cache = float.IsFinite(cachedHeat) ? (double)Math.Clamp(cachedHeat, 0, 10) : 0d;
-        cache = Math.Clamp(Math.Max(cache, sampledHeat), 0, 10);
-        var heat = cache * config.HeatCacheToRadiantC;
+        var heat = Math.Clamp(sampledHeat, 0, 10) * config.HeatCacheToRadiantC;
         var rainfall = float.IsFinite(climate.Rainfall) ? Math.Clamp(climate.Rainfall, 0, 1) : 0;
-        var room = SampleRoom(api, pos, climate.Temperature, (float)cache, config);
+        var room = SampleRoom(api, pos, climate.Temperature, (float)sampledHeat, config);
         var roomAir = room?.TemperatureC;
         var enclosed = room?.Enclosed == true;
         if (enclosed) sheltered = true;
-        var air = roomAir ?? climate.Temperature;
-        var roomHeatDelta = Math.Clamp(air - climate.Temperature, -100, 100);
+        var terrainHeight = 0;
+        var annualTemperature = climate.Temperature;
+        try
+        {
+            terrainHeight = blocks.GetTerrainMapheightAt(pos);
+            var annualClimate = blocks.GetClimateAt(pos, EnumGetClimateMode.WorldGenValues);
+            if (annualClimate is not null && float.IsFinite(annualClimate.Temperature))
+                annualTemperature = annualClimate.Temperature;
+        }
+        catch { /* Terrain and worldgen climate are unavailable in some dimensions. */ }
+        var roomHeatDelta = Math.Clamp((roomAir ?? climate.Temperature) - climate.Temperature, -100, 100);
+        var depth = Math.Max(0, terrainHeight - pos.Y);
+        var air = MicroclimateTemperatureModel.UndergroundAir(annualTemperature, roomAir ?? climate.Temperature, depth);
         var ventilation = enclosed ? .3 : 1;
         var load = Seraph.World.WaterQuality.PollutionAt(api.World, pos);
         var pollution = PollutionModel.Levels(load);
@@ -93,16 +100,27 @@ internal static class MicroclimateAdapter
             && new[] { pos, pos.AddCopy(1, 0, 0), pos.AddCopy(-1, 0, 0), pos.AddCopy(0, 0, 1), pos.AddCopy(0, 0, -1) }
                 .Any(p => blocks.GetChunkAtBlockPos(p) is not null
                     && blocks.GetBlock(p).BlockMaterial is EnumBlockMaterial.Plant or EnumBlockMaterial.Leaves);
-        var humidity = HumidityModel.RelativeHumidity(climate.WorldgenRainfall, climate.Rainfall, climate.Temperature, air);
+        var humidity = HumidityModel.RelativeHumidity(climate.WorldgenRainfall, climate.Rainfall, annualTemperature, air);
         if (!double.IsFinite(humidity)) humidity = config.DefaultRelativeHumidity;
         var daylight = 0d;
-        try { daylight = Math.Clamp(api.World.Calendar.GetDayLightStrength(pos), 0, 1); }
+        var sun = new Vec3f();
+        // Native daylight brightness includes moonlight. Direct solar heat follows solar elevation.
+        try
+        {
+            sun = api.World.Calendar.GetSunPosition(player.Entity.Pos.XYZ, api.World.Calendar.TotalDays);
+            daylight = Math.Clamp(sun.Y, 0, 1);
+        }
         catch { /* Calendar lighting is optional on partially initialized worlds. */ }
-        var solarExposure = SolarExposure(blocks, pos, enclosed, sheltered, headgearShade);
+        var solarOrigin = player.Entity.Pos.XYZ.AddCopy(0, 1, 0);
+        var solarVisibility = SolarVisibility(blocks, solarOrigin, player.Entity.Pos.Dimension, sun);
+        var solarExposure = SolarExposure(solarVisibility, headgearShade);
         var solar = config.SolarPowerWAtFullExposure * daylight * solarExposure;
+        var radiant = MicroclimateTemperatureModel.Radiant(air, annualTemperature, solarVisibility,
+            shoes is not null, heat);
         var environment = new EnvironmentSample
         {
-            AirTemperatureC = Math.Clamp(air, -80, 100), RadiantTemperatureC = Math.Clamp(air + heat, -80, 100),
+            AirTemperatureC = Math.Clamp(air, -80, 100),
+            RadiantTemperatureC = Math.Clamp(radiant, -80, 100),
             AbsorbedSolarPowerW = Math.Clamp(solar, 0, 10000),
             RelativeHumidity = humidity,
             WindSpeedMps = Math.Clamp(raw * config.WindGameUnitToMps * (sheltered ? 0.3 : 1), 0, 100),
@@ -131,11 +149,40 @@ internal static class MicroclimateAdapter
     }
 
     /// <summary>Returns daylight reaching skin after local cover and headgear.</summary>
-    internal static double SolarExposure(IBlockAccessor blocks, BlockPos pos, bool enclosed, bool sheltered, double headgearShade)
+    internal static double SolarExposure(double visibility, double headgearShade)
     {
-        if (enclosed) return 0;
-        var cover = sheltered || blocks.GetRainMapHeightAt(pos) > pos.Y ? .05 : 1;
-        return Math.Clamp(cover * (1 - Math.Clamp(headgearShade, 0, 1)), 0, 1);
+        return Math.Clamp(visibility, 0, 1) * (1 - Math.Clamp(headgearShade, 0, 1));
+    }
+
+    internal static double SolarVisibility(IBlockAccessor blocks, Vec3d origin, int dimension, Vec3f sun)
+    {
+        if (sun.Y <= 0) return 0;
+        var visible = 1d;
+        BlockPos? previous = null;
+        for (var distance = .5; distance <= 128; distance += .5)
+        {
+            var pos = new BlockPos((int)Math.Floor(origin.X + sun.X * distance),
+                (int)Math.Floor(origin.Y + sun.Y * distance),
+                (int)Math.Floor(origin.Z + sun.Z * distance), dimension);
+            if (previous is not null && previous.Equals(pos)) continue;
+            previous = pos;
+            if (blocks.GetChunkAtBlockPos(pos) is null)
+                return Math.Min(visible, SkyLightVisibility(blocks, origin, dimension));
+            var block = blocks.GetBlock(pos);
+            var absorption = Math.Clamp(block.GetLightAbsorption(blocks, pos), 0, 15) / 15d;
+            visible *= 1 - absorption;
+            if (visible < .02) return 0;
+        }
+        return Math.Min(visible, SkyLightVisibility(blocks, origin, dimension));
+    }
+
+    private static double SkyLightVisibility(IBlockAccessor blocks, Vec3d origin, int dimension)
+    {
+        var pos = new BlockPos((int)Math.Floor(origin.X), (int)Math.Floor(origin.Y),
+            (int)Math.Floor(origin.Z), dimension);
+        if (blocks.GetChunkAtBlockPos(pos) is null) return 0;
+        // Skylight propagates around corners, so heavily reduced values indicate cover.
+        return Math.Clamp((blocks.GetLightLevel(pos, EnumLightLevelType.OnlySunLight) - 8) / 23d, 0, 1);
     }
 
     internal static (double Clo, int Mapped) Clothing(IEnumerable<ItemSlot> slots, SeraphServerConfig config)
@@ -189,9 +236,12 @@ internal static class MicroclimateAdapter
                 var character = slot as ItemSlotCharacter;
                 var stack = slot?.Itemstack;
                 if (stack?.Collectible?.Code is not { } code || !IsHeadgear(character, stack)) continue;
-                var value = config.HeadgearShadeByCode.TryGetValue(code.ToString(), out var mapped)
+                double? value = config.HeadgearShadeByCode.TryGetValue(code.ToString(), out var mapped)
                     ? mapped : Api.ApiData.Clothing.TryGetValue(stack.Collectible, out var registered) ? registered.SunShade : AttributeShade(stack);
-                if (double.IsFinite(value)) shade = Math.Max(shade, Math.Clamp(value, 0, 1));
+                if (value is null && (character?.Type == EnumCharacterDressType.Head
+                    || stack.ItemAttributes?["clothescategory"].AsString()?.Equals("Head", StringComparison.OrdinalIgnoreCase) == true))
+                    value = config.HeadgearDefaultShadeFraction;
+                if (value is { } amount && double.IsFinite(amount)) shade = Math.Max(shade, Math.Clamp(amount, 0, 1));
             }
             catch { /* A third-party head slot must not invalidate climate sampling. */ }
         }
@@ -207,7 +257,7 @@ internal static class MicroclimateAdapter
             && dress is EnumCharacterDressType.Head or EnumCharacterDressType.Face or EnumCharacterDressType.ArmorHead;
     }
 
-    private static double AttributeShade(ItemStack stack)
+    private static double? AttributeShade(ItemStack stack)
     {
         var attributes = stack.ItemAttributes;
         foreach (var key in new[] { "shade", "sunshade", "sunShade" })
@@ -216,7 +266,7 @@ internal static class MicroclimateAdapter
             var value = attributes[key].AsDouble(double.NaN);
             if (double.IsFinite(value)) return value;
         }
-        return 0;
+        return null;
     }
 
     private static IReadOnlyDictionary<string, double> RegionalColdExposure(IEnumerable<ItemSlot> slots)
@@ -228,21 +278,22 @@ internal static class MicroclimateAdapter
             covered.Add(slot.Type);
         }
         bool Has(params EnumCharacterDressType[] types) => types.Any(covered.Contains);
-        var head = Has(EnumCharacterDressType.Head, EnumCharacterDressType.ArmorHead, EnumCharacterDressType.Face);
+        var head = Has(EnumCharacterDressType.Head, EnumCharacterDressType.ArmorHead, EnumCharacterDressType.Face,
+            EnumCharacterDressType.Neck);
         var upper = Has(EnumCharacterDressType.UpperBody, EnumCharacterDressType.UpperBodyOver,
-            EnumCharacterDressType.ArmorBody, EnumCharacterDressType.Neck, EnumCharacterDressType.Shoulder);
+            EnumCharacterDressType.ArmorBody, EnumCharacterDressType.Shoulder);
         var arms = Has(EnumCharacterDressType.Arm, EnumCharacterDressType.Hand, EnumCharacterDressType.UpperBody,
             EnumCharacterDressType.UpperBodyOver, EnumCharacterDressType.ArmorBody, EnumCharacterDressType.Shoulder);
         var legs = Has(EnumCharacterDressType.LowerBody, EnumCharacterDressType.ArmorLegs);
-        var feet = Has(EnumCharacterDressType.Foot, EnumCharacterDressType.LowerBody, EnumCharacterDressType.ArmorLegs);
+        var feet = Has(EnumCharacterDressType.Foot);
         return new Dictionary<string, double>(StringComparer.Ordinal)
         {
-            ["head-neck"] = head ? .25 : 1,
-            ["chest"] = upper ? .2 : 1,
-            ["abdomen"] = upper ? .3 : 1,
-            ["left-arm"] = arms ? .25 : 1, ["right-arm"] = arms ? .25 : 1,
-            ["left-leg"] = legs ? .25 : 1, ["right-leg"] = legs ? .25 : 1,
-            ["left-foot"] = feet ? .2 : 1, ["right-foot"] = feet ? .2 : 1
+            ["head-neck"] = head ? 0 : 1,
+            ["chest"] = upper ? 0 : 1,
+            ["abdomen"] = upper ? 0 : 1,
+            ["left-arm"] = arms ? 0 : 1, ["right-arm"] = arms ? 0 : 1,
+            ["left-leg"] = legs ? 0 : 1, ["right-leg"] = legs ? 0 : 1,
+            ["left-foot"] = feet ? 0 : 1, ["right-foot"] = feet ? 0 : 1
         };
     }
 
@@ -257,7 +308,14 @@ internal static class MicroclimateAdapter
             var pos = center.AddCopy(dx, dy, dz);
             if (blocks.GetChunkAtBlockPos(pos) is null) continue;
             if (blocks.GetBlockEntity(pos) is not IHeatSource source) continue;
-            try { strength += Math.Max(0, source.GetHeatStrength(world, pos, center)); }
+            try
+            {
+                // Native firepits report source strength independent of the receiver position.
+                var distanceSq = pos.DistanceSqToNearerEdge(center.X + .5, center.Y + .9, center.Z + .5);
+                var proximity = Math.Min(1, 9 / (8 + Math.Pow(distanceSq, 1.25)));
+                var raw = source.GetHeatStrength(world, pos, center);
+                if (float.IsFinite(raw) && raw > 0) strength += raw * proximity;
+            }
             catch { /* An incompatible third-party heat source is ignored. */ }
             if (strength >= 10) return 10;
         }

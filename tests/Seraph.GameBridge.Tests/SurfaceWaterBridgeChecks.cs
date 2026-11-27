@@ -20,7 +20,8 @@ internal static class SurfaceWaterBridgeChecks
             var y = scenario == "groundwater" ? 10 : 64;
             var width = scenario == "lake" ? 52 : 8;
             var climateReads = 0;
-            ClimateCondition Climate() { climateReads++; return new() { Temperature = 15, Rainfall = .5f }; }
+            ClimateCondition Climate(EnumGetClimateMode mode) { climateReads++; return new() {
+                Temperature = mode == EnumGetClimateMode.WorldGenValues ? 20 : 54, Rainfall = .5f }; }
             var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch { "get_TotalHours" => 10d, "get_HoursPerDay" => 24f, _ => null });
             var chunk = Proxy<IWorldChunk>((m, _) => null);
             var riverMap = new ushort[1024];
@@ -33,7 +34,7 @@ internal static class SurfaceWaterBridgeChecks
                     "GetChunkAtBlockPos" => scenario == "missing" && pos!.X > 3 ? null : chunk,
                     "GetMapChunkAtBlockPos" => map,
                     "GetRainMapHeightAt" => 64,
-                    "GetClimateAt" => Climate(),
+                    "GetClimateAt" => Climate(a?.OfType<EnumGetClimateMode>().FirstOrDefault() ?? EnumGetClimateMode.NowValues),
                     "GetBlock" => pos!.Y == y && (pos.X >= 0 && pos.X < width || scenario == "pond" && pos.X >= 100 && pos.X < 108) && pos.Z >= 0 && pos.Z < width ? water : air,
                     _ => throw new Exception("Unexpected classifier block call: " + m.Name)
                 };
@@ -72,6 +73,8 @@ internal static class SurfaceWaterBridgeChecks
                 WaterQuality.BindClassifier(world, (SurfaceWaterClassifier)classifier);
                 var config = new SeraphServerConfig();
                 var first = WaterQuality.WorldSource(world, pos, config);
+                if (first is not { TemperatureC: < 54 and > 20 })
+                    throw new Exception("Pond water temperature followed extreme daytime air temperature without thermal lag.");
                 var before = climateReads;
                 var revision = ((SurfaceWaterClassifier)classifier).Revision;
                 query.Invoke(classifier, [new BlockPos(101, y, 1, 0)]);

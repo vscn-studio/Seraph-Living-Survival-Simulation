@@ -82,8 +82,10 @@ internal sealed partial class ServerCoordinator
         if (entity.World.Rand.NextDouble() < chance)
         {
             damage = 0;
-            s.Player.SendMessage(Vintagestory.API.Config.GlobalConstants.InfoLogChatGroup,
-                L(s.Player, "combat-missed"), EnumChatType.Notification);
+            var group = Vintagestory.API.Config.GlobalConstants.GeneralChatGroup;
+            s.Player.SendMessage(group, L(s.Player, "combat-dodged"), EnumChatType.Notification);
+            if (attacker is EntityPlayer { Player: IServerPlayer from } && from.PlayerUID != s.Player.PlayerUID)
+                from.SendMessage(group, L(from, "combat-missed"), EnumChatType.Notification);
         }
     }
 

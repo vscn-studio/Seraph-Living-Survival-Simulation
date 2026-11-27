@@ -127,8 +127,39 @@ internal sealed class NativePhysiologyBridge : IDisposable
     private static void ApplyFat(ServerCoordinator owner, DamageContext c, ref float damage)
     {
         c.FatApplied = true;
+        if (damage > 0 && c.Entity is EntityPlayer { Player: { } player }
+            && c.Source.Type is (EnumDamageType.SlashingAttack or EnumDamageType.PiercingAttack or EnumDamageType.BluntAttack)
+            && c.Source.Source is not (EnumDamageSource.Internal or EnumDamageSource.Suicide or EnumDamageSource.Revive))
+        {
+            var worn = player.InventoryManager?.GetOwnInventory(Vintagestory.API.Config.GlobalConstants.characterInvClassName);
+            if (worn != null) damage *= 1 - GarmentProtection(worn, c.Region.Region);
+        }
         damage = owner.ApplyFatProtection(c.Entity, c.Source, damage);
         c.AfterFat = damage;
+    }
+
+    internal static float GarmentProtection(IEnumerable<ItemSlot> worn, string region)
+    {
+        var best = 0f;
+        foreach (var slot in worn.OfType<ItemSlotCharacter>())
+        {
+            if (slot.Itemstack is not { } stack) continue;
+            var covers = slot.Type switch {
+                EnumCharacterDressType.Head or EnumCharacterDressType.Face or EnumCharacterDressType.Neck => region == "head-neck",
+                EnumCharacterDressType.UpperBody or EnumCharacterDressType.UpperBodyOver =>
+                    region is "torso" or "chest" or "abdomen" or "left-arm" or "right-arm",
+                EnumCharacterDressType.Shoulder => region is "chest" or "torso" or "left-arm" or "right-arm",
+                EnumCharacterDressType.Arm => region is "left-arm" or "right-arm",
+                EnumCharacterDressType.Hand => region is "left-hand" or "right-hand",
+                EnumCharacterDressType.LowerBody => region is "left-leg" or "right-leg",
+                EnumCharacterDressType.Foot => region is "left-foot" or "right-foot",
+                _ => false
+            };
+            if (!covers) continue;
+            var condition = stack.Attributes.GetFloat("condition", 1);
+            if (float.IsFinite(condition)) best = Math.Max(best, Math.Clamp(condition, 0, 1));
+        }
+        return best * .10f;
     }
     private static void AfterDelegates(EntityBehaviorHealth __instance, DamageSource damageSource, ref float damage)
     {

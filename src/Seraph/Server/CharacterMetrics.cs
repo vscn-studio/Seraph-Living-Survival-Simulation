@@ -126,7 +126,7 @@ internal sealed partial class ServerCoordinator
             Metric("ventilation", s.Environment?.RoomVentilation * 100, "%"),
             Metric("airpollution", s.Environment?.AirPollution * 100, "%", detail: PollutionDetail(s, air: true)),
             Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%", detail: PollutionDetail(s, air: false)),
-            Metric("coretemp", s.State.CoreTemperatureC, "°C"),
+            Metric("coretemp", s.State.CoreTemperatureC, "°C", detail: CoreWarmingDetail(s)),
             Metric("skintemp", s.State.SkinTemperatureC, "°C"),
             Metric("feelslike", s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null, "°C"),
             Metric("radianttemp", s.Environment?.RadiantTemperatureC, "°C"),
@@ -142,6 +142,33 @@ internal sealed partial class ServerCoordinator
             Metric("heatadaptation", s.Framework.HeatAdaptation * 15, "%"),
             Metric("coldadaptation", s.Framework.ColdAdaptation * 10, "%")
         ];
+    }
+
+    private static string CoreWarmingDetail(Session s)
+    {
+        var currentSun = s.Environment is { } current
+            ? L(s.Player, "warming-current-sun", Math.Round(current.AbsorbedSolarPowerW)) + "\n" : "";
+        if (s.LastWarming is not { } sample) return currentSun + L(s.Player, "warming-none");
+        var d = sample.Flows;
+        var age = Math.Max(0, s.State.ElapsedBioSeconds - sample.At);
+        var lines = new List<string> { age < 1 ? L(s.Player, "warming-latest")
+            : L(s.Player, "warming-ago", Math.Ceiling(age / 60)) };
+        var sources = new[] { ("activity", d.ActivityEnergyJ - d.ExternalWorkJ), ("meal", sample.MealJ),
+            ("shiver", d.ShiveringEnergyJ), ("recovery", sample.RecoveryJ), ("basal", d.BasalEnergyJ) };
+        foreach (var (key, joules) in sources.Where(p => p.Item2 >= d.AcceptedBioSeconds && p.Item2 > 0)
+            .OrderByDescending(p => p.Item2))
+            lines.Add(L(s.Player, "warming-" + key, Math.Round(joules / d.AcceptedBioSeconds)));
+        var env = sample.Boundary;
+        if (sample.FeverRise > 0) lines.Add(L(s.Player, "warming-fever"));
+        if (env.WaterImmersionFraction < 1)
+        {
+            if (env.AbsorbedSolarPowerW >= 1) lines.Add(L(s.Player, "warming-sun"));
+            if (env.RadiantTemperatureC > env.AirTemperatureC + .5) lines.Add(L(s.Player, "warming-radiant"));
+            if (env.AirTemperatureC > sample.SkinC) lines.Add(L(s.Player, "warming-air"));
+            if (env.ClothingInsulationClo > 0 && d.DryHeatOutJ > 0) lines.Add(L(s.Player, "warming-clothing"));
+        }
+        if (d.ContactHeatOutJ < 0) lines.Add(L(s.Player, "warming-contact"));
+        return currentSun + string.Join("\n", lines);
     }
 
     private PanelMetric ClothingMetric(Session s)

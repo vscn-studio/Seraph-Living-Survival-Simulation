@@ -62,6 +62,9 @@ internal static class SleepEyeCombatChecks
         sessionType.GetProperty("Framework")!.SetValue(session, FrameworkState.Create(player.PlayerUID) with { AdrenalineLevel = 1, AdrenalineRemainingSeconds = 20 });
         var eyes = (SleepEyeCycle)sessionType.GetProperty("SleepEyes")!.GetValue(session)!;
         var attacker = new EntityPlayer();
+        var opponent = FixturePlayer.Make(attacker, null!, "attacker");
+        attacker.WatchedAttributes.SetString("playerUID", opponent.PlayerUID);
+        attacker.World = Proxy<IServerWorldAccessor>((m, _) => m.Name == "PlayerByUid" ? opponent : throw new Exception(m.Name));
         float Hit(double z)
         {
             attacker.Pos.SetPos(0, 0, z);
@@ -69,9 +72,13 @@ internal static class SleepEyeCombatChecks
             type.GetMethod("ApplyCombatProtection", All)!.Invoke(coordinator, args); return (float)args[2]!;
         }
         Require(Hit(1) == 0 && Hit(-1) == 0, "Awake player lost normal directional dodge at high sleep pressure.");
+        Require(player.SentMessages.Count == 2 && opponent.SentMessages.Count == 2
+            && player.LastChatGroup == Vintagestory.API.Config.GlobalConstants.GeneralChatGroup
+            && opponent.LastChatGroup == player.LastChatGroup, "Dodges must notify both players in general chat.");
         var advance = type.GetMethod("AdvanceSleepEyes", All)!;
         for (var i = 0; i < 103; i++) { milliseconds += 250; advance.Invoke(coordinator, [session, true, .25d]); }
         Require(eyes.Closure == 1 && Hit(1) == 10 && Hit(-1) == 10, "Facing/adrenaline restored dodge during closed eyes.");
+        Require(player.SentMessages.Count == 2 && opponent.SentMessages.Count == 2, "A landed hit sent a miss notice.");
         for (var i = 0; i < 8; i++) { milliseconds += 250; advance.Invoke(coordinator, [session, true, .25d]); }
         Require(eyes.Closure == 0 && Hit(1) == 0, "Dodge did not return on reopening.");
         var rest = sessionType.GetProperty("ClosedEyeRest")!;

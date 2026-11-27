@@ -162,17 +162,21 @@ internal static class WaterQuality
             return cached.Batch;
         var groundwater = kind == "groundwater";
         var climate = accessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
+        var annualClimate = accessor.GetClimateAt(pos, EnumGetClimateMode.WorldGenValues);
         var rainfallIndex = climate is { Rainfall: var rain } && float.IsFinite(rain) ? Math.Clamp(rain, 0, 1) : 0.5;
         GroundwaterState? aquifer = null;
         if (groundwater && GroundwaterStores.TryGetValue(world, out var store)) aquifer = store.Query(pos);
         var ambient = climate is { Temperature: var t } && float.IsFinite(t) ? Math.Clamp(t, -80, 80) : 15;
+        var annualTemperature = annualClimate is { Temperature: var annual } && float.IsFinite(annual)
+            ? Math.Clamp(annual, -80, 80) : ambient;
         var fallback = groundwater ? Seraph.Core.Framework.WaterCycleModel.DeriveCell(world.Seed, pos.X, pos.Y, pos.Z,
             rainfallIndex, coastal: false, ambient) : default;
         var aquiferSalt = groundwater ? (aquifer?.SalinityGPerL ?? fallback.SalinityGPerL) : 0;
         // Native hot springs specify 90 C here, independently of outdoor climate.
         var sourceTemperature = fluid.Attributes?["coolingMediumTemperature"].AsDouble(double.NaN) ?? double.NaN;
         var initial = new WaterBatch { VolumeL = 1000, TemperatureC = double.IsFinite(sourceTemperature)
-                ? Math.Clamp(sourceTemperature, -80, 110) : groundwater ? (aquifer?.TemperatureC ?? fallback.TemperatureC) : ambient,
+                ? Math.Clamp(sourceTemperature, -80, 110) : groundwater ? (aquifer?.TemperatureC ?? fallback.TemperatureC)
+                : SurfaceWater.Temperature(annualTemperature, ambient, kind),
             Source = kind,
             SaltGramsPerL = salt ? 35 : aquiferSalt,
             EntericHazardPerL = config.FreshWaterHazardPerL,

@@ -15,8 +15,7 @@ public static class ColdExposure
         var clocks = state.ColdExposureByRegion.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         // Frostbite is a local exposure problem: whole-body mean skin temperature can stay
         // above freezing while uncovered fingers, ears or feet are already dangerously cold.
-        // A 0°C day builds risk slowly; severe sub-zero air and wind accelerate it.
-        var cold = Math.Clamp((5 - environment.AirTemperatureC) / 20, 0, 1.5);
+        var cold = Math.Clamp(-environment.AirTemperatureC / 20, 0, 1.5);
         var wind = 1 + Math.Clamp(environment.WindSpeedMps / 15, 0, .75);
         var wet = environment.DampSkin ? 1.35 : 1;
         foreach (var region in Regions)
@@ -29,7 +28,7 @@ public static class ColdExposure
             // Warm skin clears the pre-injury clock, while an established injury remains for treatment.
             if (environment.AirTemperatureC >= 10 && body.SkinTemperatureC >= 4)
                 clock = Math.Max(0, clock - dt / 900d);
-            if (clock >= 1)
+            if (rate > 0 && clock >= 1)
             {
                 var existing = state.Wounds.Any(w => w.Kind == WoundKind.Frostbite && w.Region == region && w.Healing < 1);
                 if (!existing)

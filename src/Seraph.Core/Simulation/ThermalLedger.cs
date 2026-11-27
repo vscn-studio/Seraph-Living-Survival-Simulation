@@ -5,7 +5,7 @@ public sealed record ThermalLedger(double Seconds = 0, double HeatInJ = 0, doubl
     double ShiveringJ = 0, double SweatL = 0)
 {
     public ThermalLedger Add(SimulationDiagnostics d) => new(Seconds + d.AcceptedBioSeconds,
-        HeatInJ + d.MetabolicEnergyJ - d.ExternalWorkJ,
+        HeatInJ + d.MetabolicEnergyJ + d.ConversionHeatJ - d.ExternalWorkJ,
         HeatOutJ + d.DryHeatOutJ + d.RespiratoryHeatOutJ + d.EvaporativeHeatOutJ + d.ContactHeatOutJ,
         ShiveringJ + d.ShiveringEnergyJ, SweatL + d.SweatWaterL);
     public double HeatInW => Seconds > 0 ? HeatInJ / Seconds : 0;

@@ -38,8 +38,7 @@ public sealed class SimulationKernel
         return TryDryHeat(skinC, environment, hc, out var watts) ? watts : null;
     }
 
-    /// <summary>Equivalent still-air temperature at reference skin temperature and current clothing.
-    /// Matches dry and contact heat exchange, not sweat, humidity discomfort or core temperature.</summary>
+    /// <summary>Bounded equivalent temperature for display, based on dry and contact heat exchange.</summary>
     public double? EquivalentTemperatureC(EnvironmentSample environment)
     {
         if (!options.EnableDryHeatExchange) return null;
@@ -50,20 +49,25 @@ public sealed class SimulationKernel
         double? At(double temperature) => DryHeatPowerW(skin, environment with {
             AirTemperatureC = temperature, RadiantTemperatureC = temperature, WindSpeedMps = 0,
             AbsorbedSolarPowerW = 0, ContactConductanceWPerK = 0, WaterImmersionFraction = 0 });
+        var hottestBoundary = Math.Max(environment.AirTemperatureC, environment.RadiantTemperatureC);
+        if (environment.ContactConductanceWPerK > 0)
+            hottestBoundary = Math.Max(hottestBoundary, environment.ContactTemperatureC);
+        double Bound(double temperature) => Math.Min(temperature, hottestBoundary + 5);
         var low = -80d; var high = 100d;
         if (At(low) is not { } cold || At(high) is not { } hot) return null;
         // Strong water contact can exceed the dry-exchange range represented by
         // the UI. Keep the estimate useful at the finite display boundary.
-        if (target > cold) return low;
-        if (target < hot) return high;
+        if (target > cold) return Bound(low);
+        if (target < hot) return Bound(high);
         for (var i = 0; i < 24; i++)
         {
             var middle = (low + high) / 2;
             if (At(middle) is not { } heat) return null;
-            if (Math.Abs(heat - target) < .02) return middle;
+            if (Math.Abs(heat - target) < .02) return Bound(middle);
             if (heat > target) low = middle; else high = middle;
         }
-        return (low + high) / 2;
+        var equivalent = (low + high) / 2;
+        return Bound(equivalent);
     }
 
     public StepResult Advance(BodyState previous, EnvironmentSample environment, StepInputs inputs, double bioSeconds)
@@ -154,7 +158,11 @@ public sealed class SimulationKernel
         ledger.AbsorbedWaterL += digestion.WaterL;
         ledger.AbsorbedEnergyKJ += digestion.CarbohydrateKJ + digestion.FatKJ;
         ledger.RepairMaterialEnergyKJ += digestion.ProteinKJ;
-        var conversionHeatJ = DietaryMetabolism.Deposit(ref glycogen, ref fat, profile, digestion.CarbohydrateKJ, digestion.FatKJ) * 1000;
+        var unstoredKJ = DietaryMetabolism.Deposit(ref glycogen, ref fat, profile, digestion.CarbohydrateKJ,
+            digestion.FatKJ, out var conversionCost);
+        var conversionHeatKJ = Math.Min(conversionCost, DietaryMetabolism.MealHeatBudgetKJ(dt));
+        var conversionHeatJ = conversionHeatKJ * 1000;
+        ledger.DietaryResidueEnergyKJ += Math.Max(0, unstoredKJ - conversionHeatKJ);
         ledger.ConversionHeatJ += conversionHeatJ;
 
         // Whole-blood loss removes each constituent once; body water already includes blood water.
@@ -423,6 +431,7 @@ public sealed class SimulationKernel
         public double MuscleFuelKJ;
         public double RepairMaterialEnergyKJ;
         public double ConversionHeatJ;
+        public double DietaryResidueEnergyKJ;
         public double GlycogenConsumedKJ;
         public double FatConsumedKJ;
         public double MuscleProteinUsedG;
@@ -477,7 +486,7 @@ public sealed class SimulationKernel
             {
                 GlycogenConsumedKJ = GlycogenConsumedKJ, FatConsumedKJ = FatConsumedKJ,
                 MuscleFuelKJ = MuscleFuelKJ, ConversionHeatJ = ConversionHeatJ,
-                RepairMaterialEnergyKJ = RepairMaterialEnergyKJ,
+                RepairMaterialEnergyKJ = RepairMaterialEnergyKJ, DietaryResidueEnergyKJ = DietaryResidueEnergyKJ,
                 MuscleProteinUsedG = MuscleProteinUsedG, MuscleGrowthEnergyJ = MuscleGrowthEnergyJ,
                 AcceptedBioSeconds = dt, Substeps = steps,
                 MetabolicEnergyJ = MetabolicEnergyJ, ExternalWorkJ = ExternalWorkJ,
@@ -498,7 +507,7 @@ public sealed class SimulationKernel
                 BodyWaterBalanceResidualL = bodyWaterChange - expectedBodyWaterChange,
                 TotalWaterBalanceResidualL = totalWaterChange - expectedTotalWaterChange,
                 FuelBalanceResidualKJ = fuelChange + MetabolicEnergyJ / 1000 - MuscleFuelKJ
-                    + ConversionHeatJ / 1000 + RepairMaterialEnergyKJ,
+                    + ConversionHeatJ / 1000 + DietaryResidueEnergyKJ + RepairMaterialEnergyKJ,
                 VaporPressureOutsideFitDomain = VaporPressureOutsideFitDomain,
                 ResourceLimited = ResourceLimited
             };

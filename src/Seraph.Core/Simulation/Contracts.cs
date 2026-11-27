@@ -104,6 +104,8 @@ public sealed record SimulationDiagnostics
         Flow("environment-water", "skin-film", RainFilmWaterKg, FluxUnit.Litre, "rain-density-approximation");
         Flow("skin-film", "environment-water", EvaporatedWaterKg + RunoffWaterKg, FluxUnit.Litre, "film-loss-density-approximation");
         Flow("gut-energy", "fuel-energy", AbsorbedEnergyKJ, FluxUnit.KiloJoule, "absorption");
+        Flow("fuel-energy", "dietary-residue", DietaryResidueEnergyKJ, FluxUnit.KiloJoule, "unretained-energy");
+        Flow("fuel-energy", "body-heat", ConversionHeatJ / 1000, FluxUnit.KiloJoule, "conversion");
         Flow("fuel-energy", "metabolism", MetabolicEnergyJ / 1000, FluxUnit.KiloJoule, "energy-use");
         return ledger;
     }

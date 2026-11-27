@@ -173,7 +173,13 @@ internal sealed partial class ServerCoordinator
         }
         var materials = DietaryMetabolism.FinishMaterials(recovery.State.Nutrition, recovery.Body, s.Profile,
             seconds, inputs.IsSleeping ? inputs.SleepQuality : inputs.IsResting ? .35 : 0,
-            inputs.MuscleRecoverySupport, 1);
+            inputs.MuscleRecoverySupport, 1, flows.ConversionHeatJ / 1000);
+        var materialHeatJ = (materials.Body.CoreTemperatureC - recovery.Body.CoreTemperatureC) * s.Profile.CoreHeatCapacityJPerK;
+        s.Thermal = s.Thermal with { HeatInJ = s.Thermal.HeatInJ + materialHeatJ };
+        if (materials.Body.CoreTemperatureC > previousBody.CoreTemperatureC && s.Environment is { } boundary)
+            s.LastWarming = (materials.Body.ElapsedBioSeconds, flows, boundary, previousBody.SkinTemperatureC,
+                inputs.FeverTemperatureRiseC, flows.ConversionHeatJ + Math.Max(0, materialHeatJ - materials.GrowthEnergyKJ * 1000),
+                materials.GrowthEnergyKJ * 1000 + flows.MuscleGrowthEnergyJ);
         recovery = recovery with { State = recovery.State with { Nutrition = materials.Nutrition },
             Body = materials.Body with { ElectrolyteBalance = materials.Nutrition.Get("electrolytes").Reserve / Nutrients.All[Nutrients.IndexOf("electrolytes")].Maximum },
             EnergyKJ = recovery.EnergyKJ + materials.GrowthEnergyKJ };

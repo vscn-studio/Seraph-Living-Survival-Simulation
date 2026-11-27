@@ -11,7 +11,7 @@ internal sealed class FixturePlayer : ServerPlayer, IServerPlayer
     private FixturePlayer() : base(null!, null!) { }
     public new EntityPlayer Entity { get; private set; } = null!;
     public new IPlayerInventoryManager InventoryManager { get; private set; } = null!;
-    public new string PlayerUID => "fixture-player";
+    public new string PlayerUID { get; private set; } = null!;
     public new string PlayerName => "Fixture";
     public new string LanguageCode => "zh-cn";
     public new IWorldPlayerData WorldData { get; set; } = null!;
@@ -28,15 +28,18 @@ internal sealed class FixturePlayer : ServerPlayer, IServerPlayer
     }
     private static readonly ConditionalWeakTable<FixturePlayer, List<string>> Messages = new();
     public List<string> SentMessages => Messages.GetOrCreateValue(this);
-    public new void SendMessage(int groupId, string message, EnumChatType chatType, string data = null!) => SentMessages.Add(message);
+    public int LastChatGroup { get; private set; }
+    public new void SendMessage(int groupId, string message, EnumChatType chatType, string data = null!)
+    { LastChatGroup = groupId; SentMessages.Add(message); }
     private static readonly ConditionalWeakTable<FixturePlayer, List<(string Code, string Message)>> Errors = new();
     public List<(string Code, string Message)> IngameErrors => Errors.GetOrCreateValue(this);
     public new void SendIngameError(string code, string message = null!, params object[] langparams) => IngameErrors.Add((code, message));
 
-    internal static FixturePlayer Make(EntityPlayer entity, IPlayerInventoryManager inventory)
+    internal static FixturePlayer Make(EntityPlayer entity, IPlayerInventoryManager inventory, string uid = "fixture-player")
     {
         var player = (FixturePlayer)RuntimeHelpers.GetUninitializedObject(typeof(FixturePlayer));
         player.Entity = entity;
+        player.PlayerUID = uid;
         player.InventoryManager = inventory;
         return player;
     }

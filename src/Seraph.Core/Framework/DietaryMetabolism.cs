@@ -137,15 +137,23 @@ public static class DietaryMetabolism
         return new(next, waterProcessed / 1000, carbohydrateEnergy, fatEnergy, proteinEnergy, removedEnergy);
     }
 
-    /// <summary>Returns conversion heat; rejected storage is dissipated, never recreated as fuel.</summary>
+    /// <summary>Energy not deposited in fuel stores (kJ), including conversion losses.</summary>
     public static double Deposit(ref double glycogen, ref double fat, BodyProfile profile, double carbEnergy, double fatEnergy)
+        => Deposit(ref glycogen, ref fat, profile, carbEnergy, fatEnergy, out _);
+
+    public static double Deposit(ref double glycogen, ref double fat, BodyProfile profile, double carbEnergy, double fatEnergy,
+        out double conversionCostKJ)
     {
         var directFat = Math.Min(fatEnergy, Math.Max(0, profile.FatCapacityKJ - fat)); fat += directFat;
         var directCarb = Math.Min(carbEnergy, Math.Max(0, profile.GlycogenCapacityKJ - glycogen)); glycogen += directCarb;
         var overflow = carbEnergy - directCarb;
         var converted = Math.Min(overflow * .75, Math.Max(0, profile.FatCapacityKJ - fat)); fat += converted;
+        conversionCostKJ = converted / 3;
         return Math.Max(0, fatEnergy - directFat + overflow - converted);
     }
+
+    // Gameplay allowance for heat from nutrient processing, shared across substrates.
+    public static double MealHeatBudgetKJ(double seconds) => .025 * seconds;
 
     public static double AvailableProtein(NutritionState n) => n.Reserve[1];
     public static NutritionState SpendProtein(NutritionState n, double grams)
@@ -160,6 +168,11 @@ public static class DietaryMetabolism
     // Clinical repair and blood regeneration have already had first claim on fresh protein.
     public static (NutritionState Nutrition, BodyState Body, double GrowthEnergyKJ) FinishMaterials(
         NutritionState n, BodyState body, BodyProfile profile, double seconds, double rest, double support, double thermalScale)
+        => FinishMaterials(n, body, profile, seconds, rest, support, thermalScale, 0);
+
+    public static (NutritionState Nutrition, BodyState Body, double GrowthEnergyKJ) FinishMaterials(
+        NutritionState n, BodyState body, BodyProfile profile, double seconds, double rest, double support, double thermalScale,
+        double mealHeatAlreadyUsedKJ)
     {
         var growth = Math.Min(n.Reserve[1], Math.Min(profile.MuscleMassMaxG - body.MuscleMassG,
             Math.Min(body.MuscleTrainingStimulus * 500, 100 * seconds / 86400 * rest * support)));
@@ -167,7 +180,8 @@ public static class DietaryMetabolism
         n = SpendProtein(n, growth);
         var glycogen = body.GlycogenEnergyKJ; var fat = body.FatEnergyKJ;
         var cost = growth * 5; var paidGlycogen = Math.Min(glycogen, cost); glycogen -= paidGlycogen; fat -= cost - paidGlycogen;
-        var heat = Deposit(ref glycogen, ref fat, profile, n.RepairEnergyKJ, 0);
+        Deposit(ref glycogen, ref fat, profile, n.RepairEnergyKJ, 0, out var conversionCost);
+        var heat = Math.Min(conversionCost, Math.Max(0, MealHeatBudgetKJ(seconds) - mealHeatAlreadyUsedKJ));
         var reserves = (double[])n.Reserve.Clone(); reserves[1] = 0;
         return (n with { Reserve = reserves, RepairEnergyKJ = 0 }, body with {
             GlycogenEnergyKJ = glycogen, FatEnergyKJ = fat, MuscleMassG = body.MuscleMassG + growth,

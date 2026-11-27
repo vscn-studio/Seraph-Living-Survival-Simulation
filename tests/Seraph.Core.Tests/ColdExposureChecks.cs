@@ -20,12 +20,22 @@ internal static class ColdExposureChecks
         if (!state.Wounds.Any(w => w.Kind == WoundKind.Frostbite && w.Region == "left-foot"))
             throw new Exception("Sustained severe exposure failed to create a regional frostbite wound.");
 
-        var protectedSample = uncovered with { ColdExposureByRegion = new Dictionary<string, double> { ["left-foot"] = .2 } };
-        var protectedState = FrameworkState.Create("protected-cold-test");
-        for (var i = 0; i < 700; i++)
-            protectedState = ColdExposure.Advance(kernel, protectedState, body, BodyProfile.Default, protectedSample, 8);
-        if (protectedState.Wounds.Any(w => w.Kind == WoundKind.Frostbite))
-            throw new Exception("Covered skin accumulated frostbite too quickly.");
+        var atRisk = FrameworkState.Create("protected-cold-test") with {
+            ColdExposureByRegion = new Dictionary<string, double> { ["left-foot"] = 1.01 } };
+        foreach (var sample in new[] {
+            uncovered with { AirTemperatureC = 0, WindSpeedMps = 30 },
+            uncovered with { AirTemperatureC = 3, WindSpeedMps = 30 },
+            uncovered with { ColdExposureByRegion = new Dictionary<string, double> { ["left-foot"] = 0 } }
+        })
+        {
+            var recovering = ColdExposure.Advance(kernel, atRisk, body, BodyProfile.Default, sample, 8);
+            if (recovering.Wounds.Length != 0 || recovering.ColdExposureByRegion["left-foot"] >= 1.01)
+                throw new Exception("Clothing or non-freezing air failed to reduce saved exposure safely.");
+        }
+        var mild = ColdExposure.Advance(kernel, FrameworkState.Create("just-freezing"), body, BodyProfile.Default,
+            uncovered with { AirTemperatureC = -.1 }, 8);
+        if (mild.ColdExposureByRegion["left-foot"] <= 0 || mild.Wounds.Length != 0)
+            throw new Exception("Mild subzero exposure should build risk gradually.");
 
         if (DiseaseSyndromes.Kit("common-cold") != SymptomKit.CommonCold
             || !Pathogens.Airborne("common-cold") || Pathogens.Airborne("respiratory") is false)

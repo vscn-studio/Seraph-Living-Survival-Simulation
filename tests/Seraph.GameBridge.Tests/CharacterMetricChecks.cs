@@ -94,8 +94,23 @@ internal static class CharacterMetricChecks
                     && clinical.Any(e => e.Key == effect) == expected,
                     $"Deficiency icon and clinical effect disagree for reserve={reserve}, known={known}, burden={burden}: {key}");
         }
-        var environment = EnvironmentSample.Neutral with { AirPollution = .2, EnvironmentalContamination = .35 };
+        var environment = EnvironmentSample.Neutral with { AirPollution = .2, EnvironmentalContamination = .35,
+            AirTemperatureC = 30, RadiantTemperatureC = 30, AbsorbedSolarPowerW = 120 };
         Set("Framework", frame); Set("Environment", environment);
+        var warming = new SimulationDiagnostics { AcceptedBioSeconds = 2, ActivityEnergyJ = 100, ExternalWorkJ = 20 };
+        Set("LastWarming", (0d, warming, environment with { AbsorbedSolarPowerW = 90 }, 33d, 0d, 18d, 0d));
+        var coreDetail = Read("TemperatureMetrics").Single(m => m.Key == "coretemp").Detail;
+        var radiantMetric = Read("TemperatureMetrics").Single(m => m.Key == "radianttemp");
+        Check(radiantMetric.Value == 30,
+            "Radiant temperature display incorrectly converted direct solar power into ambient temperature.");
+        Check(coreDetail.Contains("40") && coreDetail.Contains("9") && coreDetail.Contains(LangText("warming-sun")),
+            "Core hover lost the last warming sample's activity, meal or sunlight after entering shade.");
+        var currentSunText = (string)type.GetMethod("L", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [player, "warming-current-sun", new object[] { 120 }])!;
+        Check(coreDetail.Contains(currentSunText),
+            "Core hover did not show current solar heat independently of the last warming sample.");
+        string LangText(string key) => (string)type.GetMethod("L", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [player, key, Array.Empty<object>()])!;
         var physicalBefore = (BodyState)sessionType.GetProperty("State")!.GetValue(session)!;
         var status = Read("StatusMetrics");
         Check(status.Length == 28 && !status.Any(m => m.Key is "waterdeficit" or "plasma" or "coretemp" or "skintemp" or "conditions"
