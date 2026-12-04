@@ -12,8 +12,9 @@ internal sealed partial class NativeWaterTransfer
         float desiredL, float capacityL, out int moved)
     {
         moved = 0;
+        if (!LatrineWasteStorage.IsSlurry(source)) return null;
         var props = BlockLiquidContainerBase.GetContainableProps(source);
-        if (!LatrineWasteStorage.IsSlurry(source) || props is not { Containable: true }
+        if (props is not { Containable: true }
             || !float.IsFinite(props.ItemsPerLitre) || props.ItemsPerLitre <= 0
             || !float.IsFinite(desiredL) || desiredL <= 0 || !float.IsFinite(capacityL)
             || capacityL <= 0 || capacityL > 10000 || source.StackSize <= 0) return null;

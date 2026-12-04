@@ -15,9 +15,9 @@ internal sealed class LatrineWasteStorage(BlockPos origin, BlockPos pos, BlockEn
     // One excretion portion is 1 kg / 1 L. Never use liquid item counts as bowel portions.
     internal int AvailablePortions => Math.Max(0, (int)Math.Floor(Capacity - Quantity + 1e-9));
 
-    internal static bool IsSlurry(ItemStack? stack) => stack?.Collectible.Code is { } code
+    internal static bool IsSlurry(ItemStack? stack) => stack?.Collectible?.Code is { } code
         && code.Path == "manureslurryportion" && (code.Domain is "vsslssmod" or "naturalfertilizer");
-    internal static bool IsManure(ItemStack? stack) => stack?.Collectible.Code is { } code
+    internal static bool IsManure(ItemStack? stack) => stack?.Collectible?.Code is { } code
         && (code.Path is "manure" or "manureslurryportion") && (code.Domain is "vsslssmod" or "naturalfertilizer");
 
     internal static LatrineWasteStorage? Read(IWorldAccessor world, BlockPos latrinePos)
@@ -66,15 +66,25 @@ internal sealed class LatrineWasteStorage(BlockPos origin, BlockPos pos, BlockEn
                 && ReferenceEquals(current.Collectible, original.Collectible) && current.Attributes.Equals(world, original.Attributes, []);
     }
 
-    internal void Add(IWorldAccessor world, int amount, IReadOnlyDictionary<string, double>? pathogens = null, double? actualMassG = null)
+    internal bool TryAdd(IWorldAccessor world, int amount, IReadOnlyDictionary<string, double>? pathogens = null, double? actualMassG = null)
+    {
+        try { return Add(world, amount, pathogens, actualMassG); }
+        catch (Exception ex)
+        {
+            world.Logger.Error("[vsslssmod] Latrine barrel update failed at {0}: {1}", pos, ex);
+            return false;
+        }
+    }
+
+    private bool Add(IWorldAccessor world, int amount, IReadOnlyDictionary<string, double>? pathogens, double? actualMassG)
     {
         var mass = actualMassG ?? amount * BowelSettlement.PortionG;
         if (amount <= 0 || !double.IsFinite(mass) || mass <= 0 || mass > BowelSettlement.CapacityG || !Matches(world))
-            throw new InvalidOperationException("Latrine barrel or contents changed during use.");
+            return false;
         var oldCount = liquid?.StackSize ?? (int)Math.Ceiling(Quantity * unitsPerLitre - 1e-9);
         var addedCount = (int)Math.Ceiling(mass / 1000 * unitsPerLitre - 1e-9);
         if (addedCount <= 0 || oldCount + addedCount > Capacity * unitsPerLitre)
-            throw new InvalidOperationException("Latrine barrel is full.");
+            return false;
         try
         {
             var stack = liquid?.Clone() ?? new ItemStack(slurry) { Attributes = solid?.Attributes.Clone() ?? new Vintagestory.API.Datastructures.TreeAttribute() };
@@ -87,6 +97,7 @@ internal sealed class LatrineWasteStorage(BlockPos origin, BlockPos pos, BlockEn
             barrel.Inventory[1].MarkDirty();
             barrel.MarkDirty(true);
             WaterQuality.Invalidate(world, pos);
+            return true;
         }
         catch
         {

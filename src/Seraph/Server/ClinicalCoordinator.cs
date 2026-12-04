@@ -110,8 +110,7 @@ internal sealed partial class ServerCoordinator
     {
         EndPressure(s, "conflict"); CancelWash(s, notify: true); CancelTreatment(s.Player); ClearClosedEyeRest(s);
         s.GroundDrink = null; s.Defecation = null;
-        if (s.LatrineDefecation is { } latrine && s.Player.Entity.MountedOn == latrine.Latrine) s.Player.Entity.TryUnmount();
-        s.LatrineDefecation = null;
+        CancelLatrineDefecation(s);
         if (s.WellBucketRaise is { } well) (api.World.BlockAccessor.GetBlockEntity(well.Head) as BlockEntityWellHead)?.ClearRaiseProgress();
         s.WellBucketRaise = null;
         ClearGroundSquat(s);

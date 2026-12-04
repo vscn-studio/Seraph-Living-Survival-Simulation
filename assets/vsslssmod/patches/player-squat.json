@@ -23,7 +23,7 @@
             "LowerArmL": { "rotationX": 0, "rotationY": 0, "rotationZ": -65 },
             "UpperArmR": { "rotationX": 0, "rotationY": 0, "rotationZ": -20 },
             "LowerArmR": { "rotationX": 0, "rotationY": 0, "rotationZ": -65 },
-            "Head": { "rotationX": 0, "rotationY": 0, "rotationZ": -10 }
+            "Neck": { "rotationX": 0, "rotationY": 0, "rotationZ": -20 }
           }
         }
       ]

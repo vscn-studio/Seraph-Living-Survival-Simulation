@@ -92,7 +92,11 @@ public sealed partial class BlockEntityLatrine : BlockEntity
             var move = Math.Min(waste, storage.AvailablePortions);
             if (move > 0)
             {
-                storage.Add(Api.World, move, actualMassG: move * 100d);
+                if (!storage.TryAdd(Api.World, move, actualMassG: move * 100d))
+                {
+                    serverPlayer.SendMessage(GlobalConstants.GeneralChatGroup, Lang.Get("vsslssmod:action-save-failed"), EnumChatType.Notification);
+                    return true;
+                }
                 waste -= move;
                 MarkDirty(true);
             }

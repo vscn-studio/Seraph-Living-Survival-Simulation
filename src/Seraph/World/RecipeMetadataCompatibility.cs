@@ -13,7 +13,7 @@ internal sealed class RecipeMetadataCompatibility : IDisposable
     private const string PatchId = "vsslssmod.recipe-metadata";
     private static readonly string[] AnnotationKeys = [WaterMetadata.Key, WaterMetadata.TemperatureUpdatedAtKey,
         PathogenMetadata.Key, ManureMass.Key, CraftedFoodNutrition.Key, "vsslssmodSaltGrams"];
-    private static readonly MethodInfo StackEquals = AccessTools.Method(typeof(ItemStack), nameof(ItemStack.Equals),
+    internal static readonly MethodInfo StackEquals = AccessTools.Method(typeof(ItemStack), nameof(ItemStack.Equals),
         [typeof(IWorldAccessor), typeof(ItemStack), typeof(string[])]);
     private static int owners;
     private static Harmony? harmony;
@@ -36,19 +36,17 @@ internal sealed class RecipeMetadataCompatibility : IDisposable
         // Includes the compiler-generated predicates used by the handbook. Only
         // replace equality calls, retaining the real stack for descriptions, icons,
         // mod hooks and nutrition. No changes to global ignored attributes.
-        foreach (var type in HandbookTypes(typeof(CollectibleBehaviorHandbookTextAndExtraInfo)))
-            foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
-                if (method.GetMethodBody() is not null
-                    && PatchProcessor.GetOriginalInstructions(method).Any(i => i.Calls(StackEquals)))
-                    harmony.Patch(method, transpiler: new HarmonyMethod(typeof(RecipeMetadataCompatibility), nameof(HandbookComparisons)));
+        foreach (var method in MethodsComparingStacks(typeof(CollectibleBehaviorHandbookTextAndExtraInfo)))
+            harmony.Patch(method, transpiler: new HarmonyMethod(typeof(RecipeMetadataCompatibility), nameof(HandbookComparisons)));
     }
 
-    private static IEnumerable<Type> HandbookTypes(Type type)
+    internal static IEnumerable<MethodInfo> MethodsComparingStacks(Type type)
     {
-        yield return type;
+        foreach (var method in AccessTools.GetDeclaredMethods(type))
+            if (method.GetMethodBody() is not null && PatchProcessor.GetOriginalInstructions(method).Any(i => i.Calls(StackEquals)))
+                yield return method;
         foreach (var nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
-            foreach (var child in HandbookTypes(nested)) yield return child;
+            foreach (var method in MethodsComparingStacks(nested)) yield return method;
     }
 
     // An explicit attribute requirement remains binding. Unsupported/old payloads

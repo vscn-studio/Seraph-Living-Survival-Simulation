@@ -11,6 +11,9 @@ internal static class LatrineChecks
     private sealed class PosePlayer : EntityPlayer
     {
         public override IAnimationManager AnimManager { get; set; } = null!;
+        internal void SyncSeat() => updateMountedState();
+        public override void TeleportToDouble(double x, double y, double z, Action onTeleported = null!)
+            => throw new Exception("Latrine issued a teleport.");
     }
     internal static void Run(string root, string gamePath)
     {
@@ -20,7 +23,6 @@ internal static class LatrineChecks
         var adapter = typeof(BlockLatrine).Assembly.GetType("Seraph.World.LatrineWasteStorage", true)!;
         var read = adapter.GetMethod("Read", hidden)!;
         var matches = adapter.GetMethod("Matches", hidden)!;
-        var add = adapter.GetMethod("Add", hidden)!;
         var local = new Item { Code = new("vsslssmod:manure"), ItemId = 101, MaxStackSize = 64,
             Attributes = JsonObject.FromJson(File.ReadAllText(Path.Combine(root, "assets/vsslssmod/itemtypes/manure.json")))["attributes"] };
         var slurryProps = JsonObject.FromJson(File.ReadAllText(Path.Combine(root, "assets/vsslssmod/itemtypes/manureslurryportion.json")))["attributes"];
@@ -60,7 +62,7 @@ internal static class LatrineChecks
         {
             "get_BlockAccessor" => accessor, "get_ElapsedMilliseconds" => 100L,
             "GetItem" => ((AssetLocation)args![0]!).Domain == "naturalfertilizer" ? (naturalLoaded ? natural : null) : localSlurry,
-            "get_Side" => EnumAppSide.Server,
+            "get_Side" => EnumAppSide.Server, "get_Logger" => Proxy<ILogger>((_, _) => null), "PlayerByUid" => null,
             _ => throw new Exception("Unexpected barrel world call " + method.Name)
         });
         var recipes = new RecipeRegistrySystem();
@@ -76,11 +78,10 @@ internal static class LatrineChecks
         foreach (var item in new[] { local, localSlurry, natural, foreign })
             typeof(CollectibleObject).GetField("api", hidden)!.SetValue(item, core);
         object? Read() => read.Invoke(null, [world, latrinePos]);
-        void Add(object storage, int count) => add.Invoke(storage, [world, count, null, null]);
+        void Add(object storage, int count) => Require(((LatrineWasteStorage)storage).TryAdd(world, count), "Valid barrel update was rejected.");
         void RejectAdd(object storage, int count)
         {
-            try { Add(storage, count); throw new Exception("Invalid barrel mutation accepted."); }
-            catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+            Require(!((LatrineWasteStorage)storage).TryAdd(world, count), "Invalid barrel mutation accepted.");
         }
         currentBlock = new Block { BlockId = 0 };
         Require(Read() is null, "Missing barrel accepted.");
@@ -92,6 +93,19 @@ internal static class LatrineChecks
         Require(Read() is null, "Foreign solid content accepted."); barrel.Inventory[0].Itemstack = null;
         barrel.Inventory[0].Itemstack = new ItemStack(new Item { Code = new("naturalfertilizer:compost"), ItemId = 104 });
         Require(Read() is null, "Non-manure Natural Fertilizer content accepted."); barrel.Inventory[0].Itemstack = null;
+        var unresolved = new ItemStack(new ItemStack(localSlurry, 100).ToBytes());
+        var emptyBarrel = LatrineWasteStorage.Read(world, latrinePos)!;
+        foreach (var slot in barrel.Inventory)
+        {
+            slot.Itemstack = unresolved;
+            Require(!LatrineWasteStorage.IsManure(unresolved) && !LatrineWasteStorage.IsSlurry(unresolved)
+                && Read() is null && !emptyBarrel.Matches(world)
+                && ReferenceEquals(slot.Itemstack, unresolved) && slot.StackSize == 100, "Unresolved barrel contents were accepted or modified.");
+            Require(!WaterQuality.IsWater(unresolved) && !OrganicPollutionSource.PotentialWaste(unresolved)
+                && OrganicPollutionSource.DecayQuantity(world, unresolved) == 0 && PollutionChangeBridge.SourceStamp(barrel) == 0,
+                "Unresolved barrel contents classified as water or waste.");
+            slot.Itemstack = null;
+        }
         var storage = Read() ?? throw new Exception("Empty barrel rejected.");
         Add(storage, 3);
         Require(barrel.Inventory[0].Empty && barrel.Inventory[1].Itemstack?.Item == localSlurry && barrel.Inventory[1].StackSize == 300
@@ -162,23 +176,49 @@ internal static class LatrineChecks
         Require(barrel.Inventory[1].StackSize == 100, "Air-gap delivery failed.");
         Console.WriteLine("PASS latrine slurry: repeated use, capacity, legacy migration, optional fertilizer, rollback, mass/pathogens, pollution and bounded liquid mixing");
         var animations = new List<string>();
-        var entity = new EntityAgent();
+        var entity = new PosePlayer { Api = core, World = world, Alive = true };
         entity.AnimManager = Proxy<IAnimationManager>((method, args) => method.Name switch {
             "StartAnimation" => Started(((AnimationMetaData)args![0]!).Code),
             "StopAnimation" => Stopped((string)args![0]!),
+            "StopAllAnimations" => StopAll(),
             _ => throw new Exception("Unexpected seat animation " + method.Name)
         });
         bool Started(string code) { animations.Add(code); return true; }
         object? Stopped(string code) { animations.Remove(code); return null; }
-        var seat = new BlockEntityLatrine { Pos = latrinePos,
-            Api = Proxy<ICoreAPI>((method, _) => method.Name == "get_Side" ? EnumAppSide.Client : throw new Exception(method.Name)) };
-        seat.DidMount(entity);
-        Require(seat.Controls.Sneak && seat.SuggestedAnimation.Code == "vsslssmod-squat"
+        object? StopAll() { animations.Clear(); return null; }
+        var seat = new BlockEntityLatrine { Pos = latrinePos, Api = core };
+        entity.Controls.ShiftKey = true;
+        entity.Pos.SetAngles(.03f, 1.1f, 3.4f);
+        Require(entity.TryMount(seat) && entity.MountedOn == seat && seat.AnyMounted() && seat.Controls.ShiftKey
+            && entity.WatchedAttributes.HasAttribute("mountedOn") && !seat.CanMount(new EntityAgent())
             && animations.SequenceEqual(new[] { "vsslssmod-squat" }) && seat.LocalEyePos.Y < 1
             && seat.SuggestedAnimation.TriggeredBy is null && seat.SuggestedAnimation.SupressDefaultAnimation,
-            $"Latrine retained a standing animation or eye height: sneak={seat.Controls.Sneak}, suggested={seat.SuggestedAnimation.Code}, animations={string.Join(',', animations)}, eye={seat.LocalEyePos.Y}.");
-        seat.DidUnmount(entity);
-        Require(animations.Count == 0 && !seat.AnyMounted(), "Unmounting retained the squat animation or occupant.");
+            "Native mounting failed to retain the rider, posture or entry key.");
+        var clientSeat = new BlockEntityLatrine { Pos = latrinePos };
+        var registry = Proxy<IClassRegistryAPI>((m, _) => m.Name == "GetMountable" ? clientSeat : null);
+        var clientWorld = Proxy<IWorldAccessor>((m, _) => m.Name switch {
+            "get_Side" => EnumAppSide.Client, "get_ClassRegistry" => registry, _ => null
+        });
+        clientSeat.Api = Proxy<ICoreAPI>((m, _) => m.Name == "get_Side" ? EnumAppSide.Client : null);
+        var clientPassenger = new PosePlayer { Api = clientSeat.Api, World = clientWorld };
+        clientPassenger.WatchedAttributes["mountedOn"] = entity.WatchedAttributes["mountedOn"].Clone();
+        clientPassenger.SyncSeat();
+        clientSeat.Controls.ShiftKey = false; clientSeat.Controls.ShiftKey = true;
+        Require(clientPassenger.MountedOn == clientSeat && clientSeat.Controls.ShiftKey,
+            "Client detached before sending the dismount key to the server.");
+        seat.Controls.UpdateFromPacket(false, (int)EnumEntityAction.ShiftKey);
+        Require(entity.MountedOn == seat, "Releasing the entry key unmounted the rider.");
+        seat.Controls.UpdateFromPacket(true, (int)EnumEntityAction.ShiftKey);
+        Require(animations.Count == 0 && !seat.AnyMounted() && entity.MountedOn is null
+            && !entity.WatchedAttributes.HasAttribute("mountedOn"), "Server retained seat or animation after dismount.");
+        clientPassenger.WatchedAttributes.RemoveAttribute("mountedOn");
+        clientPassenger.SyncSeat();
+        Require(!clientSeat.AnyMounted() && clientPassenger.MountedOn is null, "Client retained seat after server dismount.");
+        entity.Pos.SetPos(30, 21, 18);
+        entity.Controls.ShiftKey = true; seat.Controls.ShiftKey = true;
+        Require(entity.MountedOn is null && entity.Pos.X == 30 && entity.Pos.Y == 21 && entity.Pos.Z == 18
+            && entity.Pos.Pitch == 3.4f && entity.Pos.Yaw == 1.1f && entity.Pos.Roll == .03f,
+            "Leaving the latrine changed the rider's later position or view angles.");
         var patches = JsonObject.FromJson(File.ReadAllText(Path.Combine(root, "assets/vsslssmod/patches/player-squat.json"))).AsArray()!;
         Require(patches[0]["file"].AsString() == "game:shapes/entity/humanoid/seraph-faceless.json"
             && patches[0]["path"].AsString() == "/animations/-"
@@ -204,9 +244,11 @@ internal static class LatrineChecks
                 && poses["UpperFootL"].degZ < -100 && poses["UpperFootR"].degZ < -100
                 && poses["LowerFootL"].degZ > 120 && poses["LowerFootR"].degZ > 120,
                 "Native player animation did not resolve a lowered pelvis and deeply bent legs.");
+            Require(Math.Abs(poses["LowerTorso"].degZ + poses["UpperTorso"].degZ + poses["Neck"].degZ + poses["Head"].degZ) < .001,
+                "Squat tilts the head independently of player look direction.");
         }
         // Exercise ground-pose ownership on the actual server session helpers, including cancellation/death.
-        var player = new PosePlayer { Alive = true, AnimManager = entity.AnimManager };
+        var player = new PosePlayer { Alive = true, AnimManager = entity.AnimManager, Api = core, World = world };
         var serverPlayer = FixturePlayer.Make(player, null!);
         var coordinator = typeof(BlockLatrine).Assembly.GetType("Seraph.Server.ServerCoordinator", true)!;
         var sessionType = coordinator.GetNestedType("Session", BindingFlags.NonPublic)!;
@@ -224,7 +266,27 @@ internal static class LatrineChecks
         Require(animations.Count == 0, "Death retained the ground squat.");
         player.Alive = true; update.Invoke(null, [session]); clear.Invoke(null, [session]); clear.Invoke(null, [session]);
         Require(animations.Count == 0, "Lifecycle cleanup retained the squat or failed when called twice.");
+        var pendingSeatType = coordinator.GetNestedType("PendingLatrineDefecation", BindingFlags.NonPublic)!;
+        var pendingSeat = Activator.CreateInstance(pendingSeatType, hidden | BindingFlags.Public, null,
+            [0d, 3d, 1000d, 1, true, 0d, 0d, 0d, 0L, 0, latrinePos, seat, Read()], null)!;
+        var seatedAction = sessionType.GetProperty("LatrineDefecation")!;
+        var cancelSeat = coordinator.GetMethod("CancelLatrineDefecation", hidden)!;
+        update.Invoke(null, [session]);
+        Require(player.TryMount(seat), "Ground-to-seat transition failed.");
+        defecation.SetValue(session, null);
+        clear.Invoke(null, [session]);
+        Require(animations.SequenceEqual(new[] { meta.Code }), "Ground action cleanup stopped the new seat's squat.");
+        seatedAction.SetValue(session, pendingSeat);
+        cancelSeat.Invoke(null, [session]);
+        Require(seatedAction.GetValue(session) is null && player.MountedOn is null && !seat.AnyMounted(),
+            "Cancelling the action left the latrine occupied.");
+        var otherSeat = new BlockEntityLatrine { Api = core, Pos = latrinePos.AddCopy(1, 0, 0) };
+        Require(otherSeat.SeatId != seat.SeatId && player.TryMount(otherSeat), "Neighbouring latrines share a seat identity.");
+        seatedAction.SetValue(session, pendingSeat);
+        cancelSeat.Invoke(null, [session]);
+        Require(player.MountedOn == otherSeat && player.TryUnmount(), "Stale action detached the rider from a different seat.");
         Console.WriteLine("PASS dedicated squat resolves on the native player skeleton; latrine/ground pose ownership, cancellation, death and cleanup");
+        Console.WriteLine("PASS unresolved barrel contents, authoritative Shift dismount, free look, level head and stale seat cleanup");
         Console.WriteLine("PASS actual native barrel requirement, manure inventory/texture, capacity, Natural Fertilizer preference, stale-action rejection and rollback");
     }
 }

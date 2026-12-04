@@ -9,12 +9,10 @@ namespace Seraph.World;
 public sealed partial class BlockEntityLatrine : IMountableSeat, IMountable
 {
     private EntityAgent? occupant;
-    private readonly EntityControls seatControls = new() { Sneak = true };
+    private readonly EntityControls seatControls = new();
     private readonly AnimationMetaData squat = DefecationPose.Create();
-    private Vec3d? departure;
-    private int departureDimension;
     public SeatConfig Config { get; set; } = null!;
-    public string SeatId { get; set; } = "vsslssmod-latrine";
+    public string SeatId { get => $"vsslssmod-latrine-{Pos.X}-{Pos.InternalY}-{Pos.Z}"; set { } }
     public long PassengerEntityIdForInit { get; set; }
     public bool DoTeleportOnUnmount { get; set; } = true;
     public Entity Entity => null!;
@@ -39,37 +37,31 @@ public sealed partial class BlockEntityLatrine : IMountableSeat, IMountable
     public bool CanMount(EntityAgent entityAgent) => occupant is null || occupant == entityAgent;
     public bool CanUnmount(EntityAgent entityAgent) => true;
 
-    public override void Initialize(ICoreAPI api)
+    public BlockEntityLatrine()
     {
-        base.Initialize(api);
         seatControls.OnAction = OnSeatAction;
     }
 
     private void OnSeatAction(EnumEntityAction action, bool on, ref EnumHandling handled)
     {
-        if (action != EnumEntityAction.Sneak || !on) return;
-        occupant?.TryUnmount();
-        seatControls.StopAllMovement();
+        // The client must send the native key transition and wait for mountedOn to sync.
+        if (!on || Api?.Side != EnumAppSide.Server || occupant?.MountedOn != this) return;
+        if (action != EnumEntityAction.ShiftKey && (action != EnumEntityAction.Sneak || seatControls.ShiftKey)) return;
+        if (occupant.TryUnmount()) handled = EnumHandling.PreventDefault;
     }
 
     public void DidMount(EntityAgent entityAgent)
     {
-        departure = entityAgent.Pos.XYZ.Clone();
-        departureDimension = entityAgent.Pos.Dimension;
         occupant = entityAgent;
-        seatControls.Sneak = true;
-        entityAgent.AnimManager?.StartAnimation(squat);
+        // Shift is held to enter. Seed the flag without dispatching a second key press.
+        seatControls.Flags[(int)EnumEntityAction.ShiftKey] = true;
     }
 
     public void DidUnmount(EntityAgent entityAgent)
     {
+        if (occupant != entityAgent) return;
         occupant = null;
-        entityAgent.AnimManager?.StopAnimation(squat.Code);
-        seatControls.Sneak = true;
-        if (Api.Side == EnumAppSide.Server && departure is { } target
-            && !Api.World.CollisionTester.IsColliding(Api.World.BlockAccessor, entityAgent.CollisionBox, target, false))
-            entityAgent.TeleportTo(new EntityPos { X = target.X, Y = target.Y, Z = target.Z, Dimension = departureDimension });
-        departure = null;
+        seatControls.StopAllMovement();
     }
 
     public void MountableToTreeAttributes(TreeAttribute tree)
@@ -80,13 +72,13 @@ public sealed partial class BlockEntityLatrine : IMountableSeat, IMountable
 
     public override void OnBlockRemoved()
     {
-        occupant?.TryUnmount();
+        if (occupant?.MountedOn == this) occupant.TryUnmount();
         base.OnBlockRemoved();
     }
 
     public override void OnBlockUnloaded()
     {
-        occupant?.TryUnmount();
+        if (occupant?.MountedOn == this) occupant.TryUnmount();
         base.OnBlockUnloaded();
     }
 }

@@ -84,7 +84,7 @@ outputSlot.MarkDirty();
 | `GetPollutionV1(position)` | 查询当前位置的粪便、动物、腐尸、烟与无机污染负荷 |
 | `RegisterPollutionSourceV1(blockCode, profile)` | 注册放置的实体层方块污染源，参与已有范围传播、水体残留和消退流程；负荷叠加到已有来源，附属声明明确病原 ID |
 | `NotifyWorldChangedV1(position)` | 自定义放置、移除、封闭或污染源变化后通知失效缓存；按需重新扫描，不同步扫描整片世界 |
-| `ReadPathogensV1(stack)` / `WritePathogensV1(stack, perItem)` | 读取/写入每件物品的表面病原强度；写入替换原有字典，叠加时先读取再合并 |
+| `ReadPathogensV1(stack)` / `WritePathogensV1(stack, perItem)` | 读写每件物品的表面病原强度。写入会替换原有字典，叠加时先读取再合并。传入空字典或全部为零的有效记录会清除污染字段，无污染时读取返回空字典。 |
 | `ReadHerbalWater(liquid)` | 保留已有草药模组兼容入口；新代码可用 `ReadWaterV1` |
 
 `WaterBatch` 的体积单位是升、温度为摄氏度、盐度为克/升，病原与普通肠道风险为每升游戏强度，浑浊度为 0–1。`RegisterWaterV1` 接入使用统一水质识别的功能，但不会自动改写第三方容器自行实现的代码比较或传输规则。

@@ -416,6 +416,9 @@ internal static class PollutionCaptureChecks
             "Harvest/split lost crop pathogens or exposed seeds as food.");
         cropBridge.GetMethod("Clear", flags)!.Invoke(null, [soil]);
         Require(!soil.CropAttributes.HasAttribute(pathogenKey), "Harvested crop contamination leaked into the next planting.");
+        var cleanProduce = new ItemStack(produce.Collectible);
+        cropBridge.GetMethod("Harvest", flags)!.Invoke(null, [cropWorld, soil.Pos.UpCopy(), new[] { cleanProduce }]);
+        Require(!cleanProduce.Attributes.HasAttribute(pathogenKey), "Clean farmland marked edible harvest.");
         Console.WriteLine("PASS native crop bridge: native growth timing, identified edible harvest, clone retention and crop reset");
         var baseline = new WaterBatch { VolumeL = 1, TemperatureC = 20, Source = "groundwater" };
         WaterBatch QualityAt(int x) => (WaterBatch)quality.GetMethod("ApplyPollution", flags)!.Invoke(null,

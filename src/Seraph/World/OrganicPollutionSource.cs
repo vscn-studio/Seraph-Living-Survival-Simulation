@@ -15,17 +15,17 @@ internal static class OrganicPollutionSource
         && (code.Path == "playercorpse" || code.Path.StartsWith("playercorpse-", StringComparison.Ordinal));
     internal static bool IsRot(ItemStack? stack)
     {
-        var code = stack?.Collectible.Code;
+        var code = stack?.Collectible?.Code;
         if (code is null) return false;
         if (code.Path is "rot" or "rottenfood") return true;
         // A rotten wood/stone asset is not food. Variant names alone are insufficient.
         return code.Path.Split('-').Any(p => p is "rotten" or "decayed")
             && stack!.Collectible.Attributes?["foodNutritionProps"].Exists == true;
     }
-    internal static bool IsButcherCorpse(ItemStack? stack) => stack?.Collectible.Code is { Domain: "butchering" } code
+    internal static bool IsButcherCorpse(ItemStack? stack) => stack?.Collectible?.Code is { Domain: "butchering" } code
         && code.Path.StartsWith("dead", StringComparison.Ordinal)
         && stack.Collectible.Attributes?["bloodType"].AsString() is not null;
-    internal static bool IsButcherRemains(ItemStack? stack) => stack?.Collectible.Code is { Domain: "butchering" } code
+    internal static bool IsButcherRemains(ItemStack? stack) => stack?.Collectible?.Code is { Domain: "butchering" } code
         && (IsButcherCorpse(stack) || code.Path.Split('-')[0] is "blood" or "bloodportion" or "guts" or "entrails" or "offal");
     internal static OrganicWasteKind Kind(ItemStack? stack) => IsButcherCorpse(stack) ? OrganicWasteKind.Corpse
         : IsButcherRemains(stack) ? OrganicWasteKind.ButcherRemains : OrganicWasteKind.Rot;
@@ -40,14 +40,14 @@ internal static class OrganicPollutionSource
 
     // Event hooks must not advance third-party spoilage logic or clone food every tick.
     // Regular bounded capture computes the actual decay dose.
-    internal static bool PotentialWaste(ItemStack? stack) => stack is not null
+    internal static bool PotentialWaste(ItemStack? stack) => stack?.Collectible?.Code is not null
         && (LatrineWasteStorage.IsManure(stack) || IsRot(stack) || IsButcherRemains(stack)
             || stack.Attributes.HasAttribute("transitionstate") || stack.Collectible.NutritionProps is not null
             || stack.Collectible.Attributes?["foodNutritionProps"].Exists == true);
 
     internal static double DecayQuantity(IWorldAccessor world, ItemStack? stack)
     {
-        if (stack is null || stack.StackSize <= 0) return 0;
+        if (stack?.Collectible?.Code is null || stack.StackSize <= 0) return 0;
         if (IsButcherRemains(stack)) return stack.StackSize * (stack.Collectible.Code.Path.EndsWith("-rotten", StringComparison.Ordinal) ? 8 : 2);
         if (IsRot(stack)) return stack.StackSize;
         // Fresh meat, fermentation and transition time alone are not decay.

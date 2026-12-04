@@ -97,9 +97,9 @@ internal static class WaterQuality
             && Math.Abs(k.X - changed.X) <= 8 && k.Y <= changed.Y && Math.Abs(k.Z - changed.Z) <= 8).ToArray())
             cache.Entries.Remove(key);
     }
-    public static bool IsWater(ItemStack? liquid) => liquid is not null && (Api.ApiData.Waters.TryGetValue(liquid.Collectible, out _)
-        || liquid.Collectible.Code.Domain == "game"
-        && liquid.Collectible.Code.Path is "waterportion" or "saltwaterportion" or "boilingwaterportion");
+    public static bool IsWater(ItemStack? liquid) => liquid?.Collectible is { Code: { } code } collectible
+        && (Api.ApiData.Waters.TryGetValue(collectible, out _)
+            || code.Domain == "game" && code.Path is "waterportion" or "saltwaterportion" or "boilingwaterportion");
 
     public static WaterBatch? ReadLiquid(ItemStack? liquid, double ambient, SeraphServerConfig config)
     {

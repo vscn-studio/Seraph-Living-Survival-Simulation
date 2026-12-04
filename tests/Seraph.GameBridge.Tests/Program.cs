@@ -48,7 +48,7 @@ try
     if (args.Contains("--fixtures")) { var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")); FixtureChecks.Run(root); FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); TreatmentChecks.Run(root, gamePath); return 0; }
     if (args.Contains("--treatment")) { TreatmentChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath); return 0; }
     if (args.Contains("--butchering-food")) { PreservedFoodChecks.NativeButchering(args[Array.IndexOf(args, "--butchering-food") + 1]); return 0; }
-    if (args.Contains("--food")) { FoodChecks.Run(mod); SleepNutritionChecks.Run(mod); MedicineUseChecks.Run(); return 0; }
+    if (args.Contains("--food")) { FoodChecks.Run(mod); TroughFoodChecks.Run(gamePath); SleepNutritionChecks.Run(mod); MedicineUseChecks.Run(); return 0; }
     if (args.Contains("--flow-sampling")) { BedRestChecks.Run(samplingOnly: true); return 0; }
     if (args.Contains("--labor")) { LocalizedTextChecks.Run(mod); NativeLaborExecutionChecks.Run(mod); return 0; }
     if (args.Contains("--fixture-help")) { FixtureHelpChecks.Run(); return 0; }

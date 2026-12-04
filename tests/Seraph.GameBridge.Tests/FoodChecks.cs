@@ -287,13 +287,17 @@ internal static class FoodChecks
         object?[] startArgs = [input, output, null];
         type.GetMethod("CookingStart", flags)!.Invoke(null, startArgs);
         type.GetMethod("Cooked", flags)!.Invoke(null, [world, slots, input, output, startArgs[2]]);
-        if (output.Itemstack.Attributes.GetString("vsslssmod:pathogens-v1") == "{}")
+        if (output.Itemstack.Attributes.GetString("vsslssmod:pathogens-v1") != System.Text.Json.JsonSerializer.Serialize(agents))
             throw new Exception("An unsuccessful cooking attempt sterilized existing food.");
         output.Itemstack = output.Itemstack.Clone();
         type.GetMethod("Cooked", flags)!.Invoke(null, [world, slots, input, output, startArgs[2]]);
-        if (output.Itemstack.Attributes.GetString("vsslssmod:pathogens-v1") != "{}"
-            || vegetable.Attributes.GetString("vsslssmod:pathogens-v1") == "{}")
+        if (output.Itemstack.Attributes.HasAttribute("vsslssmod:pathogens-v1")
+            || vegetable.Attributes.GetString("vsslssmod:pathogens-v1") != """{"salmonella":0.4}""")
             throw new Exception("Confirmed cooking failed to sterilize output or sterilized unused ingredients.");
+        vegetable.Attributes.RemoveAttribute("vsslssmod:pathogens-v1");
+        output.Itemstack.Collectible.OnCreatedByCrafting([new DummySlot(vegetable), new DummySlot(tool)], output, recipe);
+        if (output.Itemstack.Attributes.HasAttribute("vsslssmod:pathogens-v1"))
+            throw new Exception("Clean crafting added a pathogen record.");
         Console.WriteLine("PASS crafting pathogen mass, unused stock/tools, failed cooking and confirmed sterilization");
     }
 

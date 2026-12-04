@@ -179,7 +179,8 @@ internal sealed partial class ServerCoordinator
 
     private static void ClearGroundSquat(Session s)
     {
-        s.GroundSquattingEntity?.AnimManager?.StopAnimation(DefecationPose.Code);
+        if (s.GroundSquattingEntity is { } entity && entity.MountedOn is not BlockEntityLatrine)
+            entity.AnimManager?.StopAnimation(DefecationPose.Code);
         s.GroundSquattingEntity = null;
     }
 
@@ -350,7 +351,8 @@ internal sealed partial class ServerCoordinator
     {
         if (!ReadyForAction(player, out var s) || !settings.Config.EnableDefecation)
         { player.SendMessage(GlobalConstants.GeneralChatGroup, L(player, "action-unavailable"), EnumChatType.Notification); return true; }
-        if (s.LatrineDefecation is not null) { s.LatrineDefecation = null; Notify(s, "world-cancelled"); return true; }
+        if (s.LatrineDefecation is not null)
+        { CancelLatrineDefecation(s); Notify(s, "world-cancelled"); SendSnapshot(s); return true; }
         if (s.Interactions.BowelUnits < BowelSettlement.ManualMinimumG) { Notify(s, "world-bowel-empty"); return true; }
         var e = player.Entity;
         if (e.MountedOn is not null || e.Swimming || e.ServerControls.TriesToMove)
@@ -361,7 +363,7 @@ internal sealed partial class ServerCoordinator
             || !api.World.Claims.TryAccess(player, storage.Position, EnumBlockAccessFlags.Use)) return true;
         var (portions, amountG) = BowelSettlement.PlanDefecation(s.Interactions.BowelUnits, storage.AvailablePortions);
         if (amountG <= 0) { Notify(s, "latrine-full"); return true; }
-        // Release the ground pose before the seat takes ownership of the same animation.
+        // The native seat owns the squat animation once the mount succeeds.
         if (!e.TryMount(latrine)) { Notify(s, "must-rest"); return true; }
         CancelCompetingActions(s);
         s.LatrineDefecation = new(0, 2 + portions, amountG, portions, amountG == s.Interactions.BowelUnits, e.Pos.X, e.Pos.Y, e.Pos.Z,
@@ -369,6 +371,13 @@ internal sealed partial class ServerCoordinator
         Notify(s, "latrine-use-start");
         SendSnapshot(s);
         return true;
+    }
+
+    private static void CancelLatrineDefecation(Session s)
+    {
+        var pending = s.LatrineDefecation;
+        s.LatrineDefecation = null;
+        if (pending is not null && s.Player.Entity?.MountedOn == pending.Latrine) s.Player.Entity.TryUnmount();
     }
 
     private void TickLatrineDefecation(Session s, bool advancing, double step)
@@ -382,33 +391,33 @@ internal sealed partial class ServerCoordinator
             || s.Player.Entity.MountedOn != latrine || pending.Generation != s.LifeGeneration
             || s.Player.Entity.WatchedAttributes.GetInt("onHurtCounter") != pending.HurtCounter)
         {
-            s.LatrineDefecation = null;
-            if (s.Player.Entity.MountedOn == pending.Latrine) s.Player.Entity.TryUnmount();
+            CancelLatrineDefecation(s);
             Notify(s, "world-cancelled"); SendSnapshot(s); return;
         }
         pending = pending with { Elapsed = pending.Elapsed + step };
         s.LatrineDefecation = pending;
         if (pending.Elapsed < pending.Duration) return;
         if (s.Interactions.BowelUnits < pending.Amount)
-        { s.LatrineDefecation = null; Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
+        { CancelLatrineDefecation(s); Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
         var old = s.Interactions;
         var oldFrame = s.Framework;
         var plan = BowelSettlement.PlanDefecation(old.BowelUnits, pending.Storage.AvailablePortions);
-        if (plan.MassG <= 0) { s.LatrineDefecation = null; Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
+        if (plan.MassG <= 0) { CancelLatrineDefecation(s); Notify(s, "world-bowel-empty"); SendSnapshot(s); return; }
         var massG = plan.MassG;
         s.Framework = oldFrame with {
             Dirtiness = Math.Min(1, oldFrame.Dirtiness + .01 * Sanitation.GainMultiplier(oldFrame))
         };
         s.Interactions = old with { BowelUnits = old.AfterDefecation(massG), DefecationCount = checked(old.DefecationCount + 1) };
-        if (!Save(s)) { s.Framework = oldFrame; s.Interactions = old; s.LatrineDefecation = null; Notify(s, "action-save-failed"); return; }
-        try
+        if (!Save(s)) { s.Framework = oldFrame; s.Interactions = old; CancelLatrineDefecation(s); Notify(s, "action-save-failed"); SendSnapshot(s); return; }
+        if (plan.Items > 0 && !pending.Storage.TryAdd(api.World, plan.Items, PathogenMetadata.Shed(s.Framework), plan.ProductMassG))
         {
-            if (plan.Items > 0) pending.Storage.Add(api.World, plan.Items, PathogenMetadata.Shed(s.Framework), plan.ProductMassG);
-            Trace(s, "defecation-removed-g:" + Number(plan.MassG, "0.##") + ";product-g:" + Number(plan.ProductMassG, "0.##"));
-            Trace(s, "defecation-tail-discard-g:" + Number(plan.DiscardedG, "0.##"));
+            s.Framework = oldFrame; s.Interactions = old;
+            Save(s); CancelLatrineDefecation(s);
+            Notify(s, "action-save-failed"); SendSnapshot(s); return;
         }
-        catch { s.Framework = oldFrame; s.Interactions = old; Save(s); s.LatrineDefecation = null; throw; }
         s.LatrineDefecation = null;
+        Trace(s, "defecation-removed-g:" + Number(plan.MassG, "0.##") + ";product-g:" + Number(plan.ProductMassG, "0.##"));
+        Trace(s, "defecation-tail-discard-g:" + Number(plan.DiscardedG, "0.##"));
         RecordDirtEvent(s, "latrine", oldFrame.Dirtiness);
         Notify(s, "latrine-use-complete"); Trace(s, "defecate-latrine"); SendSnapshot(s);
     }

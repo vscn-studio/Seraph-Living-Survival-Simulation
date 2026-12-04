@@ -39,9 +39,10 @@ internal static class AddonApiChecks
         var saltWater = Item("game:saltwaterportion", 100); saltWater.Collectible.Attributes = water.Collectible.Attributes;
         var hat = Item("addon:hat");
         hat.Collectible.Attributes = JsonObject.FromJson("{\"clothescategory\":\"Head\"}");
-        var sourceBlock = new Block { Code = new("addon:waste"), BlockId = 9 };
-        var bowl = new TestBowl { Code = new("addon:bowl"), BlockId = 10 };
-        var pieBlock = new BlockPie { Code = new("addon:onionpie-perfect"), BlockId = 11 };
+        var sourceBlock = new Block { Code = new("addon:waste"), BlockId = 1 };
+        var bowl = new TestBowl { Code = new("addon:bowl"), BlockId = 2 };
+        var pieBlock = new BlockPie { Code = new("addon:onionpie-perfect"), BlockId = 3 };
+        Block[] blocks = [new Block { Code = new("game:air") }, sourceBlock, bowl, pieBlock];
         var mod = new SeraphModSystem();
         var recipes = new RecipeRegistrySystem();
         var loader = Proxy<IModLoader>((m, _) => m.Name == "GetModSystem"
@@ -58,7 +59,7 @@ internal static class AddonApiChecks
             "get_Calendar" => Proxy<IGameCalendar>((m, _) => m.Name == "get_TotalHours" ? 10d : null),
             "GetItem" => a![0] is int id ? items.Values.FirstOrDefault(i => i.ItemId == id) : items.GetValueOrDefault(a[0]!.ToString()!),
             "GetBlock" => a![0]!.ToString() == "addon:waste" ? sourceBlock : null,
-            "get_Blocks" => new List<Block> { sourceBlock, bowl, pieBlock },
+            "get_Blocks" => blocks,
             _ => null
         });
         var logger = Proxy<ILogger>((_, _) => { logs++; return null; });
@@ -224,9 +225,9 @@ internal static class AddonApiChecks
         Near(MicroclimateAdapter.HeadgearShade([new DummySlot(hat)], new()), .7, "Registered shade ignored");
         Near(MicroclimateAdapter.Clothing([new DummySlot(hat)], new() { ClothingCloByCode = new() { ["addon:hat"] = .9 } }).Clo, .9, "Server clothing override lost");
         var pollution = new ChunkPollutionStore(apiWithEvents(), () => new());
-        typeof(ChunkPollutionStore).GetMethod("ClassifyBlocks", Fields)!.Invoke(pollution, null);
-        var classified = (IDictionary)typeof(ChunkPollutionStore).GetField("sourceBlocks", Fields)!.GetValue(pollution)!;
-        Check(classified.Contains(9), "Registered source omitted by pollution scan classification.");
+        var source = typeof(ChunkPollutionStore).GetMethod("SourceFor", Fields)!.Invoke(pollution, [sourceBlock.Id])!;
+        Check(source.GetType().GetProperty("Addon")!.GetValue(source) is PollutionSourceV1 registered
+            && registered.Pathogens["giardia"] == .2, "Registered source omitted by pollution scan classification.");
         ICoreServerAPI apiWithEvents() => Proxy<ICoreServerAPI>((m, _) => m.Name switch {
             "get_World" => world, "get_Logger" => logger,
             "get_Event" => Proxy<IServerEventAPI>((method, _) => method.Name == "RegisterGameTickListener" ? 1L : null), _ => null

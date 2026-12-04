@@ -32,7 +32,7 @@ internal sealed class NativeManureFertilizer : IDisposable
     private static float Scale(float nutrient, IPlayer player)
     {
         var stack = player.InventoryManager.ActiveHotbarSlot.Itemstack;
-        if (stack?.Collectible.Code is { Domain: "vsslssmod", Path: "ash" }) return nutrient * .25f;
+        if (stack?.Collectible?.Code is { Domain: "vsslssmod", Path: "ash" }) return nutrient * .25f;
         return LatrineWasteStorage.IsManure(stack) ? nutrient * (float)(ManureMass.PerItem(stack!) / 100) : nutrient;
     }
     public void Dispose() => harmony.UnpatchAll("vsslssmod.manuremass");

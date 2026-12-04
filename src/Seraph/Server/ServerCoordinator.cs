@@ -667,6 +667,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             {
                 session.DroppedServerSeconds += session.Scheduler.Schedule(0, paused: true).DroppedServerSeconds;
                 CancelWash(session);
+                CancelLatrineDefecation(session);
                 session.Defecation = null; session.GroundDrink = null; session.WellBucketRaise = null; session.Pressure = null;
                 ClearGroundSquat(session);
                 session.PositionKnown = false;

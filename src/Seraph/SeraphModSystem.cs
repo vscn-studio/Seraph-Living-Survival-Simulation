@@ -70,6 +70,7 @@ public sealed partial class SeraphModSystem : ModSystem
                 tree.GetInt("x"), tree.GetInt("y"), tree.GetInt("z"))) as World.BlockEntityLatrine);
         waterTransfer = new World.NativeWaterTransfer(api);
         recipeMetadata = new(api.Logger);
+        pathogenStackMerging = new();
         waterHeating = new();
         waterDistillation = new();
         injuryActionBridge = new(api);
@@ -122,7 +123,6 @@ public sealed partial class SeraphModSystem : ModSystem
         sanitationBridge = new(server);
         cropPollution = new();
         pollutionChanges = new();
-        pathogenStackMerging = new();
         bandageBridge = new();
         bleedingVisualBridge = new(false, api);
         server.ReportRuntimeCompatibility();
