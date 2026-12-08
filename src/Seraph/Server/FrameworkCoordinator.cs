@@ -124,7 +124,9 @@ internal sealed partial class ServerCoordinator
         var known = float.IsFinite(current) && float.IsFinite(maximum) && maximum > 0;
         var context = new ActivityContext(inputs.ActivityPowerW, inputs.IsSleeping, inputs.IsResting,
             entity.MountedOn is not null, session.Teleported, known ? Math.Clamp(current / maximum, 0, 1) : 1, known)
-        { HealingMultiplier = inputs.HealingMultiplier, PaidActivityEnergyJ = paidActivityEnergyJ, HasAir = oxygen?.GetBool("hasair", true) ?? true, SleepQuality = inputs.SleepQuality, BedQuality = inputs.BedQuality };
+        { HealingMultiplier = inputs.HealingMultiplier, PaidActivityEnergyJ = paidActivityEnergyJ, HasAir = oxygen?.GetBool("hasair", true) ?? true,
+            SleepQuality = inputs.SleepQuality, BedQuality = inputs.BedQuality,
+            NativeAlcohol = NativeStatInputs.Intoxication(entity) };
         var exposed = (previous ?? session.Framework) with { TreatmentEffectsEnabled = settings.Config.EnableClinicalEffects && settings.Config.Mode == "survival" };
         exposed = exposed with { Vitals = exposed.Vitals.WithExternalMaximum(NativeStatInputs.ExternalHealth(entity)) };
         exposed = Sanitation.Advance(exposed, session.Sanitation with { Moving = entity.ServerControls.TriesToMove }, dt, settings.Config.Sanitation);

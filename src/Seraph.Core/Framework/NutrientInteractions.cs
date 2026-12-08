@@ -14,7 +14,20 @@ public static class NutrientInteractions
         return 1 - .5 * MicroNutrition.Burden(nutrition, "iron");
     }
 
-    public static double FatigueMultiplier(NutritionState nutrition) => 1;
+    /// <summary>Fuel and nutrients support sleep-related fatigue recovery.</summary>
+    public static double FatigueMultiplier(NutritionState nutrition)
+    {
+        var support = 0d;
+        var known = 0;
+        foreach (var id in new[] { "carbohydrate", "protein", "iron", "bcomplex", "electrolytes" })
+        {
+            var status = nutrition.Get(id);
+            if (!status.Known) continue;
+            support += status.Sufficiency * (1 - Burden(nutrition, id));
+            known++;
+        }
+        return known == 0 ? 1 : .5 + 2 * support / known;
+    }
 
     /// <summary>Known reserves provide up to 20% additional wound bleeding reduction.</summary>
     public static double BleedingMultiplier(NutritionState nutrition)

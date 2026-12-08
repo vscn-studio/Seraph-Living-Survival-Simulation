@@ -15,6 +15,14 @@ public static class RestFeedback
         return Math.Max(dehydration, hunger);
     }
     public static double FatigueRiseMultiplier(BodyState body, BodyProfile profile) => 1 + Stress(body, profile);
+    public static double FatigueRecoveryMultiplier(BodyState body, BodyProfile profile)
+        => .6 + .4 * Math.Clamp((body.GlycogenEnergyKJ + body.GutEnergyKJ) / profile.GlycogenCapacityKJ, 0, 1);
+    public static double AlcoholSleepRecoveryMultiplier(double alcoholBurden, double nativeAlcohol)
+    {
+        var alcohol = Math.Max(double.IsFinite(alcoholBurden) ? Math.Clamp(alcoholBurden, 0, 1) : 0,
+            double.IsFinite(nativeAlcohol) ? Math.Clamp(nativeAlcohol, 0, 1.1) : 0);
+        return 1 + .5 * Math.Clamp((alcohol - .5) / .6, 0, 1);
+    }
     public static double SleepRiseMultiplier(BodyState body, BodyProfile profile)
     {
         var highPressure = Math.Clamp((body.SleepPressure - .7) / .2, 0, 1);

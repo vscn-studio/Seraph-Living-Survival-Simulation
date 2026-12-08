@@ -143,7 +143,8 @@ internal static class ClinicalChecks
         var recovered = replenished with { Nutrition = DietaryMetabolism.Digest(replenished.Nutrition, Body, Profile, 43200, 1, 5000).Nutrition };
         Require(!ClinicalEffects.Evaluate(recovered, Body, Profile).Any(e => e.Id is "anemia" or "bone-weakness"),
             "Replenished reserves did not clear the existing burden over 12 hours.");
-        Near(1, NutrientInteractions.FatigueMultiplier(deficient.Nutrition));
+        Require(NutrientInteractions.FatigueMultiplier(deficient.Nutrition) < NutrientInteractions.FatigueMultiplier(recovered.Nutrition),
+            "Replenished energy-metabolism nutrients did not support fatigue recovery.");
         var normalFunctions = BodyFunctionResolver.Evaluate(frame, Body, Profile);
         var functions = BodyFunctionResolver.Evaluate(deficient, Body, Profile);
         Require(functions.Mobility < normalFunctions.Mobility && functions.Consciousness < normalFunctions.Consciousness && functions.Jump == normalFunctions.Jump,

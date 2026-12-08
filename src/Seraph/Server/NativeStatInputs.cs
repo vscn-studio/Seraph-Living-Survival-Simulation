@@ -24,6 +24,12 @@ internal static class NativeStatInputs
         return value <= 100 ? value : 1;
     }
 
+    internal static double Intoxication(Entity entity)
+    {
+        var value = entity.WatchedAttributes.GetFloat("intoxication");
+        return float.IsFinite(value) ? Math.Clamp(value, 0, 1.1) : 0;
+    }
+
     internal static (string Source, float Value, float Weight)[] Sources(EntityStats stats, string category) =>
         stats.FirstOrDefault(p => p.Key == category).Value?.ValuesByKey
             .Where(p => p.Key != "base" && p.Key != BodySource && float.IsFinite(p.Value.Value) && float.IsFinite(p.Value.Weight))

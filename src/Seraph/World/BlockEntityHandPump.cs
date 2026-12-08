@@ -318,8 +318,9 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         ShouldLoop = true,
         DisposeOnFinish = false,
         Volume = .8f,
-        Range = 16,
-        ReferenceDistance = 2
+        SoundType = EnumSoundType.Sound,
+        Range = 32,
+        ReferenceDistance = 3
     };
 
     private void DisposePumpSound()

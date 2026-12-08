@@ -175,7 +175,7 @@ internal static class NutritionChecks
         var good = kernel.Advance(supported, Rested, Profile, EnvironmentSample.Neutral, activity, 8);
         var baseline = kernel.Advance(control, Rested, Profile, EnvironmentSample.Neutral, activity, 8);
         Require(good.Accepted && baseline.Accepted, good.Error ?? baseline.Error ?? "Recovery rejected.");
-        Near(good.State.Fatigue, baseline.State.Fatigue);
+        Require(good.State.Fatigue < baseline.State.Fatigue, "Balanced nutrition did not accelerate sleep fatigue recovery.");
         Near(good.State.Wounds[0].Healing, baseline.State.Wounds[0].Healing);
         Require(ImmuneSystem.Effective(good.State) > ImmuneSystem.Effective(baseline.State), "Five reserves must support actual immunity.");
     }

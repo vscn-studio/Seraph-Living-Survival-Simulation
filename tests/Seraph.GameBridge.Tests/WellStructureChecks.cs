@@ -276,7 +276,10 @@ internal static class WellStructureChecks
             && !drySound.DisposeOnFinish && !wetSound.DisposeOnFinish
             && drySound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump")
             && wetSound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump-water")
-            && drySound.Range == 16 && wetSound.Range == 16 && drySound.Position.X == pos.X + .5f,
+            && drySound.Range == 32 && wetSound.Range == 32
+            && drySound.ReferenceDistance == 3 && wetSound.ReferenceDistance == 3
+            && drySound.SoundType == EnumSoundType.Sound && wetSound.SoundType == EnumSoundType.Sound
+            && drySound.Position.X == pos.X + .5f,
             "Dry and flowing pump sounds are not separate, looping positional sounds with a finite range.");
         var assembled = ReadAsset("assets/vsslssmod/shapes/block/handpump.json").GetProperty("elements");
         Require(JsonElement.DeepEquals(assembled[0], baseGroup) && baseGroup.GetProperty("children").GetArrayLength() == 8,

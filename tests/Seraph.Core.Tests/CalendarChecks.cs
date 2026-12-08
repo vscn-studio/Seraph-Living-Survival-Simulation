@@ -60,8 +60,20 @@ internal static class CalendarChecks
         Near(.6 + 160d / 3500 * 8 / 3600, kernel.Advance(f,b,p,new(),effort,8).State.Fatigue);
         Near(.6, kernel.Advance(f,b,p,new(),effort with { PaidActivityEnergyJ = 0 },8).State.Fatigue);
         Near(.6 + 1000d / (3500 * 4184), kernel.Advance(f,b,p,new(),effort with { PaidActivityEnergyJ = 1000 },8).State.Fatigue);
-        Near(.6 - 8d / 28800, kernel.Advance(f,b,p,new(),effort with { Sleeping = true },8).State.Fatigue);
+        var fuelSupport = RestFeedback.FatigueRecoveryMultiplier(b, p);
+        Near(.6 - 8d * fuelSupport / 28800, kernel.Advance(f,b,p,new(),effort with { Sleeping = true },8).State.Fatigue);
         Near(.6 - 8d * .385 / 28800, kernel.Advance(f,b,p,new(),effort with { Resting = true },8).State.Fatigue);
+        var wellFed = NutritionState.Starting() with { Reserve = Enumerable.Range(0, Nutrients.All.Length)
+            .Select(i => Nutrients.All[i].IsMicro ? 50 : Nutrients.All[i].DailyBudget).ToArray() };
+        var depleted = NutritionState.Starting() with { Reserve = new double[Nutrients.All.Length] };
+        var fedFrame = f with { Nutrition = wellFed };
+        var depletedFrame = f with { Nutrition = depleted };
+        var fedRecovery = kernel.Advance(fedFrame, b, p, new(), effort with { Sleeping = true }, 8).State.Fatigue;
+        var depletedRecovery = kernel.Advance(depletedFrame, b, p, new(), effort with { Sleeping = true }, 8).State.Fatigue;
+        if (fedRecovery >= depletedRecovery) throw new Exception("Balanced food reserves did not accelerate sleep fatigue recovery.");
+        var soberRecovery = kernel.Advance(fedFrame, b, p, new(), effort with { Sleeping = true, NativeAlcohol = 0 }, 8).State.Fatigue;
+        var drunkRecovery = kernel.Advance(fedFrame, b, p, new(), effort with { Sleeping = true, NativeAlcohol = 1 }, 8).State.Fatigue;
+        if (drunkRecovery >= soberRecovery) throw new Exception("Intoxication did not accelerate sleep fatigue recovery.");
         var sim = new SimulationKernel(p, new() { EnableDryHeatExchange = false, EnableSweating = false,
             EnableEvaporation = false, EnableRespiration = false, MaximumShiveringPowerW = 0 });
         Near(.3 + 8d / 90000,sim.Advance(b,new(),new(),8).State.SleepPressure);

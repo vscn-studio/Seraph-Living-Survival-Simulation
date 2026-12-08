@@ -95,6 +95,10 @@ internal sealed partial class ServerCoordinator
             TreatmentSupport = Treatments.SleepQuality(s.Framework, 0),
             PressureRecoveryPerGameHour = 3600 * settings.Config.BedSleepPressureRecoveryMultiplier / settings.Config.SleepPressureRecoverySeconds,
             FatigueRecoveryPerGameHour = 3600 * (1 + Treatments.Relief(s.Framework, "fatigue") * .5)
+                * NutrientInteractions.FatigueMultiplier(s.Framework.Nutrition)
+                * RestFeedback.FatigueRecoveryMultiplier(s.State, s.Profile)
+                * RestFeedback.AlcoholSleepRecoveryMultiplier(s.Framework.AlcoholBurden,
+                    NativeStatInputs.Intoxication(s.Player.Entity))
                 / settings.Config.FatigueSleepRecoverySeconds
         };
     }

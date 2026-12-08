@@ -11,6 +11,7 @@ public sealed record ActivityContext(double ActivityPowerW, bool Sleeping, bool 
     public bool HasAir { get; init; } = true;
     public double SleepQuality { get; init; } = 1;
     public double BedQuality { get; init; } = .8;
+    public double NativeAlcohol { get; init; }
 }
 public sealed record FrameworkOptions
 {
@@ -59,7 +60,8 @@ public sealed class FrameworkKernel
             || !BodyProfile.In(activity.HealingMultiplier, 0, 100)
             || !BodyProfile.In(activity.OxygenAvailability, 0, 1)
             || activity.PaidActivityEnergyJ is { } paid && !BodyProfile.In(paid, 0, 1e12)
-            || !BodyProfile.In(activity.SleepQuality, 0, 1) || !BodyProfile.In(activity.BedQuality, 0, 1))
+            || !BodyProfile.In(activity.SleepQuality, 0, 1) || !BodyProfile.In(activity.BedQuality, 0, 1)
+            || !BodyProfile.In(activity.NativeAlcohol, 0, 1.1))
             return Reject(old, "Invalid framework input.");
         var power = activity.Teleported || activity.Sleeping ? 0 : activity.ActivityPowerW;
         var effort = Math.Clamp(power / 300, 0, 1);
@@ -71,8 +73,11 @@ public sealed class FrameworkKernel
         var functions = BodyFunctionResolver.Evaluate(observed, body, profile);
         var stamina = old.Stamina; // The adapter owns the real-time action ledger.
         var restSupport = 1 + Treatments.Relief(old, "fatigue") * .5;
+        var sleepSupport = restSupport * NutrientInteractions.FatigueMultiplier(old.Nutrition)
+            * RestFeedback.FatigueRecoveryMultiplier(body, profile)
+            * RestFeedback.AlcoholSleepRecoveryMultiplier(old.AlcoholBurden, activity.NativeAlcohol);
         var paidWork = activity.PaidActivityEnergyJ ?? power * dt;
-        var fatigue = activity.Sleeping ? old.Fatigue - dt * activity.SleepQuality * restSupport / options.FatigueRecoverySeconds
+        var fatigue = activity.Sleeping ? old.Fatigue - dt * activity.SleepQuality * sleepSupport / options.FatigueRecoverySeconds
             : activity.Resting ? old.Fatigue - dt * restSupport / options.SeatedRecoverySeconds
             : old.Fatigue + Math.Max(0, paidWork) / (3500 * 4184) * 172800 / options.FatigueRiseSeconds;
         var recoveryMultiplier = condition.RecoveryMultiplier * activity.HealingMultiplier;
