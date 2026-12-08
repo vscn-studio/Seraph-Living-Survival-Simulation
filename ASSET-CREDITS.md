@@ -41,6 +41,12 @@ Original attribution: https://pixabay.com/sound-effects//?utm_source=link-attrib
 License summary: https://pixabay.com/service/license-summary/
 Terms: https://pixabay.com/service/terms/
 
+## Defecation sound
+
+assets/vsslssmod/sounds/effect/defecation.ogg is a mono OGG conversion of the supplied liquid splash sound by Universfield from Pixabay. The source MP3 was converted to OGG for Vintage Story's spatial sound playback.
+
+Sound Effect by <a href="https://pixabay.com/users/universfield-28281460/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=music&amp;utm_content=352472">Universfield</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=music&amp;utm_content=352472">Pixabay</a>.
+
 ## Food composition data
 
 Food references credit USDA SR Legacy (April 2018), https://fdc.nal.usda.gov/. assets/vsslssmod/config/foods.json identifies reference foods, portions, substitutions, recipe calculations and fallbacks. The generator verifies the source archive SHA256; the downloaded archive is not redistributed. Processing retention, nutrient reserve conversions and yield calibrations are Seraph simulation parameters, not USDA measurements.

@@ -270,14 +270,19 @@ internal static class WellStructureChecks
         }
         var drySound = BlockEntityHandPump.PumpSoundParams(pos, wet: false);
         var wetSound = BlockEntityHandPump.PumpSoundParams(pos, wet: true);
+        Require(BlockEntityHandPump.WithinSoundRange(pos, pos.dimension, pos.X + .5 + 15, pos.Y + .5, pos.Z + .5)
+            && BlockEntityHandPump.WithinSoundRange(pos, pos.dimension, pos.X + .5 + 16, pos.Y + .5, pos.Z + .5)
+            && !BlockEntityHandPump.WithinSoundRange(pos, pos.dimension, pos.X + .5 + 17, pos.Y + .5, pos.Z + .5)
+            && !BlockEntityHandPump.WithinSoundRange(pos, pos.dimension + 1, pos.X + .5, pos.Y + .5, pos.Z + .5),
+            "Pump events are not confined to the sound radius and current dimension.");
         Require(File.Exists(Path.Combine(root, "assets/vsslssmod/sounds/effect/handpump.ogg"))
             && File.Exists(Path.Combine(root, "assets/vsslssmod/sounds/effect/handpump-water.ogg"))
             && drySound.ShouldLoop && wetSound.ShouldLoop && !drySound.RelativePosition && !wetSound.RelativePosition
             && !drySound.DisposeOnFinish && !wetSound.DisposeOnFinish
             && drySound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump")
             && wetSound.Location == new AssetLocation("vsslssmod:sounds/effect/handpump-water")
-            && drySound.Range == 32 && wetSound.Range == 32
-            && drySound.ReferenceDistance == 3 && wetSound.ReferenceDistance == 3
+            && drySound.Range == 16 && wetSound.Range == 16
+            && drySound.ReferenceDistance == 2 && wetSound.ReferenceDistance == 2
             && drySound.SoundType == EnumSoundType.Sound && wetSound.SoundType == EnumSoundType.Sound
             && drySound.Position.X == pos.X + .5f,
             "Dry and flowing pump sounds are not separate, looping positional sounds with a finite range.");

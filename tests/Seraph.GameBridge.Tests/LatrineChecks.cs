@@ -43,6 +43,7 @@ internal static class LatrineChecks
         }
         var airGap = 0;
         var obstructed = false;
+        object?[]? soundArguments = null;
         var chunk = RoutingProxy.Make(typeof(IBlockAccessor).GetMethod("GetChunkAtBlockPos", [typeof(BlockPos)])!.ReturnType, (_, _) => null);
         void CheckPos(BlockPos pos) => Require(pos.X == latrinePos.X && pos.Z == latrinePos.Z && pos.Y < latrinePos.Y, "Waste left the vertical toilet column.");
         var accessor = Proxy<IBlockAccessor>((method, args) =>
@@ -63,6 +64,7 @@ internal static class LatrineChecks
             "get_BlockAccessor" => accessor, "get_ElapsedMilliseconds" => 100L,
             "GetItem" => ((AssetLocation)args![0]!).Domain == "naturalfertilizer" ? (naturalLoaded ? natural : null) : localSlurry,
             "get_Side" => EnumAppSide.Server, "get_Logger" => Proxy<ILogger>((_, _) => null), "PlayerByUid" => null,
+            "PlaySoundAt" => soundArguments = args,
             _ => throw new Exception("Unexpected barrel world call " + method.Name)
         });
         var recipes = new RecipeRegistrySystem();
@@ -78,6 +80,19 @@ internal static class LatrineChecks
         foreach (var item in new[] { local, localSlurry, natural, foreign })
             typeof(CollectibleObject).GetField("api", hidden)!.SetValue(item, core);
         object? Read() => read.Invoke(null, [world, latrinePos]);
+        var playDefecationSound = typeof(BlockLatrine).Assembly.GetType("Seraph.Server.ServerCoordinator", true)!
+            .GetMethod("PlayDefecationSound", hidden)!;
+        playDefecationSound.Invoke(null, [world, latrinePos]);
+        Require(soundArguments is { Length: 7 }
+            && ((AssetLocation)soundArguments[0]!).ToString() == "vsslssmod:sounds/effect/defecation"
+            && ((BlockPos)soundArguments[1]!).Equals(latrinePos)
+            && Equals(soundArguments[2], -.25) && soundArguments[3] is null && Equals(soundArguments[4], false)
+            && Equals(soundArguments[5], 6f) && Equals(soundArguments[6], .65f),
+            "Defecation sound lost its spatial location, finite range or volume.");
+        Require(File.Exists(Path.Combine(root, "assets/vsslssmod/sounds/effect/defecation.ogg"))
+            && File.ReadAllText(Path.Combine(root, "ASSET-CREDITS.md")).Contains("Universfield", StringComparison.Ordinal)
+            && File.ReadAllText(Path.Combine(root, "ASSET-CREDITS.md")).Contains("352472", StringComparison.Ordinal),
+            "Defecation sound asset or attribution is missing.");
         void Add(object storage, int count) => Require(((LatrineWasteStorage)storage).TryAdd(world, count), "Valid barrel update was rejected.");
         void RejectAdd(object storage, int count)
         {

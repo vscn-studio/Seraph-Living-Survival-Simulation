@@ -23,6 +23,7 @@ internal sealed partial class ServerCoordinator
         long Generation, int HurtCounter, BlockPos Head);
     private sealed record WaterSource(WaterBatch Batch, string LiquidCode, System.Func<double, bool> Take, Action Restore);
     private static readonly string[] BodyRegionIds = ["head-neck", "torso", "left-arm", "right-arm", "left-leg", "right-leg"];
+    private static readonly AssetLocation DefecationSound = new("vsslssmod:sounds/effect/defecation");
     private bool? naturalFertilizerLoaded;
     private ManureGroundStorage? manureStorage;
     private bool manureStorageChecked;
@@ -344,6 +345,7 @@ internal sealed partial class ServerCoordinator
             s.Framework = oldFrame; s.Interactions = old; Save(s); throw;
         }
         RecordDirtEvent(s, "defecation", oldFrame.Dirtiness);
+        PlayDefecationSound(api.World, pos);
         Notify(s, "world-defecation-complete"); Trace(s, "defecate-placed"); SendSnapshot(s);
     }
 
@@ -419,8 +421,12 @@ internal sealed partial class ServerCoordinator
         Trace(s, "defecation-removed-g:" + Number(plan.MassG, "0.##") + ";product-g:" + Number(plan.ProductMassG, "0.##"));
         Trace(s, "defecation-tail-discard-g:" + Number(plan.DiscardedG, "0.##"));
         RecordDirtEvent(s, "latrine", oldFrame.Dirtiness);
+        PlayDefecationSound(api.World, pending.Target);
         Notify(s, "latrine-use-complete"); Trace(s, "defecate-latrine"); SendSnapshot(s);
     }
+
+    internal static void PlayDefecationSound(IWorldAccessor world, BlockPos pos)
+        => world.PlaySoundAt(DefecationSound, pos, -.25, null, false, 6, .65f);
 
     private void Notify(Session s, string key) => s.Player.SendMessage(GlobalConstants.GeneralChatGroup, L(s.Player, key), EnumChatType.Notification);
 

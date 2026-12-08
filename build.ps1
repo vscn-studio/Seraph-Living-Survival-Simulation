@@ -252,6 +252,7 @@ try {
         'assets/vsslssmod/recipes/grid/pumppiston.json',
         'assets/vsslssmod/recipes/grid/pumpsleeve.json',
         'assets/vsslssmod/sounds/body/heartbeat.ogg',
+        'assets/vsslssmod/sounds/effect/defecation.ogg',
         'assets/vsslssmod/sounds/effect/handpump.ogg',
         'assets/vsslssmod/sounds/effect/handpump-water.ogg',
         'assets/vsslssmod/config/handbook/01-start.json',

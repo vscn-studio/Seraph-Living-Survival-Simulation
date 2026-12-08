@@ -16,6 +16,7 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
     private const int StrokePacket = 1001;
     private const int ReleasePacket = 1002;
     private const int StrokeMs = 1250;
+    private const int PumpSoundRange = 16;
     private static readonly AssetLocation DryStrokeSound = new("vsslssmod:sounds/effect/handpump");
     private static readonly AssetLocation WetStrokeSound = new("vsslssmod:sounds/effect/handpump-water");
     private static readonly (AssetLocation Item, int Count, string Help)[] Steps = [
@@ -102,7 +103,7 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         packet[8] = (byte)Math.Clamp(Math.Ceiling(outflow * 50), 0, 250);
         packet[9] = float.IsFinite(landing) ? (byte)Math.Clamp(Math.Round((landing + 1) * 100), 0, 210) : byte.MaxValue;
         packet[10] = (byte)(outflow - captured > .001 ? 1 : 0);
-        server.Network.BroadcastBlockEntityPacket(Pos, StrokePacket, packet);
+        SendNearbyPacket(server, StrokePacket, packet);
         return true;
     }
 
@@ -117,10 +118,29 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         {
             var data = new byte[8];
             BinaryPrimitives.WriteInt64LittleEndian(data, operatorId);
-            server.Network.BroadcastBlockEntityPacket(Pos, ReleasePacket, data);
+            SendNearbyPacket(server, ReleasePacket, data);
         }
         else if (renderedOperator == operatorId) StopVisual();
         operatorId = 0;
+    }
+
+    private void SendNearbyPacket(ICoreServerAPI server, int packetId, byte[] data)
+    {
+        foreach (var player in server.World.AllOnlinePlayers.OfType<IServerPlayer>())
+        {
+            var entity = player.Entity;
+            if (entity is null || !WithinSoundRange(Pos, entity.Pos.Dimension, entity.Pos.X, entity.Pos.Y, entity.Pos.Z)) continue;
+            server.Network.SendBlockEntityPacket(player, Pos, packetId, data);
+        }
+    }
+
+    internal static bool WithinSoundRange(BlockPos pos, int dimension, double x, double y, double z)
+    {
+        if (dimension != pos.dimension || !double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z)) return false;
+        var dx = x - (pos.X + .5);
+        var dy = y - (pos.Y + .5);
+        var dz = z - (pos.Z + .5);
+        return dx * dx + dy * dy + dz * dz <= PumpSoundRange * PumpSoundRange;
     }
 
     private void StopVisual()
@@ -319,8 +339,8 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         DisposeOnFinish = false,
         Volume = .8f,
         SoundType = EnumSoundType.Sound,
-        Range = 32,
-        ReferenceDistance = 3
+        Range = PumpSoundRange,
+        ReferenceDistance = 2
     };
 
     private void DisposePumpSound()
