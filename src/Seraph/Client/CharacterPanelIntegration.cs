@@ -47,7 +47,7 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
     }
 
     private void OnLevelReady() => levelReady = true;
-    private void OnLeaveWorld() { levelReady = false; DetachDialog(); pinnedPanels.Clear(); ClearCaches(); }
+    private void OnLeaveWorld() { levelReady = false; DetachDialog(); pinnedPanels.Clear(); ClearCaches(); bridge.SetPanelDetailsRequested(false); }
 
     private void TryRegister()
     {
@@ -96,6 +96,7 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
 
     private void ComposeExtraPanels()
     {
+        bridge.SetPanelDetailsRequested(true);
         RemoveDuplicateNutritionIfPresent();
         if (dialog is null) return;
         var main = ((GuiDialog)dialog).Composers["playercharacter"];

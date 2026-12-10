@@ -30,6 +30,7 @@ public sealed partial class SeraphClientBridge : IDisposable
     }
     private bool wantsDiagnostics;
     private bool wantsPollution;
+    private bool wantsPanelDetails;
     private readonly PollutionDebugHighlights pollutionHighlights;
     private readonly long listener;
     private readonly long holdListener;
@@ -508,6 +509,13 @@ public sealed partial class SeraphClientBridge : IDisposable
         SendHello();
     }
 
+    internal void SetPanelDetailsRequested(bool requested)
+    {
+        if (wantsPanelDetails == requested) return;
+        wantsPanelDetails = requested;
+        SendHello();
+    }
+
     private void SendHello()
     {
         if (!disposed && channel.Connected)
@@ -515,7 +523,10 @@ public sealed partial class SeraphClientBridge : IDisposable
             helloAttempts++;
             if (helloAttempts == 1 || helloAttempts % 30 == 0)
                 api.Logger.Notification("[vsslssmod] Sending hello {0}; protocol {1}.", helloAttempts, Protocol.Version);
-            channel.SendPacket(new ClientHello { RequestDiagnostics = wantsDiagnostics || wantsPollution });
+            channel.SendPacket(new ClientHello {
+                RequestDiagnostics = wantsDiagnostics || wantsPollution,
+                RequestPanelDetails = wantsPanelDetails
+            });
         }
     }
 

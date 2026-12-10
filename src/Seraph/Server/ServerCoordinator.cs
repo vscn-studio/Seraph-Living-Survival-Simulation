@@ -60,6 +60,7 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private sealed class Session(IServerPlayer player)
     {
+        internal sealed record SnapshotTextCacheEntry(string Language, object Key, string[] Lines);
         public Api.ApiReceipts AddonReceipts { get; } = new();
         public IServerPlayer Player { get; } = player;
         public string Epoch { get; } = Guid.NewGuid().ToString("N");
@@ -219,6 +220,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         public bool Deceased { get; set; }
         public bool PendingRespawn { get; set; }
         public bool HelloAccepted { get; set; }
+        public bool WantsPanelDetails { get; set; } = true;
+        public Dictionary<string, SnapshotTextCacheEntry> SnapshotTextCache { get; } = new(StringComparer.Ordinal);
         public bool FoodCatalogSent { get; set; }
         public int GroundwaterScanCursor;
         public double LastWaterQuerySeconds { get; set; } = double.NegativeInfinity;
@@ -690,6 +693,11 @@ internal sealed partial class ServerCoordinator : IDisposable
     private readonly SlowCallbackProbe sampleProbe = new("server.environment.sample", 50);
     private readonly SlowCallbackProbe saveProbe = new("server.coordinator.save");
     private readonly SlowCallbackProbe buildSnapshotProbe = new("server.snapshot.build", 50);
+    private readonly SlowCallbackProbe snapshotBaseProbe = new("server.snapshot.stage.base", 50);
+    private readonly SlowCallbackProbe snapshotMetricsProbe = new("server.snapshot.stage.metrics", 50);
+    private readonly SlowCallbackProbe snapshotPanelProbe = new("server.snapshot.stage.panel", 50);
+    private readonly SlowCallbackProbe snapshotDiagnosticsProbe = new("server.snapshot.stage.diagnostics", 50);
+    private readonly SlowCallbackProbe snapshotAssembleProbe = new("server.snapshot.stage.assemble", 50);
     private void OnTick(float dt)
     {
         if (disposed || paused) return;
@@ -974,6 +982,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         if (!session.HelloAccepted) api.Logger.Notification("[vsslssmod] Client handshake accepted; protocol {0}.", Protocol.Version);
         session.HelloAccepted = true;
         session.WantsDiagnostics = packet.RequestDiagnostics;
+        session.WantsPanelDetails = packet.RequestPanelDetails;
         SendSnapshot(session);
         if (!session.FoodCatalogSent)
         {
@@ -1016,24 +1025,122 @@ internal sealed partial class ServerCoordinator : IDisposable
         catch (Exception ex) { api.Logger.Error("[vsslssmod] Settings save failed: {0}", ex); return L(player, "server-settings-save-failed"); }
     }
 
+    private static string[] CachedLines(Session session, string slot, object key, Func<string[]> build)
+    {
+        var language = session.Player.LanguageCode;
+        if (session.SnapshotTextCache.TryGetValue(slot, out var cached) && cached.Language == language && cached.Key.Equals(key))
+            return cached.Lines;
+        var lines = build();
+        session.SnapshotTextCache[slot] = new(language, key, lines);
+        return lines;
+    }
+
     private ServerSnapshot Snapshot(Session session, bool forceDiagnostics = false)
     {
         using var timing = buildSnapshotProbe?.Measure(api);
         var admin = session.Player.HasPrivilege(Privilege.controlserver);
         var diagnostics = admin && (session.WantsDiagnostics || forceDiagnostics);
+        var includePanelDetails = session.WantsPanelDetails || diagnostics;
         var state = session.State;
         var sample = session.Environment;
-        return new()
+        string[] publicLines, waterLines, interactionLines;
+        BodyRegionSnapshot[] bodyRegions;
+        HudGauge[] gauges;
+        using (snapshotBaseProbe?.Measure(api))
+        {
+            publicLines = PublicLines(session);
+            bodyRegions = BodyRegions(session);
+            gauges = HudGauges(session);
+            waterLines = WaterLines(session);
+            interactionLines = InteractionLines(session);
+        }
+
+        PanelMetric[] statusMetrics, temperatureMetrics, recoveryMetrics, functionMetrics;
+        ClinicalEffectSnapshot[] clinicalEffects;
+        StatusIconSnapshot[] statusIcons;
+        FunctionSnapshot? functions;
+        ExertionState exertion;
+        double? feelsLike;
+        using (snapshotMetricsProbe?.Measure(api))
+        {
+            statusMetrics = BuildStatusMetrics(session, gauges);
+            feelsLike = sample is { } boundary ? session.Kernel.EquivalentTemperatureC(boundary) : null;
+            temperatureMetrics = BuildTemperatureMetrics(session, feelsLike);
+            clinicalEffects = ClinicalProjection(session);
+            recoveryMetrics = RecoveryMetrics(session);
+            statusIcons = BuildStatusIcons(session, clinicalEffects);
+            functionMetrics = BuildFunctionMetrics(session, recoveryMetrics);
+            functions = ActionFunctions(session.Player.Entity);
+            exertion = BuildExertionProjection(session, functions);
+        }
+
+        string[] panelHydrationLines = [], panelWoundLines = [], panelStatusLines = [],
+            panelTemperatureLines = [], panelNutritionLines = [], panelRecoveryLines = [];
+        using (snapshotPanelProbe?.Measure(api))
+        {
+            if (includePanelDetails)
+            {
+                panelHydrationLines = PanelHydrationLines(session);
+                panelWoundLines = PanelWoundLines(session);
+                panelStatusLines = BuildPanelStatusLines(session, panelHydrationLines, interactionLines, waterLines, panelWoundLines);
+                panelTemperatureLines = BuildPanelTemperatureLines(session, feelsLike);
+                panelNutritionLines = PanelNutritionLines(session);
+                panelRecoveryLines = PanelRecoveryLines(session);
+            }
+        }
+
+        string[] physiologyLines, environmentLines, qualityLines, clockLines;
+        PanelMetric[] debugValues;
+        PollutionDebugVolume[] pollutionDebugVolumes;
+        using (snapshotDiagnosticsProbe?.Measure(api))
+        {
+            physiologyLines = !diagnostics ? [] : [
+                L(session.Player, "server-physiology-temperature", Number(state.CoreTemperatureC, "0.000"), Number(state.SkinTemperatureC, "0.000")),
+                L(session.Player, "server-physiology-water", Number(state.BodyWaterL, "0.000"), Number(state.GutWaterL, "0.000")),
+                L(session.Player, "server-physiology-blood", Number(state.BloodVolumeL(session.Profile), "0.000"), Number(state.RbcVolumeL, "0.000"), Number(state.PlasmaWaterL, "0.000")),
+                L(session.Player, "server-physiology-energy", Number(state.GlycogenEnergyKJ, "0.0"), Number(state.FatEnergyKJ, "0.0")),
+                L(session.Player, "server-physiology-sleep", Number(state.SleepPressure, "0.000"), Number(state.SkinFilmWaterKg, "0.0000")),
+                L(session.Player, "server-drowsy-diagnostics", Number(state.SleepPressure, "P1"), ClosedEyeTurnEnabled(session)),
+                L(session.Player, "diagnostic-framework", session.Framework.EventSequence, Number(session.Framework.PerfusionTrend, "0.000"), Number(session.Framework.OxygenAvailability, "0.000"), session.Framework.Diseases.Length),
+                L(session.Player, "diagnostic-hit", session.LastResolvedRegion, session.LastHitQuality, session.LastHitPosition, Number(session.LastDamageAmount, "0.###")),
+                session.LastCombatStages,
+                .. interactionLines
+            ];
+            environmentLines = !diagnostics ? [] : [
+                sample is null ? L(session.Player, "server-environment-unknown") :
+                    L(session.Player, "server-environment-values", Number(sample.AirTemperatureC, "0.00"), Number(sample.RelativeHumidity, "P0"), Number(sample.WindSpeedMps, "0.00")),
+                sample is null ? L(session.Player, "server-environment-location-unknown") :
+                    L(session.Player, "server-environment-location-values", Number(sample.RadiantTemperatureC, "0.00"), Number(sample.RoomHeatDeltaC, "0.00"),
+                        Number(sample.RoomVentilation, "P0"), Number(sample.AirPollution, "P0"), Number(sample.EnvironmentalContamination, "P0"))
+            ];
+            qualityLines = !diagnostics ? [] : [
+                session.SampleQuality, session.SleepObservationQuality,
+                session.Fault is null ? L(session.Player, "server-no-session-fault") : L(session.Player, "server-session-fault", FaultMessage(session.Player, session.Fault.Value)),
+                L(session.Player, "status-boundary"),
+                .. capabilities.Assignments.Select(a => L(session.Player, "capability", L(session.Player, "cap-" + a.Capability.ToString().ToLowerInvariant()), L(session.Player, "owner-" + a.Owner.ToString().ToLowerInvariant()), a.Provider)),
+                .. this.diagnostics.IntegrationLines
+            ];
+            clockLines = !diagnostics ? [] : [
+                L(session.Player, "server-clock-callback", Number(session.LastDt, "0.0000"), Number(calendarDelta, "0.000000")),
+                L(session.Player, "server-clock-biological", Number(state.ElapsedBioSeconds, "0.00"), Number(settings.Config.PhysiologySpeed, "0.00"), Number(session.DroppedServerSeconds, "0.000")),
+                L(session.Player, "server-clock-checkpoint", session.LifeGeneration, session.CheckpointSequence)
+            ];
+            debugValues = diagnostics ? DebugValues(session) : [];
+            pollutionDebugVolumes = diagnostics ? Pollution?.DebugVolumes(session.Player.Entity.Pos.AsBlockPos) ?? [] : [];
+        }
+
+        using var assembleTiming = snapshotAssembleProbe?.Measure(api);
+        return new ServerSnapshot
         {
             SessionEpoch = session.Epoch, Sequence = ++session.SnapshotSequence,
             Summary = session.Fault is not null ? L(session.Player, "server-summary-paused")
-                : string.Join("\n", PublicLines(session)),
-            PublicLines = PublicLines(session),
-            BodyRegions = BodyRegions(session), Gauges = HudGauges(session),
-            StatusMetrics = StatusMetrics(session), TemperatureMetrics = TemperatureMetrics(session),
-            RecoveryMetrics = RecoveryMetrics(session), StatusIcons = StatusIcons(session),
-            FunctionMetrics = FunctionMetrics(session),
-            ClinicalEffects = ClinicalProjection(session),
+                : string.Join("\n", publicLines),
+            PublicLines = publicLines,
+            BodyRegions = bodyRegions, Gauges = gauges,
+            StatusMetrics = statusMetrics, TemperatureMetrics = temperatureMetrics,
+            RecoveryMetrics = recoveryMetrics, StatusIcons = statusIcons,
+            FunctionMetrics = functionMetrics,
+            ClinicalEffects = clinicalEffects,
             OwnWoundCare = OwnsWoundCare(session.Player.Entity),
             SymptomVisuals = settings.Config.EnableClinicalEffects && settings.Config.EnableSymptomVisuals && OwnsPhysiology(session.Player.Entity) && !session.Deceased,
             DrowsyMovement = ClosedEyeTurnEnabled(session),
@@ -1052,9 +1159,9 @@ internal sealed partial class ServerCoordinator : IDisposable
             HydrationStage = Hydration.Stage(session.State, session.Profile),
             SleepBlurSeverity = session.Framework.SleepBlurSeverity,
             AlertnessReliefSeconds = Math.Clamp(session.Framework.AlertnessReliefUntilBioSeconds - state.ElapsedBioSeconds, 0, RestFeedback.IntakeReliefSeconds),
-            Functions = ActionFunctions(session.Player.Entity), Exertion = ExertionProjection(session),
+            Functions = functions, Exertion = exertion,
             HasUnlocatedInjury = session.Framework.Wounds.Any(w => Anatomy.VitalIndex(w.Region) < 0),
-            WaterLines = WaterLines(session), InteractionLines = InteractionLines(session),
+            WaterLines = waterLines, InteractionLines = interactionLines,
             // Water information travels independently of the one-second body snapshot.
             ActionProgress = ActionProgress(session),
             Pressure = PressureProjection(session),
@@ -1074,91 +1181,105 @@ internal sealed partial class ServerCoordinator : IDisposable
             FatCapacityKJ = session.Profile.FatCapacityKJ,
             GutEnergyKJ = state.GutEnergyKJ,
             GutEnergyMaximumKJ = session.Profile.MaximumGutEnergyKJ,
-            PanelStatusLines = PanelStatusLines(session),
-            PanelTemperatureLines = PanelTemperatureLines(session),
-            PanelNutritionLines = PanelNutritionLines(session),
-            PanelRecoveryLines = PanelRecoveryLines(session),
-            PanelHydrationLines = PanelHydrationLines(session),
-            PanelWoundLines = PanelWoundLines(session),
+            PanelStatusLines = panelStatusLines,
+            PanelTemperatureLines = panelTemperatureLines,
+            PanelNutritionLines = panelNutritionLines,
+            PanelRecoveryLines = panelRecoveryLines,
+            PanelHydrationLines = panelHydrationLines,
+            PanelWoundLines = panelWoundLines,
             CanViewDiagnostics = diagnostics, CanEditSettings = diagnostics && startupFault is null,
-            DebugValues = diagnostics ? DebugValues(session) : [],
-            PollutionDebugVolumes = diagnostics ? Pollution?.DebugVolumes(session.Player.Entity.Pos.AsBlockPos) ?? [] : [],
+            DebugValues = debugValues,
+            PollutionDebugVolumes = pollutionDebugVolumes,
             LifeGeneration = session.LifeGeneration,
             SettingsRevision = diagnostics ? settings.Revision : 0, PhysiologySpeed = settings.Config.PhysiologySpeed,
             TelemetryEnabled = diagnostics && settings.Config.TelemetryEnabled,
-            PhysiologyLines = !diagnostics ? [] : [
-                L(session.Player, "server-physiology-temperature", Number(state.CoreTemperatureC, "0.000"), Number(state.SkinTemperatureC, "0.000")),
-                L(session.Player, "server-physiology-water", Number(state.BodyWaterL, "0.000"), Number(state.GutWaterL, "0.000")),
-                L(session.Player, "server-physiology-blood", Number(state.BloodVolumeL(session.Profile), "0.000"), Number(state.RbcVolumeL, "0.000"), Number(state.PlasmaWaterL, "0.000")),
-                L(session.Player, "server-physiology-energy", Number(state.GlycogenEnergyKJ, "0.0"), Number(state.FatEnergyKJ, "0.0")),
-                L(session.Player, "server-physiology-sleep", Number(state.SleepPressure, "0.000"), Number(state.SkinFilmWaterKg, "0.0000")),
-                L(session.Player, "server-drowsy-diagnostics", Number(state.SleepPressure, "P1"),
-                    ClosedEyeTurnEnabled(session)),
-                L(session.Player, "diagnostic-framework", session.Framework.EventSequence, Number(session.Framework.PerfusionTrend, "0.000"), Number(session.Framework.OxygenAvailability, "0.000"), session.Framework.Diseases.Length),
-                L(session.Player, "diagnostic-hit", session.LastResolvedRegion, session.LastHitQuality, session.LastHitPosition, Number(session.LastDamageAmount, "0.###")), session.LastCombatStages, .. InteractionLines(session)],
-            EnvironmentLines = !diagnostics ? [] : [sample is null ? L(session.Player, "server-environment-unknown") :
-                L(session.Player, "server-environment-values", Number(sample.AirTemperatureC, "0.00"), Number(sample.RelativeHumidity, "P0"), Number(sample.WindSpeedMps, "0.00")),
-                sample is null ? L(session.Player, "server-environment-location-unknown") :
-                L(session.Player, "server-environment-location-values", Number(sample.RadiantTemperatureC, "0.00"), Number(sample.RoomHeatDeltaC, "0.00"),
-                    Number(sample.RoomVentilation, "P0"), Number(sample.AirPollution, "P0"), Number(sample.EnvironmentalContamination, "P0"))],
-            ClockLines = !diagnostics ? [] : [
-                L(session.Player, "server-clock-callback", Number(session.LastDt, "0.0000"), Number(calendarDelta, "0.000000")),
-                L(session.Player, "server-clock-biological", Number(state.ElapsedBioSeconds, "0.00"), Number(settings.Config.PhysiologySpeed, "0.00"), Number(session.DroppedServerSeconds, "0.000")),
-                L(session.Player, "server-clock-checkpoint", session.LifeGeneration, session.CheckpointSequence)],
-            QualityLines = !diagnostics ? [] : [session.SampleQuality, session.SleepObservationQuality,
-                session.Fault is null ? L(session.Player, "server-no-session-fault") : L(session.Player, "server-session-fault", FaultMessage(session.Player, session.Fault.Value)),
-                L(session.Player, "status-boundary"),
-                .. capabilities.Assignments.Select(a => L(session.Player, "capability", L(session.Player, "cap-" + a.Capability.ToString().ToLowerInvariant()), L(session.Player, "owner-" + a.Owner.ToString().ToLowerInvariant()), a.Provider)),
-                .. this.diagnostics.IntegrationLines]
+            PhysiologyLines = physiologyLines,
+            EnvironmentLines = environmentLines,
+            ClockLines = clockLines,
+            QualityLines = qualityLines
         };
     }
 
     private string[] PanelStatusLines(Session s) =>
-    [
-        L(s.Player, "character-group-function"),
-        L(s.Player, "character-panel-health", PanelNumber(s.Player, s.Player.Entity.WatchedAttributes.GetTreeAttribute("health")?.TryGetFloat("currenthealth"), "0.0"), PanelNumber(s.Player, s.Player.Entity.WatchedAttributes.GetTreeAttribute("health")?.TryGetFloat("maxhealth"), "0.0")),
-        L(s.Player, "character-panel-stamina", Number(s.Framework.Stamina, "P0")),
-        L(s.Player, "character-panel-fatigue", Number(s.Framework.Fatigue, "P0")),
-        L(s.Player, "character-panel-pain", Number(s.Framework.Pain, "P0")),
-        "", L(s.Player, "character-group-fluids"),
-        .. PanelHydrationLines(s),
-        .. InteractionLines(s),
-        "", .. WaterLines(s),
-        "", L(s.Player, "character-group-wounds"),
-        .. PanelWoundLines(s)
-    ];
+        BuildPanelStatusLines(s, PanelHydrationLines(s), InteractionLines(s), WaterLines(s), PanelWoundLines(s));
 
-    private string[] PanelTemperatureLines(Session s)
+    private string[] BuildPanelStatusLines(Session s, string[] hydrationLines, string[] interactionLines,
+        string[] waterLines, string[] woundLines)
     {
-        var wet = s.Player.Entity.WatchedAttributes.TryGetFloat("wetness");
-        var env = s.Environment;
-        return
-        [
-            L(s.Player, "character-panel-core-model", Number(s.State.CoreTemperatureC, "0.00")),
-            L(s.Player, "character-panel-skin-model", Number(s.State.SkinTemperatureC, "0.00")),
-            L(s.Player, "character-panel-feels-like", PanelNumber(s.Player, s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null, "0.0")),
-            L(s.Player, "character-panel-radiant-temperature", PanelNumber(s.Player, s.Environment?.RadiantTemperatureC, "0.0")),
-            L(s.Player, "character-panel-wetness", PanelNumber(s.Player, wet, "P0")),
-            L(s.Player, "character-panel-environment", PanelNumber(s.Player, env?.AirTemperatureC, "0.0"), PanelNumber(s.Player, env?.RelativeHumidity, "P0"), PanelNumber(s.Player, env?.WindSpeedMps, "0.0")),
-            L(s.Player, "character-panel-temperature-source")
-        ];
+        var health = s.Player.Entity.WatchedAttributes.GetTreeAttribute("health");
+        var currentHealth = PanelNumber(s.Player, health?.TryGetFloat("currenthealth"), "0.0");
+        var maximumHealth = PanelNumber(s.Player, health?.TryGetFloat("maxhealth"), "0.0");
+        var stamina = Number(s.Framework.Stamina, "P0");
+        var fatigue = Number(s.Framework.Fatigue, "P0");
+        var pain = Number(s.Framework.Pain, "P0");
+        var key = (currentHealth, maximumHealth, stamina, fatigue, pain,
+            string.Join("\u001e", hydrationLines), string.Join("\u001e", interactionLines),
+            string.Join("\u001e", waterLines), string.Join("\u001e", woundLines));
+        return CachedLines(s, "panel-status", key, () => [
+            L(s.Player, "character-group-function"),
+            L(s.Player, "character-panel-health", currentHealth, maximumHealth),
+            L(s.Player, "character-panel-stamina", stamina),
+            L(s.Player, "character-panel-fatigue", fatigue),
+            L(s.Player, "character-panel-pain", pain),
+            "", L(s.Player, "character-group-fluids"),
+            .. hydrationLines,
+            .. interactionLines,
+            "", .. waterLines,
+            "", L(s.Player, "character-group-wounds"),
+            .. woundLines
+        ]);
     }
 
-    private string[] PanelRecoveryLines(Session s) =>
-    [
-        L(s.Player, "character-panel-stamina", Number(s.Framework.Stamina, "P0")),
-        L(s.Player, "character-panel-fatigue", Number(s.Framework.Fatigue, "P0")),
-        L(s.Player, "character-panel-sleep-pressure", Number(s.State.SleepPressure, "P0")),
-        L(s.Player, "character-panel-rest-state", L(s.Player, s.Player.Entity.WatchedAttributes.GetTreeAttribute("tiredness")?.GetInt("isSleeping") > 0
-            ? "rest-sleeping" : s.ClosedEyeRest != ClosedEyeRestMode.None ? "rest-closed-eye"
-            : IsSeatedRest(s) ? "rest-seated" : "rest-standing")),
-        L(s.Player, s.State.SleepPressure > .7 ? "rest-need-sleep" : s.Framework.Fatigue > .6 ? "rest-need-seat" : "rest-normal"),
-        L(s.Player, "character-panel-rest-hint"),
-        L(s.Player, "character-panel-sleep-state", s.SleepObservationQuality),
-        L(s.Player, "character-panel-diseases", s.Framework.Diseases.Length),
-        L(s.Player, "character-panel-chronic", s.Framework.ChronicEffects.Length),
-        L(s.Player, "character-panel-recovery-source")
-    ];
+    private string[] PanelTemperatureLines(Session s)
+        => BuildPanelTemperatureLines(s, s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null);
+
+    private string[] BuildPanelTemperatureLines(Session s, double? feelsLike)
+    {
+        var env = s.Environment;
+        var core = Number(s.State.CoreTemperatureC, "0.00");
+        var skin = Number(s.State.SkinTemperatureC, "0.00");
+        var equivalent = PanelNumber(s.Player, feelsLike, "0.0");
+        var radiant = PanelNumber(s.Player, env?.RadiantTemperatureC, "0.0");
+        var wet = PanelNumber(s.Player, s.Player.Entity.WatchedAttributes.TryGetFloat("wetness"), "P0");
+        var air = PanelNumber(s.Player, env?.AirTemperatureC, "0.0");
+        var humidity = PanelNumber(s.Player, env?.RelativeHumidity, "P0");
+        var wind = PanelNumber(s.Player, env?.WindSpeedMps, "0.0");
+        var key = (core, skin, equivalent, radiant, wet, air, humidity, wind);
+        return CachedLines(s, "panel-temperature", key, () => [
+            L(s.Player, "character-panel-core-model", core),
+            L(s.Player, "character-panel-skin-model", skin),
+            L(s.Player, "character-panel-feels-like", equivalent),
+            L(s.Player, "character-panel-radiant-temperature", radiant),
+            L(s.Player, "character-panel-wetness", wet),
+            L(s.Player, "character-panel-environment", air, humidity, wind),
+            L(s.Player, "character-panel-temperature-source")
+        ]);
+    }
+
+    private string[] PanelRecoveryLines(Session s)
+    {
+        var sleeping = s.Player.Entity.WatchedAttributes.GetTreeAttribute("tiredness")?.GetInt("isSleeping") > 0;
+        var rest = sleeping ? "rest-sleeping" : s.ClosedEyeRest != ClosedEyeRestMode.None ? "rest-closed-eye"
+            : IsSeatedRest(s) ? "rest-seated" : "rest-standing";
+        var stamina = Number(s.Framework.Stamina, "P0");
+        var fatigue = Number(s.Framework.Fatigue, "P0");
+        var sleep = Number(s.State.SleepPressure, "P0");
+        var advice = s.State.SleepPressure > .7 ? "rest-need-sleep" : s.Framework.Fatigue > .6 ? "rest-need-seat" : "rest-normal";
+        var key = (stamina, fatigue, sleep, rest, advice,
+            s.SleepObservationQuality, s.Framework.Diseases.Length, s.Framework.ChronicEffects.Length);
+        return CachedLines(s, "panel-recovery", key, () => [
+            L(s.Player, "character-panel-stamina", stamina),
+            L(s.Player, "character-panel-fatigue", fatigue),
+            L(s.Player, "character-panel-sleep-pressure", sleep),
+            L(s.Player, "character-panel-rest-state", L(s.Player, rest)),
+            L(s.Player, advice),
+            L(s.Player, "character-panel-rest-hint"),
+            L(s.Player, "character-panel-sleep-state", s.SleepObservationQuality),
+            L(s.Player, "character-panel-diseases", s.Framework.Diseases.Length),
+            L(s.Player, "character-panel-chronic", s.Framework.ChronicEffects.Length),
+            L(s.Player, "character-panel-recovery-source")
+        ]);
+    }
 
     private static string L(IServerPlayer? player, string key, params object[] args) => player is null
         ? LocalizedText.Get("vsslssmod:" + key, args)

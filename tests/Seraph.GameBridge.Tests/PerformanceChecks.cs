@@ -69,6 +69,7 @@ internal static class PerformanceChecks
         Console.WriteLine("PASS bounded concurrent capture, frozen JSON export, lifecycle, scope allocations, protocol round trip");
         PerformanceClientChecks.Run();
         PerformanceServerChecks.Run();
+        SnapshotChecks.Run();
         if (kometPath is null) return;
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(kometPath));
         var debug = assembly.GetType("Komet.Api.KometDebug", true)!;

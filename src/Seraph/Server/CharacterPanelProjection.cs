@@ -20,22 +20,36 @@ internal sealed partial class ServerCoordinator
 
     private string[] PanelNutritionLines(Session s)
     {
-        return [
-            L(s.Player, "nutrition-energy-bars", Number((s.State.GlycogenEnergyKJ + s.State.FatEnergyKJ) / 4.184, "0"),
-                Number((s.Profile.GlycogenCapacityKJ + s.Profile.FatCapacityKJ) / 4.184, "0")),
-            L(s.Player, "nutrition-glycogen-bars", Number(s.State.GlycogenEnergyKJ / 4.184, "0"), Number(s.Profile.GlycogenCapacityKJ / 4.184, "0")),
-            L(s.Player, "nutrition-fat-bars", Number(s.State.FatEnergyKJ / 4.184, "0"), Number(s.Profile.FatCapacityKJ / 4.184, "0")),
-            L(s.Player, "nutrition-gut-energy-bars", Number(s.State.GutEnergyKJ / 4.184, "0"), Number(s.Profile.MaximumGutEnergyKJ / 4.184, "0")),
-            L(s.Player, "nutrition-current-gut", Number(s.Framework.Nutrition.ContentsMassG(s.State.GutWaterL), "0")),
+        var energy = Number((s.State.GlycogenEnergyKJ + s.State.FatEnergyKJ) / 4.184, "0");
+        var capacity = Number((s.Profile.GlycogenCapacityKJ + s.Profile.FatCapacityKJ) / 4.184, "0");
+        var glycogen = Number(s.State.GlycogenEnergyKJ / 4.184, "0");
+        var glycogenCapacity = Number(s.Profile.GlycogenCapacityKJ / 4.184, "0");
+        var fat = Number(s.State.FatEnergyKJ / 4.184, "0");
+        var fatCapacity = Number(s.Profile.FatCapacityKJ / 4.184, "0");
+        var gutEnergy = Number(s.State.GutEnergyKJ / 4.184, "0");
+        var gutCapacity = Number(s.Profile.MaximumGutEnergyKJ / 4.184, "0");
+        var gutMass = Number(s.Framework.Nutrition.ContentsMassG(s.State.GutWaterL), "0");
+        var key = (energy, capacity, glycogen, glycogenCapacity, fat, fatCapacity, gutEnergy, gutCapacity, gutMass);
+        return CachedLines(s, "panel-nutrition", key, () => [
+            L(s.Player, "nutrition-energy-bars", energy, capacity),
+            L(s.Player, "nutrition-glycogen-bars", glycogen, glycogenCapacity),
+            L(s.Player, "nutrition-fat-bars", fat, fatCapacity),
+            L(s.Player, "nutrition-gut-energy-bars", gutEnergy, gutCapacity),
+            L(s.Player, "nutrition-current-gut", gutMass),
             L(s.Player, "nutrition-profile-note")
-        ];
+        ]);
     }
 
-    private string[] PanelHydrationLines(Session s) =>
-    [
-        L(s.Player, "character-panel-usable-water", Number(ReserveDisplay.HydrationG(s.State, s.Profile), "0")),
-        L(s.Player, "character-panel-blood-model", Number(s.State.BloodVolumeL(s.Profile), "0.00"))
-    ];
+    private string[] PanelHydrationLines(Session s)
+    {
+        var hydration = Number(ReserveDisplay.HydrationG(s.State, s.Profile), "0");
+        var blood = Number(s.State.BloodVolumeL(s.Profile), "0.00");
+        var key = (hydration, blood);
+        return CachedLines(s, "panel-hydration", key, () => [
+            L(s.Player, "character-panel-usable-water", hydration),
+            L(s.Player, "character-panel-blood-model", blood)
+        ]);
+    }
 
     private string[] PanelWoundLines(Session s)
     {

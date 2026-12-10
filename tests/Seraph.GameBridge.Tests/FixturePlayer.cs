@@ -13,7 +13,7 @@ internal sealed class FixturePlayer : ServerPlayer, IServerPlayer
     public new IPlayerInventoryManager InventoryManager { get; private set; } = null!;
     public new string PlayerUID { get; private set; } = null!;
     public new string PlayerName => "Fixture";
-    public new string LanguageCode => "zh-cn";
+    public new string LanguageCode { get; set; } = "zh-cn";
     public new IWorldPlayerData WorldData { get; set; } = null!;
     public new BlockSelection CurrentBlockSelection { get; set; } = null!;
     private Dictionary<string, byte[]> Moddata => Data.GetOrCreateValue(this);
@@ -41,6 +41,7 @@ internal sealed class FixturePlayer : ServerPlayer, IServerPlayer
         player.Entity = entity;
         player.PlayerUID = uid;
         player.InventoryManager = inventory;
+        player.LanguageCode = "zh-cn";
         return player;
     }
 }

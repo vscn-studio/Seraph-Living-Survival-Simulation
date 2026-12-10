@@ -786,8 +786,12 @@ internal sealed partial class ServerCoordinator
         return WaterInfoText.Lines(w, (key, args) => L(s.Player, key, args), settings.Config.DrinkServingL);
     }
 
-    private string[] InteractionLines(Session s) => [L(s.Player, "world-bowel-load", Number(s.Interactions.BowelUnits, "0")),
-        L(s.Player, "world-bowel-basis")];
+    private string[] InteractionLines(Session s)
+    {
+        var bowel = Number(s.Interactions.BowelUnits, "0");
+        return CachedLines(s, "interaction", bowel, () => [L(s.Player, "world-bowel-load", bowel),
+            L(s.Player, "world-bowel-basis")]);
+    }
 
     private BodyRegionSnapshot[] BodyRegions(Session s) => BodyRegionIds.Select((region, index) =>
     {

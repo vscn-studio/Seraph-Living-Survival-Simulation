@@ -300,17 +300,26 @@ internal sealed partial class ServerCoordinator
         var hoursPerDay = api.World.Calendar.HoursPerDay;
         var cue = SleepFeedback.Evaluate(state.SleepPressure, frame.Fatigue,
             hoursPerDay > 0 ? api.World.Calendar.TotalHours % hoursPerDay / hoursPerDay * 24 : 12);
-        return [
+        var deficit = Number(waterDeficit, "0.00");
+        var gutWater = Number(state.GutWaterL, "0.00");
+        var stamina = Number(frame.Stamina, "P0");
+        var fatigue = Number(frame.Fatigue, "P0");
+        var sleep = Number(state.SleepPressure, "P0");
+        var pain = Number(frame.Pain, "P0");
+        var circadian = Number(cue.CircadianSleepCue, "P0");
+        var advice = waterDeficit > .8 ? "advice-drink" : frame.Fatigue > .6 || state.SleepPressure > .7 ? "advice-sleep"
+            : frame.Pain > .05 ? "advice-wound" : "advice-stable";
+        var key = (settings.Config.Mode, session.Fault is not null, deficit, gutWater, stamina, fatigue,
+            sleep, frame.Wounds.Length, pain, circadian, advice);
+        return CachedLines(session, "public", key, () => [
             session.Fault is null ? L(session.Player, "public-title") : L(session.Player, "server-summary-paused"),
             L(session.Player, "public-mode", ModeName(session.Player)),
-            L(session.Player, "public-water", Number(waterDeficit, "0.00"), Number(state.GutWaterL, "0.00")),
-            L(session.Player, "public-fatigue", Number(frame.Stamina, "P0"), Number(frame.Fatigue, "P0"), Number(state.SleepPressure, "P0")),
-            L(session.Player, "public-wounds", frame.Wounds.Length, Number(frame.Pain, "P0")),
-            L(session.Player, "public-circadian", Number(cue.CircadianSleepCue, "P0")),
-            L(session.Player, "public-advice", waterDeficit > 0.8 ? L(session.Player, "advice-drink")
-                : frame.Fatigue > 0.6 || state.SleepPressure > 0.7 ? L(session.Player, "advice-sleep")
-                : frame.Pain > 0.05 ? L(session.Player, "advice-wound") : L(session.Player, "advice-stable"))
-        ];
+            L(session.Player, "public-water", deficit, gutWater),
+            L(session.Player, "public-fatigue", stamina, fatigue, sleep),
+            L(session.Player, "public-wounds", frame.Wounds.Length, pain),
+            L(session.Player, "public-circadian", circadian),
+            L(session.Player, "public-advice", L(session.Player, advice))
+        ]);
     }
 
     private TextCommandResult CancelMedical(IServerPlayer? player)

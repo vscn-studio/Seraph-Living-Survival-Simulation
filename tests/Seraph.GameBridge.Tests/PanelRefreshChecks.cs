@@ -80,10 +80,15 @@ internal static class PanelRefreshChecks
         });
         icons = new IconUtil(api);
         var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
+        typeof(SeraphClientBridge).GetField("api", All)!.SetValue(bridge, api);
+        var requests = new List<ClientHello>();
         using var trends = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Client.MetricTrendDisplay", true)!, All, null, [api], null)!;
         typeof(SeraphClientBridge).GetField("<Trends>k__BackingField", All)!.SetValue(bridge, trends);
         typeof(SeraphClientBridge).GetField("channel", All)!.SetValue(bridge,
-            RoutingProxy.Make(typeof(IClientNetworkChannel), (m, _) => m.Name == "get_Connected" ? true : Default(m)));
+            RoutingProxy.Make(typeof(IClientNetworkChannel), (m, a) => {
+                if (m.Name == "SendPacket") requests.Add((ClientHello)a![0]!);
+                return m.Name == "get_Connected" ? true : Default(m);
+            }));
         void Snapshot(ServerSnapshot snapshot)
         {
             typeof(SeraphClientBridge).GetProperty("Snapshot")!.SetValue(bridge, snapshot);
@@ -115,6 +120,7 @@ internal static class PanelRefreshChecks
             dialog.TryOpen(false);
             var timer = Stopwatch.StartNew();
             compose.Invoke(panel, null);
+            Require(requests.Count == 1 && requests[0].RequestPanelDetails, "Opening C did not request panel details.");
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);
             var firstOpen = timer.Elapsed.TotalMilliseconds;
             Require((int)type.GetField("composedImmuneRows", All)!.GetValue(panel)! == 1, "Single disease allocated unused rows.");
@@ -126,6 +132,7 @@ internal static class PanelRefreshChecks
             for (var i = 0; i < 100; i++) refresh.Invoke(panel, null);
             var unchanged = timer.Elapsed.TotalMilliseconds / 100;
             Require(before == uploads && beforeCompositions == compositions, "Same snapshot rebuilt native textures/composers.");
+            Require(requests.Count == 1, "Refreshing an open panel repeated the detail request.");
             for (var i = 0; i < 30; i++) { Snapshot(Data()); refresh.Invoke(panel, null); }
             Require(before == uploads && beforeCompositions == compositions, "Identical new snapshots re-uploaded bars/gut/text.");
 
@@ -196,6 +203,7 @@ internal static class PanelRefreshChecks
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);
             Require(compositions > beforeCompositions, "GUI scale change skipped composition.");
             dialog.TryClose(); before = uploads;
+            Require(requests.Count == 2 && !requests[^1].RequestPanelDetails, "Closing unpinned C retained panel details.");
             Require(dialog.Composers["vsslssmod-character-body"] is null
                 && ((IDictionary)type.GetField("retainedPanels", All)!.GetValue(panel)!).Count == 7,
                 "Closed panel composers were not protected from vanilla ClearComposers.");
@@ -216,6 +224,7 @@ internal static class PanelRefreshChecks
                 .AddDynamicText("", CairoFont.WhiteSmallText(), ElementBounds.Fixed(0, 0, 280, 20), "dyntext").Compose(false);
             before = uploads; beforeCompositions = compositions;
             dialog.TryOpen(false); timer.Restart(); compose.Invoke(panel, null);
+            Require(requests.Count == 3 && requests[^1].RequestPanelDetails, "Reopening C did not resume panel details.");
             var reopen = timer.Elapsed.TotalMilliseconds;
             Require(before == uploads && beforeCompositions == compositions
                 && ((IDictionary)type.GetField("retainedPanels", All)!.GetValue(panel)!).Count == 0,

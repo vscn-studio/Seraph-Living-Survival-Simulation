@@ -13,9 +13,10 @@ internal sealed partial class ServerCoordinator
         Maximum = maximum, Minimum = minimum, Bar = maximum > minimum, Text = text, Detail = detail
     };
 
-    private PanelMetric[] StatusMetrics(Session s)
+    private PanelMetric[] StatusMetrics(Session s) => BuildStatusMetrics(s, HudGauges(s));
+
+    private PanelMetric[] BuildStatusMetrics(Session s, HudGauge[] gauges)
     {
-        var gauges = HudGauges(s);
         var health = gauges.First(g => g.Key == "health");
         var oxygen = gauges.First(g => g.Key == "oxygen");
         var flows = s.Flows;
@@ -67,7 +68,9 @@ internal sealed partial class ServerCoordinator
         ];
     }
 
-    private PanelMetric[] FunctionMetrics(Session s)
+    private PanelMetric[] FunctionMetrics(Session s) => BuildFunctionMetrics(s, RecoveryMetrics(s));
+
+    private PanelMetric[] BuildFunctionMetrics(Session s, PanelMetric[] recoveryMetrics)
     {
         var f = EffectiveFunctions(s);
         var eyesClosed = EyesClosed(s);
@@ -96,7 +99,7 @@ internal sealed partial class ServerCoordinator
             Function("dodgeback", eyesClosed ? 0 : CombatFunctions.FacingDodge(f.Dodge, -1), dodgeReason),
             Function("fatprotection", f.FatDamageReduction, "normal"),
             Function("musclemelee", f.MuscleMeleeBonus, "normal"),
-            RecoveryMetrics(s).First(m => m.Key == "healingrate")
+            recoveryMetrics.First(m => m.Key == "healingrate")
         ];
     }
 
@@ -114,7 +117,10 @@ internal sealed partial class ServerCoordinator
     }
 
     // Environmental and personal thermal metrics share the existing append-only network list.
-    private PanelMetric[] TemperatureMetrics(Session s)
+    private PanelMetric[] TemperatureMetrics(Session s) =>
+        BuildTemperatureMetrics(s, s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null);
+
+    private PanelMetric[] BuildTemperatureMetrics(Session s, double? feelsLike)
     {
         var t = s.Thermal;
         double? Rate(double value) => t.Seconds > 0 ? value : null;
@@ -128,7 +134,7 @@ internal sealed partial class ServerCoordinator
             Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%", detail: PollutionDetail(s, air: false)),
             Metric("coretemp", s.State.CoreTemperatureC, "°C", detail: CoreWarmingDetail(s)),
             Metric("skintemp", s.State.SkinTemperatureC, "°C"),
-            Metric("feelslike", s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null, "°C"),
+            Metric("feelslike", feelsLike, "°C"),
             Metric("radianttemp", s.Environment?.RadiantTemperatureC, "°C"),
             Metric("feversetpoint", DiseaseSyndromes.FeverSetpointC(s.Framework), "°C"),
             ClothingMetric(s),
@@ -242,7 +248,9 @@ internal sealed partial class ServerCoordinator
         return L(s.Player, "disease-recovery-short", Math.Max(0, estimate) / Treatments.Speed(s.Framework, d.Pathogen) / 3600);
     }
 
-    private StatusIconSnapshot[] StatusIcons(Session s)
+    private StatusIconSnapshot[] StatusIcons(Session s) => BuildStatusIcons(s, ClinicalProjection(s));
+
+    private StatusIconSnapshot[] BuildStatusIcons(Session s, ClinicalEffectSnapshot[] clinicalEffects)
     {
         var sleepBand = s.State.SleepPressure switch { >= .95 => "extreme", >= .85 => "high", >= .7 => "moderate", _ => "normal" };
         var bComplex = KnownBurden(s, "bcomplex");
@@ -272,9 +280,9 @@ internal sealed partial class ServerCoordinator
         new() { Key = "soiled", Available = true, Active = s.Framework.Dirtiness >= Sanitation.DirtyThreshold,
             Detail = L(s.Player, "medical-wash-help") + "\n" + DirtinessDetail(s) },
         .. new[] { "dehydration", "hypothermia", "heat-illness", "ketosis", "bone-weakness", "anemia" }.Select(key => new StatusIconSnapshot {
-            Key = key, Available = true, Active = ClinicalProjection(s).Any(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
+            Key = key, Available = true, Active = clinicalEffects.Any(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
                 : e.Key == key),
-            Detail = string.Join("\n", ClinicalProjection(s).Where(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
+            Detail = string.Join("\n", clinicalEffects.Where(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
                 : e.Key == key).Select(e => e.Description)) })
         ];
     }

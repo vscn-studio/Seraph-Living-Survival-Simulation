@@ -88,6 +88,10 @@ public sealed class ClientHello
 {
     [ProtoMember(1)] public int ProtocolVersion { get; set; } = Protocol.Version;
     [ProtoMember(2)] public bool RequestDiagnostics { get; set; }
+    // Older clients omit this field. Keep the default enabled so their panel
+    // continues to receive the complete legacy snapshot projection.
+    [ProtoMember(3), System.ComponentModel.DefaultValue(true)]
+    public bool RequestPanelDetails { get; set; } = true;
 }
 
 [ProtoContract]

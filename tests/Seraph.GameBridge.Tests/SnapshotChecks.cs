@@ -1,0 +1,225 @@
+using System.Collections;
+using System.Reflection;
+using Seraph;
+using Seraph.Application;
+using Seraph.Core.Framework;
+using Seraph.Core.Simulation;
+using Seraph.Core.State;
+using Seraph.Diagnostics;
+using Seraph.Network;
+using Seraph.Server;
+using Vintagestory.API.Common;
+using Vintagestory.API.Server;
+
+internal static class SnapshotChecks
+{
+    private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+    internal static void Run()
+    {
+        foreach (var requested in new[] { false, true })
+        {
+            var hello = RoundTrip(new ClientHello { RequestPanelDetails = requested, RequestDiagnostics = true });
+            Require(hello.RequestPanelDetails == requested && hello.RequestDiagnostics
+                && hello.ProtocolVersion == Protocol.Version, "Panel detail preference changed during protobuf serialization.");
+        }
+        using (var legacy = new MemoryStream([0x08, (byte)Protocol.Version]))
+            Require(ProtoBuf.Serializer.Deserialize<ClientHello>(legacy).RequestPanelDetails,
+                "A legacy hello without the new field disabled panel details.");
+
+        BedRestChecks.InitializeTranslations();
+        var entity = new EntityPlayer { Alive = true };
+        var inventory = (IPlayerInventoryManager)RoutingProxy.Make(typeof(IPlayerInventoryManager), (m, _) =>
+            m.Name == "get_ActiveHotbarSlot" ? new DummySlot() : throw new Exception(m.Name));
+        var player = FixturePlayer.Make(entity, inventory);
+        player.WorldData = (IWorldPlayerData)RoutingProxy.Make(typeof(IWorldPlayerData), (m, _) =>
+            m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : throw new Exception(m.Name));
+        var calendar = RoutingProxy.Make(typeof(IGameCalendar), (m, _) => m.Name switch {
+            "get_HoursPerDay" => (object)24f, "get_TotalHours" => 12d, _ => throw new Exception(m.Name)
+        });
+        var blockReads = 0;
+        var air = new Block { Code = new("game:air"), BlockId = 0 };
+        var accessor = RoutingProxy.Make(typeof(IBlockAccessor), (m, _) => {
+            if (m.Name == "GetBlock") { blockReads++; return air; }
+            throw new Exception(m.Name);
+        });
+        var world = (IServerWorldAccessor)RoutingProxy.Make(typeof(IServerWorldAccessor), (m, _) => m.Name switch {
+            "get_Calendar" => calendar, "get_ElapsedMilliseconds" => 1000L,
+            "get_BlockAccessor" => accessor, "PlayerByUid" => player, _ => throw new Exception(m.Name)
+        });
+        var logger = RoutingProxy.Make(typeof(ILogger), (_, _) => null);
+        var api = (ICoreServerAPI)RoutingProxy.Make(typeof(ICoreServerAPI), (m, _) => m.Name switch {
+            "get_World" => world, "get_Logger" => logger,
+            "GetOrCreateDataPath" => TestArtifacts.DirectoryPath("snapshots"), _ => throw new Exception(m.Name)
+        });
+        entity.World = world;
+        entity.Api = api;
+        entity.WatchedAttributes.SetString("playerUID", player.PlayerUID);
+        var server = new ServerCoordinator(api);
+        var type = typeof(ServerCoordinator);
+        var capabilities = CapabilityRegistry.Create(new(), []);
+        type.GetField("capabilities", All)!.SetValue(server, capabilities);
+        type.GetField("barrier", All)!.SetValue(server, new SideEffectBarrier("survival", capabilities));
+        using var diagnostics = new RuntimeDiagnostics(api, 1);
+        type.GetField("diagnostics", All)!.SetValue(server, diagnostics);
+        var sent = new List<ServerSnapshot>();
+        type.GetField("channel", All)!.SetValue(server,
+            RoutingProxy.Make(typeof(IServerNetworkChannel), (m, a) => {
+                if (m.Name == "SendPacket") { sent.Add((ServerSnapshot)a![0]!); return null; }
+                throw new Exception(m.Name);
+            }));
+        var sessionType = type.GetNestedType("Session", All)!;
+        var session = Activator.CreateInstance(sessionType, All, null, [player], null)!;
+        ((IDictionary)type.GetField("sessions", All)!.GetValue(server)!).Add(player.PlayerUID, session);
+        void Set(string name, object value) => sessionType.GetProperty(name)!.SetValue(session, value);
+        var snapshotMethod = type.GetMethod("Snapshot", All)!;
+        ServerSnapshot Snapshot(bool forceDiagnostics = false) => (ServerSnapshot)snapshotMethod.Invoke(server, [session, forceDiagnostics])!;
+        string[] Lines(string method) => (string[])type.GetMethod(method, All)!.Invoke(server, [session])!;
+        void Hello(ClientHello hello) => type.GetMethod("OnHello", All)!.Invoke(server, [player, RoundTrip(hello)]);
+        var cache = (IDictionary)sessionType.GetProperty("SnapshotTextCache")!.GetValue(session)!;
+        var body = BodyState.Create();
+        var frame = FrameworkState.Create(player.PlayerUID);
+        Set("Environment", EnvironmentSample.Neutral);
+        Set("LastGoodSampleSeconds", 1d);
+        Set("FoodCatalogSent", true);
+
+        Hello(new() { RequestPanelDetails = false });
+        var closed = sent.Single();
+        Require(PanelLines(closed).All(lines => lines.Length == 0)
+            && cache.Count == 2, "Closed panels built or transmitted detail text.");
+        Require(closed.StatusMetrics.Length > 0 && closed.TemperatureMetrics.Length > 0 && closed.RecoveryMetrics.Length > 0
+            && closed.FunctionMetrics.Length > 0 && closed.Nutrients.Length > 0 && closed.Gauges.Length > 0,
+            "Closing panels interrupted HUD or metric trend inputs.");
+        Require(closed.Functions is not null && ReferenceEquals(closed.Functions, closed.Exertion!.Functions)
+            && ReferenceEquals(closed.FunctionMetrics.Single(m => m.Key == "healingrate"),
+                closed.RecoveryMetrics.Single(m => m.Key == "healingrate")), "Snapshot projections were rebuilt for separate consumers.");
+        var closedBlockReads = blockReads;
+        blockReads = 0;
+        Hello(new());
+        var open = sent[^1];
+        Require(PanelLines(open).All(lines => lines.Length > 0), "Legacy/default hello omitted panel details.");
+        Require(blockReads == closedBlockReads && blockReads > 0, "Panel details repeated the world water query.");
+        Require(open.Sequence > closed.Sequence && open.Summary == string.Join("\n", open.PublicLines),
+            "Snapshot sequence or public summary diverged.");
+        var repeated = Snapshot();
+        Require(ReferenceEquals(open.PublicLines, repeated.PublicLines)
+            && ReferenceEquals(open.InteractionLines, repeated.InteractionLines)
+            && PanelLines(open).Where((_, index) => index != 5)
+                .Zip(PanelLines(repeated).Where((_, index) => index != 5), ReferenceEquals).All(same => same),
+            "Unchanged localized text bypassed the session cache.");
+        Require(Serialize(closed).Length < Serialize(open).Length, "Closed-panel snapshot did not reduce serialized payload.");
+        var copy = RoundTrip(closed);
+        Require(PanelLines(copy).All(lines => lines.Length == 0) && copy.StatusMetrics.Length == closed.StatusMetrics.Length,
+            "A compact snapshot lost metric arrays during serialization.");
+
+        Set("WantsPanelDetails", false);
+        Set("WantsDiagnostics", true);
+        Require(!Snapshot(true).CanViewDiagnostics && PanelLines(Snapshot(true)).All(lines => lines.Length == 0),
+            "A non-admin detail request bypassed diagnostic permissions.");
+        player.Administrator = true;
+        var diagnostic = Snapshot();
+        Require(diagnostic.CanViewDiagnostics && diagnostic.DebugValues.Length > 0
+            && PanelLines(diagnostic).All(lines => lines.Length > 0), "Diagnostics omitted the full panel projection.");
+        Set("WantsDiagnostics", false);
+        Require(Snapshot(true).CanViewDiagnostics && PanelLines(Snapshot()).All(lines => lines.Length == 0),
+            "Forced diagnostics changed the persistent detail preference.");
+        player.Administrator = false;
+
+        Set("Interactions", new InteractionState { BowelUnits = 100.49 });
+        var bowel = Lines("InteractionLines");
+        Set("Interactions", new InteractionState { BowelUnits = 100.51 });
+        Require(bowel[0] != Lines("InteractionLines")[0], "Rounded bowel text remained stale across a display boundary.");
+        Set("Interactions", new InteractionState());
+        Set("State", body with { CoreTemperatureC = 37.0049 });
+        var temperature = Lines("PanelTemperatureLines");
+        Set("State", body with { CoreTemperatureC = 37.0051 });
+        Require(temperature[0] != Lines("PanelTemperatureLines")[0], "Temperature cache missed a display rounding boundary.");
+        Set("State", body with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - .00049 });
+        var hydration = Lines("PanelHydrationLines");
+        Set("State", body with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - .00051 });
+        Require(hydration[0] != Lines("PanelHydrationLines")[0], "Hydration cache missed a gram display boundary.");
+
+        foreach (var (lowBody, lowFrame, highBody, highFrame, advice) in new[] {
+            (body with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - .79999 }, frame,
+                body with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - .80001 }, frame, "advice-drink"),
+            (body, frame with { Fatigue = .59999 }, body, frame with { Fatigue = .60001 }, "advice-sleep"),
+            (body with { SleepPressure = .69999 }, frame, body with { SleepPressure = .70001 }, frame, "advice-sleep"),
+            (body, frame with { Pain = .04999 }, body, frame with { Pain = .05001 }, "advice-wound")
+        })
+        {
+            Set("State", lowBody); Set("Framework", lowFrame);
+            var before = Lines("PublicLines");
+            Set("State", highBody); Set("Framework", highFrame);
+            var after = Lines("PublicLines");
+            Require(before[2..6].SequenceEqual(after[2..6]) && before[^1] != after[^1]
+                && after[^1].Contains(LocalizedText.GetL(player.LanguageCode, "vsslssmod:" + advice)),
+                "Advice threshold was hidden by an unchanged rounded cache key: " + advice);
+        }
+        Set("Framework", frame);
+        Set("State", body with { SleepPressure = .69999 });
+        var recovery = Lines("PanelRecoveryLines");
+        Set("State", body with { SleepPressure = .70001 });
+        Require(recovery[2] == Lines("PanelRecoveryLines")[2] && recovery[4] != Lines("PanelRecoveryLines")[4],
+            "Recovery advice did not update at the sleep threshold.");
+
+        Set("State", body with { GlycogenEnergyKJ = 100.24 * 4.184, FatEnergyKJ = 100.24 * 4.184 });
+        var nutrition = Lines("PanelNutritionLines");
+        Set("State", body with { GlycogenEnergyKJ = 100.26 * 4.184, FatEnergyKJ = 100.26 * 4.184 });
+        var energy = Lines("PanelNutritionLines");
+        Require(nutrition[0] != energy[0] && nutrition[1..3].SequenceEqual(energy[1..3]),
+            "Total energy cache missed a sum boundary while individual reserves rounded equally.");
+        Set("Profile", BodyProfile.Default with {
+            GlycogenCapacityKJ = BodyProfile.Default.GlycogenCapacityKJ + 418.4,
+            FatCapacityKJ = BodyProfile.Default.FatCapacityKJ + 418.4,
+            MaximumGutEnergyKJ = BodyProfile.Default.MaximumGutEnergyKJ + 418.4
+        });
+        var capacity = Lines("PanelNutritionLines");
+        Require(energy.Take(4).Zip(capacity.Take(4), (before, after) => before != after).All(changed => changed),
+            "Nutrition cache omitted a profile capacity.");
+        Set("Profile", BodyProfile.Default);
+        Set("State", body);
+        Set("WantsPanelDetails", true);
+        var chinese = Snapshot();
+        player.LanguageCode = "en";
+        var english = Snapshot();
+        Require(chinese.PublicLines[0] != english.PublicLines[0]
+            && chinese.InteractionLines[0] != english.InteractionLines[0]
+            && PanelLines(chinese).Zip(PanelLines(english), (before, after) => before[0] != after[0]).All(changed => changed),
+            "Language changes reused stale localized cache entries.");
+        var slots = cache.Count;
+        for (var i = 0; i < 100; i++)
+        {
+            Set("Interactions", new InteractionState { BowelUnits = i });
+            Lines("InteractionLines");
+        }
+        Require(cache.Count == slots, "Changing text values grew the session cache.");
+
+        using var context = new PerformanceContext(api);
+        context.Start("server", "snapshot-check");
+        Snapshot();
+        var report = context.Stop("snapshot-check")!;
+        foreach (var scope in new[] { "build", "stage.base", "stage.metrics", "stage.panel", "stage.diagnostics", "stage.assemble" })
+            Require(report.Metrics.TryGetValue("vsslssmod:server.snapshot." + scope, out var metric)
+                && metric.Count == 1 && metric.TotalMs >= 0 && metric.AllocatedBytes >= 0,
+                "Snapshot stage missing from the performance capture: " + scope);
+        Console.WriteLine($"PASS snapshot protobuf compatibility, on-demand details, shared projections, bounded localized caches and invalidation, five stage timings; payload {Serialize(open).Length} -> {Serialize(closed).Length} bytes with panels closed");
+    }
+
+    private static string[][] PanelLines(ServerSnapshot snapshot) => [snapshot.PanelStatusLines, snapshot.PanelTemperatureLines,
+        snapshot.PanelNutritionLines, snapshot.PanelRecoveryLines, snapshot.PanelHydrationLines, snapshot.PanelWoundLines];
+
+    private static byte[] Serialize<T>(T value)
+    {
+        using var stream = new MemoryStream();
+        ProtoBuf.Serializer.Serialize(stream, value);
+        return stream.ToArray();
+    }
+
+    private static T RoundTrip<T>(T value)
+    {
+        using var stream = new MemoryStream(Serialize(value));
+        return ProtoBuf.Serializer.Deserialize<T>(stream);
+    }
+
+    private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+}

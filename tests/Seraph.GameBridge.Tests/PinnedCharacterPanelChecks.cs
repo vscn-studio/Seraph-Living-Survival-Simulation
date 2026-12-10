@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Cairo;
 using Seraph.Client;
+using Seraph.Network;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -118,6 +119,13 @@ internal static class PinnedCharacterPanelChecks
             }
             var integrationType = mod.GetType("Seraph.Client.CharacterPanelIntegration", true)!;
             var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
+            var requests = new List<ClientHello>();
+            typeof(SeraphClientBridge).GetField("api", All)!.SetValue(bridge, api);
+            typeof(SeraphClientBridge).GetField("channel", All)!.SetValue(bridge,
+                RoutingProxy.Make(typeof(IClientNetworkChannel), (m, a) => {
+                    if (m.Name == "SendPacket") requests.Add((ClientHello)a![0]!);
+                    return m.Name == "get_Connected" ? true : Default(m);
+                }));
             using var integration = (IDisposable)Activator.CreateInstance(integrationType, api, bridge)!;
             var character = new CharacterFixture(api);
             loaded.Add(character);
@@ -131,6 +139,7 @@ internal static class PinnedCharacterPanelChecks
             foreach (var invalid in new[] { "playercharacter", "environment", "vsslssmod-character-environment", "thirdparty", "vsslssmod-character-status" })
                 toggle.Invoke(integration, [invalid]);
             Require(pins.Count == 0, "Foreign or vanilla composer accepted pin.");
+            Require(requests.Count == 0, "Closed unpinned panels requested details.");
 
             foreach (var locale in new[] { "en", "zh-cn" })
             foreach (var scale in new[] { 1f, 1.5f, 2f })
@@ -168,12 +177,16 @@ internal static class PinnedCharacterPanelChecks
                 export = $"{output}/{locale}-{width}-scale{scale:0.0}-on.png";
                 title.OnMouseDown(api, Mouse(EnumMouseButton.Left)); title.OnMouseUp(api, Mouse(EnumMouseButton.Left));
                 Require(pins.SetEquals([keys[0]]) && (bool)canRender.Invoke(integration, null)!, "Left click did not pin closed-C panel.");
+                Require(requests[^1].RequestPanelDetails, "Pinning did not request panel details.");
+                var requestCount = requests.Count;
                 character.TryOpen(false);
                 Require(!(bool)canRender.Invoke(integration, null)!, "Pinned panel renders twice while C is open.");
                 character.TryClose();
                 Require((bool)canRender.Invoke(integration, null)!, "Closing C lost pin.");
+                Require(requests.Count == requestCount, "Closing C with a pin changed the detail request.");
                 toggle.Invoke(integration, [keys[0]]);
                 Require(pins.Count == 0 && !(bool)canRender.Invoke(integration, null)!, "Unpin retained HUD drawing.");
+                Require(!requests[^1].RequestPanelDetails, "Removing the final closed-panel pin retained details.");
                 // Native three-line menu and drag still operate independently from pinning.
                 var nativeMenu = typeof(GuiElementDialogTitleBar).GetField("listMenu", All)!.GetValue(title)!;
                 title.OnMouseUp(api, Mouse(EnumMouseButton.Left, title.Bounds.absX + title.Bounds.OuterWidth - 45 * scale));
@@ -218,6 +231,7 @@ internal static class PinnedCharacterPanelChecks
             Require(probes.All(p => !p.Disposed), "Unpin disposed native-owned composers.");
             toggle.Invoke(integration, [keys[2]]);
             integrationType.GetMethod("OnLeaveWorld", All)!.Invoke(integration, null);
+            Require(!requests[^1].RequestPanelDetails, "Leaving the world retained the panel detail request.");
             Require(pins.Count == 0 && integrationType.GetField("pinnedHud", All)!.GetValue(integration) is null
                 && probes.Take(6).All(p => p.Disposed) && !probes[6].Disposed && probes[7].Disposed,
                 "World leave leaked pin/composers or disposed vanilla window.");

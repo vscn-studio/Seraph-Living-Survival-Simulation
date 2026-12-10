@@ -32,6 +32,7 @@ internal sealed partial class CharacterPanelIntegration
         // Never accept vanilla, third-party, or obsolete composer keys.
         if (!PinnableKeys.Contains(key, StringComparer.Ordinal)) return;
         if (!pinnedPanels.Remove(key)) pinnedPanels.Add(key);
+        bridge.SetPanelDetailsRequested(pinnedPanels.Count > 0 || dialog is not null && ((GuiDialog)dialog).IsOpened());
         UpdatePinnedHud();
     }
 
@@ -54,6 +55,7 @@ internal sealed partial class CharacterPanelIntegration
             retainedPanels[key] = composer;
             ((GuiDialog)dialog).Composers.Remove(key);
         }
+        bridge.SetPanelDetailsRequested(pinnedPanels.Count > 0);
     }
 
     private void RenderPinnedPanels(float dt, bool finalize)

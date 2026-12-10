@@ -241,13 +241,16 @@ internal sealed partial class ServerCoordinator
     }
 
     private ExertionState ExertionProjection(Session s)
+        => BuildExertionProjection(s, ActionFunctions(s.Player.Entity));
+
+    private ExertionState BuildExertionProjection(Session s, FunctionSnapshot? functions)
     {
         var credits = s.WorkAcknowledgements.Settle(ServerSeconds);
         return new() { Sequence = ++s.ExertionSequence, Life = s.ExertionLife,
             Acknowledged = s.WorkAcknowledgements.Acknowledged, Credits = credits,
             Stamina = s.Framework.Stamina, Lactate = s.Framework.Blood.LactateG,
             Capacity = BloodCirculation.LactateCapacityG(s.State, s.Profile),
-            Endurance = Exertion.StaminaCapacity(EffectiveFunctions(s).LaborEndurance, s.Framework.Nutrition), Functions = ActionFunctions(s.Player.Entity), Exhausted = s.SprintExhausted,
+            Endurance = Exertion.StaminaCapacity(EffectiveFunctions(s).LaborEndurance, s.Framework.Nutrition), Functions = functions, Exhausted = s.SprintExhausted,
             RecoveryStage = (int)s.Framework.ExertionRecoveryStage, RecoveryPolicyVersion = 1,
             JumpCooldownRemainingSeconds = s.JumpCooldownRemaining,
             ExhaustedJumpCooldownSeconds = settings.Config.Exertion.ExhaustedJumpCooldownSeconds,
