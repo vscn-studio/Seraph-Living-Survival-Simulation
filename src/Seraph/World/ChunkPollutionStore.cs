@@ -100,6 +100,13 @@ internal sealed partial class ChunkPollutionStore : IDisposable
     private readonly Dictionary<int, (bool Animal, bool Biological)> animalTypes = new();
     private Scan? scan;
     private IEnumerator<bool>? simulationWork;
+    private IEnumerator<KeyValuePair<long, IServerChunk>>? reconcileWork;
+    private IEnumerator<KeyValuePair<PollutionChunk, Column>>? reconcileColumns;
+    private IEnumerator<KeyValuePair<int, IWorldChunk>>? reconcileColumnChunks;
+    private readonly List<PollutionChunk> reconcileEmptyColumns = new();
+    private PollutionChunk reconcileColumnKey;
+    private Column? reconcileColumn;
+    private long reconcileStrideZ, reconcileStrideY;
     private long reconcileAt;
     private bool disposed;
     private int classifiedCount;
@@ -197,7 +204,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         }
         // Loaded/unloaded events maintain normal columns. A slow reconciliation covers
         // startup and dimension-specific loaders without cloning the world's list every tick.
-        if (now >= reconcileAt) { Reconcile(now); reconcileAt = now + 60000; }
+        if (now >= reconcileAt && Reconcile(now)) reconcileAt = now + 60000;
         Simulate(now);
         var watch = Stopwatch.StartNew();
         var budget = 8192;
@@ -235,41 +242,124 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         captureDue.Enqueue((key, column), at);
     }
 
-    private void Reconcile(long now)
+    private bool Reconcile(long now)
     {
         using var timing = reconcileProbe.Measure(api);
-        // Derive strides through the API, including the engine's dimension encoding.
-        var strideZ = api.WorldManager.ChunkIndex3D(0, 0, 1);
-        var strideY = api.WorldManager.ChunkIndex3D(0, 1, 0);
-        if (strideZ <= 0 || strideY <= 0) return;
-        var present = new HashSet<PollutionChunk>();
-        var loaded = api.WorldManager.AllLoadedChunks;
-        foreach (var pair in loaded)
+        if (reconcileWork is null && reconcileColumns is null)
         {
-            if (pair.Value.Disposed) continue;
-            var encodedY = (int)(pair.Key / strideY);
-            var key = new PollutionChunk((int)(pair.Key % strideZ), (int)(pair.Key % strideY / strideZ), encodedY / 1024);
-            present.Add(key);
-            if (!columns.TryGetValue(key, out var column))
+            // Derive strides through the API, including the engine's dimension encoding.
+            reconcileStrideZ = api.WorldManager.ChunkIndex3D(0, 0, 1);
+            reconcileStrideY = api.WorldManager.ChunkIndex3D(0, 1, 0);
+            if (reconcileStrideZ <= 0 || reconcileStrideY <= 0) return true;
+            reconcileWork = api.WorldManager.AllLoadedChunks.GetEnumerator();
+        }
+        // Reconciliation is a recovery path for missed load events, so spread it
+        // across ticks instead of synchronously walking every loaded chunk.
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            if (reconcileWork is { } work)
             {
-                columns[key] = column = new();
-                simulationDue.Enqueue((key, column), now);
-                Schedule(key, column, now);
+                for (var visited = 0; visited < 128 && watch.Elapsed.TotalMilliseconds < 1; visited++)
+                {
+                    if (!work.MoveNext())
+                    {
+                        work.Dispose();
+                        reconcileWork = null;
+                        reconcileColumns = columns.GetEnumerator();
+                        return false;
+                    }
+
+                    var pair = work.Current;
+                    if (pair.Value.Disposed) continue;
+                    var encodedY = (int)(pair.Key / reconcileStrideY);
+                    var key = new PollutionChunk((int)(pair.Key % reconcileStrideZ),
+                        (int)(pair.Key % reconcileStrideY / reconcileStrideZ), encodedY / 1024);
+                    if (!columns.TryGetValue(key, out var column))
+                    {
+                        columns[key] = column = new();
+                        simulationDue.Enqueue((key, column), now);
+                        Schedule(key, column, now);
+                    }
+                    var y = encodedY % 1024;
+                    if (!column.Chunks.TryGetValue(y, out var old) || !ReferenceEquals(old, pair.Value))
+                    {
+                        column.Chunks[y] = pair.Value;
+                        column.Revision++;
+                        column.EcologyDirty = true;
+                        if (column.Due > now) Schedule(key, column, now);
+                    }
+                }
+
+                return false;
             }
-            var y = encodedY % 1024;
-            if (!column.Chunks.TryGetValue(y, out var old) || !ReferenceEquals(old, pair.Value))
-            { column.Chunks[y] = pair.Value; column.Revision++; column.EcologyDirty = true;
-                if (column.Due > now) Schedule(key, column, now); }
+
+            var loaded = api.WorldManager.AllLoadedChunks;
+            for (var visited = 0; visited < 128 && watch.Elapsed.TotalMilliseconds < 1; visited++)
+            {
+                if (reconcileColumnChunks is null)
+                {
+                    if (reconcileColumns is null)
+                    {
+                        if (reconcileEmptyColumns.Count == 0) return true;
+                        var staleKey = reconcileEmptyColumns[^1];
+                        reconcileEmptyColumns.RemoveAt(reconcileEmptyColumns.Count - 1);
+                        if (columns.TryGetValue(staleKey, out var stale) && stale.Chunks.Count == 0)
+                        {
+                            Persist(stale);
+                            columns.Remove(staleKey);
+                        }
+                        continue;
+                    }
+                    if (!reconcileColumns.MoveNext())
+                    {
+                        reconcileColumns.Dispose();
+                        reconcileColumns = null;
+                        continue;
+                    }
+                    reconcileColumnKey = reconcileColumns.Current.Key;
+                    reconcileColumn = reconcileColumns.Current.Value;
+                    reconcileColumnChunks = reconcileColumn.Chunks.GetEnumerator();
+                }
+
+                if (!reconcileColumnChunks.MoveNext())
+                {
+                    reconcileColumnChunks.Dispose();
+                    reconcileColumnChunks = null;
+                    if (reconcileColumn!.Chunks.Count == 0) reconcileEmptyColumns.Add(reconcileColumnKey);
+                    continue;
+                }
+
+                var chunk = reconcileColumnChunks.Current;
+                var index = api.WorldManager.ChunkIndex3D(reconcileColumnKey.X,
+                    chunk.Key + reconcileColumnKey.Dimension * 1024, reconcileColumnKey.Z);
+                if (chunk.Value.Disposed || !loaded.TryGetValue(index, out var liveChunk)
+                    || !ReferenceEquals(liveChunk, chunk.Value))
+                {
+                    reconcileColumn!.Chunks.Remove(chunk.Key);
+                    reconcileColumn.Revision++;
+                    reconcileColumn.EcologyDirty = true;
+                }
+            }
         }
-        foreach (var key in columns.Keys.ToArray())
+        catch (InvalidOperationException)
         {
-            if (!present.Contains(key)) { Persist(columns[key]); columns.Remove(key); continue; }
-            var column = columns[key];
-            foreach (var y in column.Chunks.Where(p => p.Value.Disposed
-                || !loaded.TryGetValue(api.WorldManager.ChunkIndex3D(key.X, p.Key + key.Dimension * 1024, key.Z), out var liveChunk)
-                || !ReferenceEquals(liveChunk, p.Value)).Select(p => p.Key).ToArray())
-            { column.Chunks.Remove(y); column.Revision++; column.EcologyDirty = true; }
+            // Chunk loading can mutate the dictionary between tick slices. Load
+            // events already maintain those entries, so retry the recovery pass.
+            ResetReconciliation();
+            reconcileAt = now + 1000;
+            return false;
         }
+        return false;
+    }
+
+    private void ResetReconciliation()
+    {
+        reconcileWork?.Dispose(); reconcileWork = null;
+        reconcileColumns?.Dispose(); reconcileColumns = null;
+        reconcileColumnChunks?.Dispose(); reconcileColumnChunks = null;
+        reconcileColumn = null;
+        reconcileEmptyColumns.Clear();
     }
 
     internal void Invalidate(BlockPos pos)
@@ -1025,5 +1115,6 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         api.Event.OnEntitySpawn -= OnSourceEntity; api.Event.OnEntityDespawn -= OnSourceDespawn;
         api.Event.OnEntityDeath -= OnSourceDeath;
         columns.Clear(); captureDue.Clear(); simulationDue.Clear(); scan = null;
+        ResetReconciliation();
         pondWork?.Dispose(); pondWork = null; simulationWork?.Dispose(); simulationWork = null; }
 }

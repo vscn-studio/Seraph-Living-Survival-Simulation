@@ -2,8 +2,11 @@
 param([string]$ModsPath = 'C:\Users\29596\AppData\Roaming\MVL\Modpack\测试服务器\Mods')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$allowed = 'C:\Users\29596\AppData\Roaming\MVL\Modpack\测试服务器\Mods'
-if ([IO.Path]::GetFullPath($ModsPath).TrimEnd('\') -ine $allowed) { throw 'Release deployment is restricted to 测试服务器.' }
+$allowedPaths = @(
+    'C:\Users\29596\AppData\Roaming\MVL\Modpack\测试服务器\Mods',
+    'D:\MVL\Modpack\测试服务器\Mods'
+)
+if ([IO.Path]::GetFullPath($ModsPath).TrimEnd('\') -notin $allowedPaths) { throw 'Release deployment is restricted to 测试服务器.' }
 $packages = Join-Path $root 'artifacts'
 $manifest = Get-Content -LiteralPath (Join-Path $packages 'build-manifest.json') -Raw | ConvertFrom-Json
 $version = (Get-Content -LiteralPath (Join-Path $root 'modinfo.json') -Raw | ConvertFrom-Json).version

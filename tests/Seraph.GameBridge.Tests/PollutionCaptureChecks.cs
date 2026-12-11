@@ -551,6 +551,24 @@ internal static class PollutionCaptureChecks
         Require(Call(store, "Get", pos) is null && ((PollutionLoad)Call(store, "LoadAt", pos)!).Fecal == 0,
             "Unloaded chunks still contributed active pollution.");
         Require(reads == beforeLookup, "Unloaded inspection accessed chunk blocks.");
+        disposed = false;
+        for (var i = 0; i < 300; i++) loaded[i] = (IServerChunk)chunk;
+        var reconciledColumns = (IDictionary)Field(store, "columns")!;
+        Require(!(bool)Call(store, "Reconcile", now)! && reconciledColumns.Count <= 128,
+            "Loaded-chunk recovery scanned more than one bounded batch in a callback.");
+        var reconciliationComplete = false;
+        for (var i = 0; i < 100 && !reconciliationComplete; i++)
+            reconciliationComplete = (bool)Call(store, "Reconcile", now)!;
+        Require(reconciliationComplete && reconciledColumns.Count == 300,
+            "Incremental loaded-chunk recovery did not finish across callbacks.");
+        loaded.Clear();
+        reconciliationComplete = false;
+        for (var i = 0; i < 100 && !reconciliationComplete; i++)
+            reconciliationComplete = (bool)Call(store, "Reconcile", now)!;
+        Require(reconciliationComplete && reconciledColumns.Count == 0,
+            "Incremental stale-chunk cleanup did not finish across callbacks.");
+        disposed = true;
+        Console.WriteLine("PASS loaded-chunk recovery and stale cleanup stay within 128 entries per callback");
         store.Dispose();
         Require(hooks.Count == 0, "Pollution event handlers leaked after disposal.");
         Console.WriteLine("PASS native chunk pollution capture: bounded batches, empty containers, canopy, cached lookup, dimension, persistence, map roundtrip and load/unload events");
