@@ -6,9 +6,8 @@ using Seraph.Core.Simulation;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 using Vintagestory.API.Util;
-using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
-using System.Reflection;
+using Seraph.World;
 
 namespace Seraph.Server;
 
@@ -16,7 +15,7 @@ internal sealed partial class ServerCoordinator
 {
     private void NotifySleepDanger(Session s, BodyState body, FrameworkState frame)
     {
-        if (s.Player.Entity.MountedOn is not BlockEntityBed
+        if (!s.GroundSleeping && s.Player.Entity.MountedOn is not BlockEntityBed
             || s.Player.Entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping != true) return;
         // Warn once for each newly appearing risk. Bed rest and the calendar keep running.
         var risks = SleepRisks(s, body, frame);
@@ -31,8 +30,12 @@ internal sealed partial class ServerCoordinator
         if (paused || tired.entity.World?.Side != EnumAppSide.Server
             || tired.entity is not EntityPlayer { Player: IServerPlayer player } entity
             || !Current(player, out var s)) return;
+        // Vanilla uses the remaining tiredness as a bed timer. Give each admitted sleeper
+        // the bed's normal full window even if the unrelated vanilla meter was empty.
+        if (tired.IsSleeping && entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity))
+            tired.Tiredness = api.World.Calendar.HoursPerDay / 2;
         s.SleepTimeline.Observe(api.World.Calendar.TotalHours, tired.IsSleeping,
-            tired.IsSleeping ? EstimateBedQuality(entity) : 1);
+            tired.IsSleeping ? SleepingSurface(s) : 1);
         if (!tired.IsSleeping) s.SleepDangerMask = 0;
     }
 
@@ -40,7 +43,7 @@ internal sealed partial class ServerCoordinator
     {
         var entity = s.Player.Entity;
         var sleeping = entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
-        s.SleepTimeline.Reset(sleeping, sleeping ? EstimateBedQuality(entity) : 1);
+        s.SleepTimeline.Reset(sleeping, sleeping ? SleepingSurface(s) : 1);
     }
 
     private void RestoreNativeTiredness(Session s)
@@ -75,21 +78,13 @@ internal sealed partial class ServerCoordinator
         | (frame.Vitals.Health < s.Framework.Vitals.Health || settings.Config.EnableClinicalEffects
             && ClinicalEffects.DamagePerSecond(frame, body, s.Profile, true) > 0 ? 32 : 0);
 
-    private void ProjectSleep(Session s)
-    {
-        if (!OwnsPhysiology(s.Player.Entity)) return;
-        if (s.Player.Entity.GetBehavior<EntityBehaviorTiredness>() is not { } tired) return;
-        if (!tired.IsSleeping) s.SleepDangerMask = 0;
-        else NotifySleepDanger(s, s.State, s.Framework);
-    }
-
     private Seraph.Network.BedRestSnapshot? ProjectBedRest(Session s)
     {
         // A tooltip is a read-only estimate, also useful in creative mode where physiology is frozen.
         if (s.Environment is null) return null;
         var condition = PlayerCondition.Evaluate(s.Framework, s.State, s.Profile);
         return new() {
-            EnvironmentEfficiency = EstimateSleepQuality(s.Player.Entity, s.Environment, 1)
+            EnvironmentEfficiency = SleepEnvironment(s)
                 * (1 - .2 * Treatments.Pain(s.Framework, BloodCirculation.LactateCapacityG(s.State, s.Profile)))
                 * (1 - .2 * Treatments.ComplaintSeverity(s.Framework, "dermatitis")),
             TreatmentSupport = Treatments.SleepQuality(s.Framework, 0),
@@ -118,7 +113,7 @@ internal sealed partial class ServerCoordinator
             DigestionGPerHour = settings.Config.DigestionGPerGameHour, Digestion = settings.Config.Digestion,
             Nutrition = diet, BowelTransitRoomG = Math.Max(0, BowelSettlement.MaximumPendingG - s.Interactions.PendingBowelUnits),
             ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed,
-            SleepQuality = sleeping ? Treatments.SleepQuality(frame, EstimateSleepQuality(s.Player.Entity, s.Environment!, bed)
+            SleepQuality = sleeping ? Treatments.SleepQuality(frame, bed * SleepEnvironment(s)
                 * (1 - .2 * Treatments.Pain(frame, BloodCirculation.LactateCapacityG(body, s.Profile))) * (1 - .2 * Treatments.ComplaintSeverity(frame, "dermatitis"))) : 0,
             SleepPressureRiseSeconds = settings.Config.SleepPressureRiseSeconds,
             SleepPressureRecoverySeconds = settings.Config.SleepPressureRecoverySeconds
@@ -218,59 +213,14 @@ internal sealed class NativeCalendarBridge : IDisposable
                 postfix: new(typeof(NativeCalendarBridge), nameof(Adjusted)));
         harmony.Patch(AccessTools.PropertySetter(typeof(EntityBehaviorTiredness), nameof(EntityBehaviorTiredness.IsSleeping)),
             postfix: new(typeof(NativeCalendarBridge), nameof(SleepChanged)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockBed), nameof(BlockBed.OnBlockInteractStart)),
-            prefix: new(typeof(NativeCalendarBridge), nameof(AdmitSleepPressure)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), nameof(ModSleeping.WakeAllPlayers)),
+            postfix: new(typeof(NativeCalendarBridge), nameof(WakeGroundSleepers)));
     }
     private static void Adjusted() => coordinator?.ResetCalendarBaseline();
     private static void SleepChanged(EntityBehaviorTiredness __instance) => coordinator?.ObserveNativeSleep(__instance);
-    private static bool AdmitSleepPressure(BlockBed __instance, IWorldAccessor world, IPlayer byPlayer,
-        BlockSelection blockSel, ref bool __result)
+    private static void WakeGroundSleepers(ModSleeping __instance, ICoreAPI ___api)
     {
-        if (world.Side != EnumAppSide.Server || byPlayer.Entity is not EntityPlayer entity
-            || entity.GetBehavior("tiredness") is not EntityBehaviorTiredness { Tiredness: <= 8f }
-            || coordinator?.AllowsBedWithoutNativeTiredness(entity) != true) return true;
-
-        // Keep vanilla's access, occupancy and temporal-storm gates intact. Only take over
-        // after those conditions are satisfied, skipping its native tiredness threshold.
-        if (!world.Claims.TryAccess(byPlayer, blockSel.Position, EnumBlockAccessFlags.Use))
-        { __result = false; return false; }
-        var opposite = BlockFacing.FromCode(__instance.LastCodePart()).Opposite;
-        var bedPosition = __instance.LastCodePart(1) == "feet"
-            ? blockSel.Position.AddCopy(opposite) : blockSel.Position;
-        if (world.BlockAccessor.GetBlockEntity(bedPosition) is not BlockEntityBed bed
-            || bed.MountedBy is not null) { __result = false; return false; }
-        if (NativeTemporalStormSleepSetting(world) == 0
-            && TemporalStormActive(world))
-            return true;
-        __result = entity.TryMount(bed);
-        return false;
-    }
-    private static int NativeTemporalStormSleepSetting(IWorldAccessor world)
-    {
-        var config = typeof(IWorldAccessor).GetProperty("Config")?.GetValue(world);
-        var getString = config?.GetType().GetMethod("GetString", [typeof(string), typeof(string)]);
-        var raw = getString?.Invoke(config, ["temporalStormSleeping", "0"]) as string;
-        return int.TryParse(raw, out var value) ? value : 0;
-    }
-    private static bool TemporalStormActive(IWorldAccessor world)
-    {
-        // Avoid importing the optional SkiaSharp-backed property signature at compile time.
-        var type = AccessTools.TypeByName("Vintagestory.GameContent.SystemTemporalStability");
-        if (type is null) return false;
-        var getter = world.Api.ModLoader.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .FirstOrDefault(method => method.Name == "GetModSystem" && method.IsGenericMethodDefinition
-                && method.GetParameters().Length == 0);
-        if (getter is null) return false;
-        var system = getter.MakeGenericMethod(type).Invoke(world.Api.ModLoader, null);
-        if (system is null) return false;
-        var value = system.GetType().GetProperty("StormStrength", BindingFlags.Instance | BindingFlags.Public)
-            ?.GetValue(system);
-        return value switch
-        {
-            float strength => strength > 0f,
-            double strength => strength > 0d,
-            _ => false
-        };
+        if (___api.Side == EnumAppSide.Server) coordinator?.WakeGroundSleepers();
     }
     public void Dispose() { harmony.UnpatchAll("vsslssmod.calendar"); coordinator = null; }
 }

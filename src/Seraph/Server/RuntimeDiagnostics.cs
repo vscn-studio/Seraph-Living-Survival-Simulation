@@ -103,7 +103,7 @@ internal sealed class RuntimeDiagnostics : IDisposable
             new("smoke-dose-integration", active && config.EnableClinicalEffects, 0, active && config.EnableClinicalEffects && MeasuredSmokeAdapter.AnyReady,
                 "Real Smoke eye-cylinder plume sample gates smoke and gas exposure; absent/failed sample pauses new gas dose; native asphyxia remains external"),
             new("bed-rest-settlement", active, 0, active,
-                "native bed lifecycle and calendar settlement; Comfy Beds exact-package gameplay acceptance untested")
+                "Seraph sleep admission, native bed and ground sleep votes, calendar settlement; Comfy Beds exact-package gameplay acceptance untested")
         ];
     }
 

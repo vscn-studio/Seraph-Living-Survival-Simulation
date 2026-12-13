@@ -686,7 +686,7 @@
     "Status": "untested",
     "Scope": "target",
     "IntegrationDomains": "sleep-time-storage",
-    "SeraphHandling": "Preserve native bed mounting, eligibility, sleep acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock.",
+    "SeraphHandling": "Use Seraph sleep need and environmental comfort for survival beds. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock.",
     "CapabilityOwner": "Bed/calendar and storage mod own sleep acceleration and spoilage; Seraph owns its recovery ledger.",
     "Acceptance": "Different multiplayer sleep ratios, interrupted rest, wake/disconnect/reconnect and offline food; no instant recovery, duplicate calendar settlement or duplicate spoilage.",
     "Dependencies": {
@@ -1606,7 +1606,7 @@
       "sleep-time-storage",
       "world-content-specific"
     ],
-    "SeraphHandling": "Preserve native bed mounting, eligibility, sleep acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock. Preserve each mod's item, block, recipe, permission and persistence behavior. Seraph reads explicit native server properties where a physiology input exists; otherwise the content remains non-physiological and does not create guessed state.",
+    "SeraphHandling": "Use Seraph sleep need and environmental comfort for survival beds. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock. Preserve each mod's item, block, recipe, permission and persistence behavior. Seraph reads explicit native server properties where a physiology input exists; otherwise the content remains non-physiological and does not create guessed state.",
     "CapabilityOwner": "Bed/calendar and storage mod own sleep acceleration and spoilage; Seraph owns its recovery ledger. Content mod owns its world and inventory behavior; Seraph owns only verified physiology inputs.",
     "Acceptance": "Different multiplayer sleep ratios, interrupted rest, wake/disconnect/reconnect and offline food; no instant recovery, duplicate calendar settlement or duplicate spoilage. Use, craft, place/remove, save/reload and interact with representative content; verify no duplicate debit, lost metadata, permission bypass or unsolicited physiology effect.",
     "Dependencies": {

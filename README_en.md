@@ -1,21 +1,22 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.13** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.14** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.13.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.13.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.14.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.14.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.13 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Seraph 1.0.14 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
+| Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
 | Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
 | Cottage Industry 1.4.1 | Water treatment | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Herbal Infusions 1.32.4 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Other herbs keep their existing effects. |
@@ -41,6 +42,16 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 
 The standard temperature range for drinking and bathing is -20 to 50°C. Cold drinks may cause stomach injury, water above 60°C causes heat injury, and burns should be cooled promptly with water between -5 and 26°C.
 
+## Sleep and comfort
+
+In survival, higher sleep pressure, fatigue or sleep debt makes falling asleep easier. Vanilla tiredness no longer blocks bed use. Bed occupancy, claims and temporal storm rules still apply.
+
+- **Ground sleep** — Stand still and press `K` to lie down. After about 3 real seconds in suitable conditions you fall asleep. Otherwise you rest with your eyes closed. Press `K` again, move or take damage to get up. Ground sleep lasts up to 8 game hours and can end earlier when rested.
+- **World acceleration** — Bed and ground sleepers both count. In multiplayer, everyone included in the vanilla sleep check must be asleep. Sit with `G` before pressing `K` to stay awake.
+- **Surfaces** — Beds usually offer better support. Look at a bed to preview sleep quality and hourly recovery. Ground comfort decreases from cloth or carpet to soil, sand, wood, ordinary surfaces, stone and gravel paths. Ice, snow and metal are even less comfortable.
+- **Changing conditions** — Choose a dim, dry, ventilated spot at a comfortable temperature. Heat, cold, bright light, direct sun, dampness and pollution reduce comfort. Rain exposure, immersion or very low comfort can prevent sleep or wake you.
+- **Recovery** — Higher sleep quality speeds recovery of sleep pressure, fatigue, sleep debt and stamina. Above 70% sleep pressure, sleep debt builds up and can slow stamina recovery by up to 10%. Hover over sleep pressure to check your debt. Only sleep pays it down.
+
 ## Controls
 
 | Action | Key or method |
@@ -50,7 +61,8 @@ The standard temperature range for drinking and bathing is -20 to 50°C. Cold dr
 | Open nutrition handbook | Meat icon in the Civilization Core menu |
 | Drink from a water source | Hold `Shift + Right Mouse Button` on the source for about 3 seconds |
 | Apply pressure to stop bleeding | Hold `P` |
-| Rest with eyes closed | `K` |
+| Lie down to sleep or get up | `K` |
+| Rest seated without sleeping | Sit with `G`, then press `K` |
 | Defecate | `Shift + V` |
 | Cancel a care action | `/vsslssmod cancel` |
 

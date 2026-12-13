@@ -134,6 +134,7 @@ public sealed record FrameworkState
     public double ChemicalBurden { get; init; }
     /// <summary>Sleep surface support; retained as a gameplay quality signal.</summary>
     public double BedQuality { get; init; } = .8;
+    public double SleepDebt { get; init; }
     public double SleepEfficiency { get; init; } = 1;
     public double EnvironmentNoise { get; init; }
     public double LastActivityPowerW { get; init; }
@@ -211,7 +212,7 @@ public sealed record FrameworkState
             || !BodyProfile.In(NutritionTrend, 0, 1) || !BodyProfile.In(ImmuneReserve, 0, 1)
             || !BodyProfile.In(SmokeDose, 0, SmokeInhalation.MaximumDose) || !BodyProfile.In(AirPollution, 0, 1) || !BodyProfile.In(BedQuality, 0, 1)
             || !BodyProfile.In(CarbonMonoxideBurden, 0, 1) || !BodyProfile.In(ToxicBurden, 0, 1) || !BodyProfile.In(ChemicalBurden, 0, 1)
-            || !BodyProfile.In(SleepEfficiency, 0, 1) || !BodyProfile.In(EnvironmentNoise, 0, 1)
+            || !BodyProfile.In(SleepDebt, 0, 1) || !BodyProfile.In(SleepEfficiency, 0, 1) || !BodyProfile.In(EnvironmentNoise, 0, 1)
             || !BodyProfile.In(OxygenAvailability, 0, 1)
             || !BodyProfile.In(PerfusionTrend, 0, 1) || !BodyProfile.In(LastActivityPowerW, 0, 2000)
             || !BodyProfile.In(BreathDemandPerMinute, 0, 120)) return "Invalid framework scalar.";

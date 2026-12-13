@@ -80,6 +80,10 @@ public sealed class FrameworkKernel
         var fatigue = activity.Sleeping ? old.Fatigue - dt * activity.SleepQuality * sleepSupport / options.FatigueRecoverySeconds
             : activity.Resting ? old.Fatigue - dt * restSupport / options.SeatedRecoverySeconds
             : old.Fatigue + Math.Max(0, paidWork) / (3500 * 4184) * 172800 / options.FatigueRiseSeconds;
+        // Eight hours at maximum drowsiness incur up to four hours of quality sleep.
+        // A seated break can ease pressure but cannot repay missed sleep.
+        var debtRate = activity.Sleeping ? -activity.SleepQuality / 14400
+            : Math.Max(0, (body.SleepPressure - .7) / .3) / 28800;
         var recoveryMultiplier = condition.RecoveryMultiplier * activity.HealingMultiplier;
         var wounds = old.Wounds.Select(w => WoundPain.Advance(w, dt, options.Pain) with
         {
@@ -125,6 +129,7 @@ public sealed class FrameworkKernel
             ChemicalBurden = Math.Clamp(old.ChemicalBurden + (1 - Math.Exp(-dt / 1800))
                 * (EnvironmentalExposure.ChemicalInput(environment) - old.ChemicalBurden), 0, 1),
             BedQuality = activity.Sleeping ? Math.Clamp(activity.BedQuality, 0, 1) : old.BedQuality,
+            SleepDebt = Math.Clamp(old.SleepDebt + dt * debtRate, 0, 1),
             SleepEfficiency = sleepQuality,
             EnvironmentNoise = environmentNoise
         };

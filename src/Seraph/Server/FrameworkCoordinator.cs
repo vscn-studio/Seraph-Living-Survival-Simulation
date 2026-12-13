@@ -200,28 +200,6 @@ internal sealed partial class ServerCoordinator
             && entity.MountedOn is null && !entity.Swimming && !session.Teleported;
     }
 
-    private double EstimateBedQuality(EntityPlayer entity)
-    {
-        try
-        {
-            var block = entity.MountedOn is Vintagestory.GameContent.BlockEntityBed bed ? bed.Block
-                : api.World.BlockAccessor.GetBlock(entity.Pos.AsBlockPos);
-            return Seraph.World.BedRestProperties.Quality(block);
-        }
-        catch { /* Bed observation is optional; the neutral surface remains usable. */ }
-        return .45;
-    }
-
-    private static double EstimateSleepQuality(EntityPlayer entity, EnvironmentSample environment, double bedQuality)
-    {
-        // One shared efficiency input for both sleep pressure and fatigue recovery.
-        var temperature = Math.Clamp(1 - Math.Abs(environment.AirTemperatureC - 20) * .025, .45, 1);
-        var ventilation = Math.Clamp(.82 + environment.RoomVentilation * .18, .82, 1);
-        var pollution = Math.Clamp(1 - environment.AirPollution * .3, .7, 1);
-        var sheltered = environment.RoomVentilation < .95 || environment.WindSpeedMps < 2 ? 1 : .92;
-        return Math.Clamp(bedQuality * temperature * ventilation * pollution * sheltered, 0, 1);
-    }
-
     internal void RecordActionActivity(Entity entity, double powerW, double durationSeconds, bool discrete = false)
     {
         if (!OwnsPhysiology(entity) || !double.IsFinite(powerW) || !double.IsFinite(durationSeconds)
@@ -370,6 +348,7 @@ internal sealed partial class ServerCoordinator
     }
     private void CleanupSession(Session session)
     {
+        ReleaseSleep(session);
         if (session.Player.Entity is { } entity) smoke?.Ownership(entity, false);
         session.SmokeSampleValid = false;
         session.ClinicalWarnings.Reset(); session.PendingInsectBites = 0;

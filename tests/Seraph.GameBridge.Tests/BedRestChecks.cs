@@ -5,6 +5,8 @@ using Seraph;
 using Seraph.Core.State;
 using Seraph.Core.Simulation;
 using Seraph.Network;
+using Seraph.World;
+using Seraph.Core.Framework;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
@@ -65,8 +67,9 @@ internal static class BedRestChecks
         var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch {
             "get_TotalHours" => (object)hours, "get_HoursPerDay" => 24f, "get_SpeedOfTime" => 30f, _ => throw new Exception(m.Name)
         });
+        IPlayer[] online = [player];
         var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
-            "get_Side" => EnumAppSide.Server, "get_Claims" => claims, "get_BlockAccessor" => accessor,
+            "get_AllOnlinePlayers" => online, "get_Side" => EnumAppSide.Server, "get_Claims" => claims, "get_BlockAccessor" => accessor,
             "get_Config" => config, "get_Calendar" => calendar, "PlayerByUid" => player, "get_ElapsedMilliseconds" => 1000L,
             _ => throw new Exception(m.Name)
         });
@@ -100,6 +103,11 @@ internal static class BedRestChecks
             sessionType.GetProperty("State")!.SetValue(session, BodyState.Create() with { SleepPressure = pressure });
             serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
         }
+        void Set(string name, object value) => sessionType.GetProperty(name)!.SetValue(session, value);
+        void Call(string method) => serverType.GetMethod(method, Flags)!.Invoke(server, [session]);
+        Set("LastGoodSampleSeconds", 1d);
+        Set("Environment", EnvironmentSample.Neutral);
+        using var shared = new SleepHooks();
         var nativeBridge = mod.GetType("Seraph.Server.NativeCalendarBridge", true)!;
         using var bridge = (IDisposable)Activator.CreateInstance(nativeBridge, Flags, null, [server], null)!;
         var selection = new BlockSelection { Position = bedEntity.Pos, Face = BlockFacing.UP };
@@ -111,32 +119,29 @@ internal static class BedRestChecks
             Require(tired.IsSleeping && ReferenceEquals(entity.MountedOn, bedEntity)
                 && ReferenceEquals(bedEntity.MountedBy, entity), "Native bed mount did not enter sleeping state.");
         }
-        foreach (var pressure in new[] { .13, .2, .34, .8 })
+        CheckComfort();
+        Pressure(.2);
+        tired.Tiredness = 12;
+        Require(!bed.OnBlockInteractStart(world, player, selection), "Vanilla tiredness overrode low Seraph need.");
+        foreach (var pressure in new[] { 0d, .8 })
         {
-            Pressure(pressure); entity.Accepted = null;
-            Mount();
-            serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
-            Require(tired.IsSleeping, $"Actual native bed immediately woke at sleep pressure {pressure:P0}.");
-            var before = tired.Tiredness;
+            Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = pressure == 0 ? .8 : 0 });
+            Pressure(pressure);
+            tired.Tiredness = 0;
+            Require(bed.OnBlockInteractStart(world, player, selection), "Fatigue or pressure alone failed to admit sleep.");
+            while (tasks.TryDequeue(out var task)) task();
+            Require(tired.IsSleeping && entity.MountedOn == bedEntity && tired.Tiredness == 12,
+                "Empty native tiredness caused immediate wake.");
             hours += .5;
             typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
-            Require(tired.Tiredness < before, "Native bed did not reduce tiredness.");
-            Pressure(0);
-            Require(tired.IsSleeping, "Low custom pressure prematurely woke native bed sleep.");
-            hours += before * (.79166666 - 1d / 12);
-            typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
-            Require(!tired.IsSleeping && entity.MountedOn is null, "Native tiredness failed to wake the bed.");
+            Require(tired.IsSleeping && tired.Tiredness < 12, "Bed timer not preserved.");
+            Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
+            Call("ProjectSleep");
+            Require(!tired.IsSleeping && entity.MountedOn is null, "Rain did not wake the sleeper.");
+            Require(!bed.OnBlockInteractStart(world, player, selection), "Wet bed admitted a sleeper.");
+            Set("Environment", EnvironmentSample.Neutral);
         }
-        Pressure(.8); tired.Tiredness = 8; entity.Accepted = null;
-        Require(bed.OnBlockInteractStart(world, player, selection),
-            "High sleep pressure did not bypass the native tiredness gate.");
-        while (tasks.TryDequeue(out var highPressureTask)) highPressureTask();
-        Require(tired.IsSleeping && entity.MountedOn is not null,
-            "High sleep pressure did not mount a tired player.");
-        entity.TryUnmount();
-        Pressure(.2); tired.Tiredness = 8; entity.Accepted = null;
-        Require(!bed.OnBlockInteractStart(world, player, selection) && entity.Accepted is null,
-            "Low sleep pressure incorrectly bypassed native tiredness.");
+        Pressure(.8);
         tired.Tiredness = 24;
         serverType.GetMethod("RestoreNativeTiredness", Flags)!.Invoke(server, [session]);
         Require(tired.Tiredness == 12, "Legacy projected tiredness was not bounded to the native day.");
@@ -226,7 +231,75 @@ internal static class BedRestChecks
         sessionType.GetProperty("State")!.SetValue(session, dehydrated);
         serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
 
+        entity.OnGround = true;
+        Set("LastDt", .25);
+        Set("GroundComfort", .58);
+        Pressure(.85);
+        Call("ToggleClosedEyeRest");
+        void WaitForSleep(int ticks)
+        {
+            for (var i = 0; i < ticks; i++) { Call("ValidateClosedEyeRest"); Call("ProjectSleep"); }
+        }
+        Pressure(.2);
+        WaitForSleep(16);
+        Require(!tired.IsSleeping && entity.WatchedAttributes.GetInt(ClosedEyePose.StateAttribute) == 2,
+            "Low need should leave K in awake rest.");
+        Set("State", healthy with { SleepPressure = .85 });
+        WaitForSleep(11);
+        Require(!tired.IsSleeping, "K skipped settling time.");
+        WaitForSleep(1);
+        Require(tired.IsSleeping && entity.MountedOn is null, "K never became ground sleep.");
+        typeof(EntityBehaviorTiredness).GetMethod("SlowTick", Flags)!.Invoke(tired, [3f]);
+        Require(tired.IsSleeping, "Native unmounted cleanup ended K sleep.");
+        player.ConnectionState = EnumClientState.Playing;
+        var sleepers = new ModSleeping();
+        typeof(ModSleeping).GetField("sapi", Flags)!.SetValue(sleepers, api);
+        Require(sleepers.AreAllPlayersSleeping(), "Ground sleep excluded from native world acceleration.");
+        var otherEntity = new BedPlayer { Alive = true };
+        typeof(Entity).GetProperty("Properties")!.SetValue(otherEntity, new EntityProperties { Server = new EntityServerProperties([], new()) });
+        otherEntity.World = world;
+        var other = FixturePlayer.Make(otherEntity, null!, "other");
+        other.WorldData = player.WorldData;
+        other.ConnectionState = EnumClientState.Playing;
+        online = [player, other];
+        Require(!sleepers.AreAllPlayersSleeping(), "An awake player failed to block world acceleration.");
+        online = [player];
+        Call("ToggleClosedEyeRest");
+        Require(!tired.IsSleeping && !sleepers.AreAllPlayersSleeping(), "K failed to end native sleep.");
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(12);
+        Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .1 });
+        WaitForSleep(1);
+        Require(!tired.IsSleeping && entity.WatchedAttributes.GetInt(ClosedEyePose.StateAttribute) == 0,
+            "Immersion failed to interrupt ground sleep.");
+        Set("Environment", EnvironmentSample.Neutral);
+        Set("GroundComfort", .22);
+        Set("SleepLight", 31);
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(16);
+        Require(!tired.IsSleeping, "Sunlit gravel allowed sleep below minimum comfort.");
+        Set("SleepLight", 0);
+        WaitForSleep(12);
+        Require(tired.IsSleeping, "A very tired player cannot fall asleep on gravel in the dark.");
+        Set("SleepLight", 31);
+        WaitForSleep(1);
+        Require(!tired.IsSleeping, "Bright light failed to wake an uncomfortable sleeper.");
+        Set("SleepLight", 0);
+        entity.ServerControls.FloorSitting = true;
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(16);
+        Require(!tired.IsSleeping, "Seated K rest should never accelerate time.");
+        Call("ToggleClosedEyeRest");
+        entity.ServerControls.FloorSitting = false;
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(12);
+        Require(tired.IsSleeping, "Missing ground sleep before duration check.");
+        Set("State", dehydrated with { ElapsedBioSeconds = 28801, SleepPressure = .85 });
+        WaitForSleep(1);
+        Require(!tired.IsSleeping, "Ground sleep exceeded its eight-hour limit.");
+        Set("State", dehydrated);
         mode = EnumGameMode.Creative;
+        Call("ProjectSleep");
         var creativeRest = serverType.GetMethod("ProjectBedRest", Flags)!.Invoke(server, [session]);
         Require(creativeRest is BedRestSnapshot { PressureRecoveryPerGameHour: > 0 }, "Creative bed tooltip has no server data.");
         Mount();
@@ -238,6 +311,33 @@ internal static class BedRestChecks
         mode = EnumGameMode.Survival;
         NativeSleepClockChecks.Settlement(serverType, server, sessionType, session);
         Console.WriteLine("PASS native bed duration/admission, sleep boundaries, danger warnings and complete calendar settlement");
+    }
+
+    private static void CheckComfort()
+    {
+        var order = new[] { EnumBlockMaterial.Cloth, EnumBlockMaterial.Soil, EnumBlockMaterial.Sand,
+            EnumBlockMaterial.Wood, EnumBlockMaterial.Glass, EnumBlockMaterial.Stone, EnumBlockMaterial.Gravel, EnumBlockMaterial.Ice };
+        var surfaces = order.Select(material => BedRestProperties.Ground(new Block { BlockMaterial = material })).ToArray();
+        Require(surfaces.Zip(surfaces.Skip(1)).All(pair => pair.First > pair.Second), "Ground comfort order changed.");
+        var neutral = EnvironmentSample.Neutral;
+        double Comfort(EnvironmentSample e) => BedRestProperties.Environment(e, 0);
+        Require(Comfort(neutral) == 1 && Comfort(neutral with { AirTemperatureC = -5 }) < 1
+            && Comfort(neutral with { AirTemperatureC = 40 }) < 1
+            && Comfort(neutral with { AbsorbedSolarPowerW = 100 }) < 1
+            && Comfort(neutral with { DampSkin = true }) < 1
+            && Comfort(neutral with { RainFilmInflowKgPerSecond = .001 }) == 0
+            && Comfort(neutral with { WaterImmersionFraction = .01 }) == 0,
+            "Thermal comfort, solar gain or wetness failed.");
+        var body = BodyState.Create() with { SleepPressure = .85 };
+        var frame = FrameworkState.Create("sleep") with { Fatigue = .8, SleepDebt = .5 };
+        var kernel = new FrameworkKernel();
+        FrameworkState Step(bool sleeping, double quality) => kernel.Advance(frame, body, BodyProfile.Default,
+            neutral, new ActivityContext(0, sleeping, !sleeping, false, false, 1, true) { SleepQuality = quality }, 8).State;
+        var good = Step(true, .95);
+        var poor = Step(true, .25);
+        Require(good.SleepDebt < poor.SleepDebt && poor.SleepDebt < frame.SleepDebt && good.Fatigue < poor.Fatigue
+            && Step(false, 0).SleepDebt > frame.SleepDebt, "Sleep debt or fatigue ignored sleep quality.");
+        Console.WriteLine("PASS material ranking, thermal comfort, sunlight, wetness, sleep debt and quality");
     }
 
     private static void Require(bool condition, string reason) { if (!condition) throw new Exception(reason); }

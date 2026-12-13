@@ -157,6 +157,11 @@ internal sealed partial class ServerCoordinator : IDisposable
         public ClosedEyeRestMode ClosedEyeRest { get; set; }
         public SleepEyeCycle SleepEyes { get; } = new();
         public double SleepEyesUpdatedAt { get; set; } = double.NaN;
+        public double GroundSleepStart { get; set; }
+        public double GroundComfort { get; set; }
+        public int SleepLight { get; set; }
+        public bool GroundSleeping { get; set; }
+        public double RestSeconds { get; set; }
         public int SleepDangerMask { get; set; }
         public CalendarSleepTimeline SleepTimeline { get; } = new();
         public Entity? ClosedEyePoseEntity { get; set; }
@@ -560,7 +565,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.LastDiscreteWorkAt = double.NegativeInfinity;
         session.ActionUntilSeconds = session.MiningUntil = session.StrongUntil = double.NegativeInfinity;
         session.LedgerInitialized = false;
-        ClearClosedEyeRest(session);
+        ReleaseSleep(session);
         // A confirmed vanilla revival can finish after a disconnect and before this ready event.
         // The saved deceased marker supplies the prior death; never infer death from a missing save.
         session.PendingRespawn = session.Deceased && player.Entity?.Alive == true;
@@ -594,6 +599,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     {
         if (!Current(player, out var session)) return;
         session.Deceased = true;
+        ReleaseSleep(session);
         session.DirtEvents.Clear();
         session.SleepEyes.Reset();
         smoke?.Ownership(player.Entity, false);
@@ -744,8 +750,8 @@ internal sealed partial class ServerCoordinator : IDisposable
                 TreatmentEffectsEnabled = settings.Config.EnableClinicalEffects && settings.Config.Mode == "survival" };
             var activity = sleeping || session.Teleported ? 0 : session.DemandPowerW;
             var bedQuality = sleeping ? period.BedQuality : session.Framework.BedQuality;
-            if (session.ClosedEyeRest == ClosedEyeRestMode.Seated) bedQuality = Math.Min(bedQuality, .22);
-            else if (session.ClosedEyeRest == ClosedEyeRestMode.Reclined) bedQuality = Math.Min(bedQuality, .42);
+            if (!sleeping && session.ClosedEyeRest == ClosedEyeRestMode.Seated) bedQuality = Math.Min(bedQuality, .22);
+            else if (!sleeping && session.ClosedEyeRest == ClosedEyeRestMode.Reclined) bedQuality = Math.Min(bedQuality, .42);
             for (var i = 0; i < budget.SubstepCount; i++)
             {
                 ValidatePressure(session);
@@ -941,6 +947,14 @@ internal sealed partial class ServerCoordinator : IDisposable
                         after.EnvironmentalContamination - before.EnvironmentalContamination, after.AirbornePathogens - before.AirbornePathogens));
             }) ?? session.Environment;
             session.Sheltered = sample.Sheltered;
+            var pos = entity.Pos.AsBlockPos;
+            session.SleepLight = api.World.BlockAccessor.GetLightLevel(pos, EnumLightLevelType.MaxTimeOfDayLight);
+            // Carpets have no collision box. On paths and slabs the supporting block is at foot height.
+            var foot = api.World.BlockAccessor.GetBlock(pos);
+            var floor = (int)Math.Floor(entity.Pos.Y - .01);
+            if (foot.BlockMaterial != EnumBlockMaterial.Cloth && floor < pos.Y)
+                foot = api.World.BlockAccessor.GetBlock(pos.DownCopy());
+            session.GroundComfort = BedRestProperties.Ground(foot);
             // Hygiene must use the same final pollution inputs as physiology and the panel.
             session.Sanitation = ObserveSanitation(session, sample with { Environment = session.Environment });
             session.PollutionObservation = new(sample, baseEnvironment, smokeKnown) { Adjustments = adjustments.ToArray() };
@@ -1317,6 +1331,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     private void SetFault(Session session, SessionFaultKind kind, object? detail)
     {
         session.Fault = kind;
+        ReleaseSleep(session);
         session.ClinicalWarnings.Reset(); session.PendingInsectBites = 0;
         CancelWash(session);
         RemoveEffects(session);

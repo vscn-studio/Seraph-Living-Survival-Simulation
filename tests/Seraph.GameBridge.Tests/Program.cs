@@ -21,7 +21,8 @@ try
     if (args.Contains("--bed-rest")) {
         Assembly.Load("VintagestoryLib");
         BedRestChecks.InitializeTranslations();
-        BedRestChecks.Run(); return 0;
+        BedRestChecks.Run();
+        ClosedEyeRestChecks.Run(gamePath); return 0;
     }
     if (args.Contains("--bleeding")) { BleedingChecks.Run(mod, bandageOnly: true); return 0; }
     if (args.Contains("--food-registry")) { ReleaseFoodChecks.Registry(args[Array.IndexOf(args, "--food-registry") + 1]); return 0; }

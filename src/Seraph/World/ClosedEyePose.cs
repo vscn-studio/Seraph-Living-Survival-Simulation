@@ -6,6 +6,7 @@ internal static class ClosedEyePose
 {
     internal const string Code = "vsslssmod-closed-eye-rest";
     internal const string StateAttribute = "vsslssmod-closed-eye-rest";
+    internal const string SleepAttribute = "vsslssmod-ground-sleep";
 
     internal static AnimationMetaData Create(bool reclined) => new AnimationMetaData
     {

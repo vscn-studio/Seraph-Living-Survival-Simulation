@@ -28,7 +28,7 @@ internal static class SmokeBridgeChecks
         var player = FixturePlayer.Make(entity, Proxy<IPlayerInventoryManager>((_, _) => null));
         player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : null);
         var ground = new Block { Code = new("game:stone-granite"), BlockMaterial = EnumBlockMaterial.Stone };
-        var blocks = Proxy<IBlockAccessor>((m, _) => m.Name == "GetBlock" ? ground : null);
+        var blocks = Proxy<IBlockAccessor>((m, _) => m.Name switch { "GetBlock" => ground, "GetLightLevel" => 13, _ => null });
         var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
             "get_ElapsedMilliseconds" => now, "PlayerByUid" => player, "get_BlockAccessor" => blocks, _ => null });
         entity.World = world;
@@ -122,6 +122,9 @@ internal static class SmokeBridgeChecks
                 sessionType.GetProperty("Sanitation")!.SetValue(session, new SanitationContext { PollutionPoints = 999 });
                 serverType.GetMethod("Sample", flags)!.Invoke(server, [session]);
                 var environment = (EnvironmentSample)sessionType.GetProperty("Environment")!.GetValue(session)!;
+                if ((int)sessionType.GetProperty("SleepLight")!.GetValue(session)! != 13
+                    || (double)sessionType.GetProperty("GroundComfort")!.GetValue(session)! != .30)
+                    throw new Exception("Sleep light and stone ground did not follow the local sample.");
                 var sanitation = (SanitationContext)sessionType.GetProperty("Sanitation")!.GetValue(session)!;
                 if (sanitation.PollutionPoints != expected
                     || sanitation.PollutionPoints != 500 * (environment.AirPollution + environment.AirbornePathogens))

@@ -13,8 +13,6 @@ internal sealed partial class ServerCoordinator
         && entity is EntityPlayer { Player: IServerPlayer player } && Current(player, out var s)
         && player.WorldData.CurrentGameMode == EnumGameMode.Survival
         && s.Fault is null && ReferenceEquals(player.Entity, entity);
-    internal bool AllowsBedWithoutNativeTiredness(Entity entity) => OwnsPhysiology(entity)
-        && SessionFor(entity).State.SleepPressure >= .7;
     private Session SessionFor(Entity entity) => sessions[((EntityPlayer)entity).PlayerUID];
     internal float OwnHealth(Entity entity)
     {

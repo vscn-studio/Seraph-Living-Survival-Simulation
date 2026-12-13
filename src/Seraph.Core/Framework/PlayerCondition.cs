@@ -19,6 +19,6 @@ public readonly record struct PlayerCondition(double NutritionRecoverySupport, d
         // Food quality supports the immune system through five explicit reserves.
         // It does not silently multiply all healing, stamina and rest rates.
         var recovery = Math.Min(Ketosis.Performance(state.Clinical.Ketosis), Exertion.FatiguePerformance(state.Fatigue));
-        return new(0, 0, NutrientInteractions.RecoveryMultiplier(state.Nutrition), recovery, 1);
+        return new(0, 0, NutrientInteractions.RecoveryMultiplier(state.Nutrition), recovery * (1 - .1 * state.SleepDebt), 1);
     }
 }

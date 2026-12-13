@@ -19,6 +19,7 @@ public sealed partial class SeraphModSystem : ModSystem
     private World.NativeWaterDistillation? waterDistillation;
     private NativePhysiologyBridge? physiologyBridge;
     private NativeCalendarBridge? calendarBridge;
+    private World.SleepHooks? sleepHooks;
     private NativeFoodBridge? foodBridge;
     private NativeSanitationBridge? sanitationBridge;
     private World.NativeCropPollution? cropPollution;
@@ -45,6 +46,7 @@ public sealed partial class SeraphModSystem : ModSystem
     public override void Start(ICoreAPI api)
     {
         coreApi = api;
+        sleepHooks = new();
         apiThread = Environment.CurrentManagedThreadId;
         LocalizedText.Logger = api.Logger;
         api.RegisterItemClass("vsslssmodmanure", typeof(World.ItemManure));
@@ -145,6 +147,7 @@ public sealed partial class SeraphModSystem : ModSystem
         ClientBridge?.Dispose();
         physiologyBridge?.Dispose();
         calendarBridge?.Dispose();
+        sleepHooks?.Dispose();
         foodBridge?.Dispose();
         sanitationBridge?.Dispose();
         cropPollution?.Dispose();

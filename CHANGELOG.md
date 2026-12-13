@@ -1,6 +1,20 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.13 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.14 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.14 — 2026-12-13
+
+**中文**
+- 修复原版疲倦值过低导致高疲劳或高睡压玩家无法上床的问题。生存模式按睡压、疲劳、睡眠不足和环境舒适度判断入睡。
+- 按 K 躺下，条件连续满足约 3 秒后入睡。床铺与地面睡眠都参与原版世界加速。先按 G 坐下再按 K 可只休息。
+- 床铺类型、地面材质、体感温度、光照、湿润和空气质量动态影响睡眠。淋雨、浸水或舒适度过低会阻止入睡或惊醒玩家。
+- 睡眠质量影响睡压、疲劳、睡眠不足与耐力恢复。床铺提示显示睡眠质量与恢复量，睡压提示显示缺觉程度。
+
+**English**
+- Fixed vanilla tiredness blocking bed use despite high fatigue or sleep pressure. Survival sleep now considers pressure, fatigue, sleep debt and comfort.
+- Press K to lie down and fall asleep after about 3 seconds in suitable conditions. Both bed and ground sleep count toward vanilla time acceleration. Sit with G before pressing K to rest awake.
+- Bed type, ground material, thermal comfort, light, dampness and air quality affect sleep as conditions change. Rain, immersion or very low comfort can prevent sleep or wake sleepers.
+- Sleep quality affects recovery of sleep pressure, fatigue, sleep debt and stamina. Bed tooltips show quality and recovery rates. Hover over sleep pressure to see sleep debt.
 
 ## 1.0.13 — 2026-12-13
 

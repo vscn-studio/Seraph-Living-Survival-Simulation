@@ -223,7 +223,9 @@ internal sealed partial class ServerCoordinator
         var workMultiplier = Exertion.WorkMultiplier(kind, IsSeatedRest(s));
         var r = Exertion.Apply(s.Framework.Stamina, beforeOxygen, kind, seconds,
             breath?.HasAir == true, recover, s.SprintExhausted,
-            PlayerCondition.Evaluate(s.Framework, s.State, s.Profile).StaminaRecoveryMultiplier,
+            PlayerCondition.Evaluate(s.Framework, s.State, s.Profile).StaminaRecoveryMultiplier
+                * (recover && s.Player.Entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true
+                    ? .5 + .5 * s.Framework.SleepEfficiency : 1),
             Exertion.StaminaCapacity(f.LaborEndurance, s.Framework.Nutrition), f.RespiratoryCapacity,
             oxygenRecoverySeconds, settings.Config.Exertion, workMultiplier, f.LaborEndurance);
         if (breath is { MaxOxygen: > 0 } && OwnsOxygen(s.Player.Entity))
