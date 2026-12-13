@@ -76,8 +76,13 @@ public sealed partial class SeraphClientBridge : IDisposable
     public DateTime LastReceivedUtc { get; private set; }
     private string? connectionError;
     private long helloAttempts;
+    private bool levelFinalized;
     public bool HasFreshSnapshot => channel.Connected && connectionError is null && Snapshot is not null
         && DateTime.UtcNow - LastReceivedUtc <= TimeSpan.FromSeconds(5);
+    // Presentation only. Actions, predictions and HUD replacement always use HasFreshSnapshot.
+    internal ServerSnapshot? PanelSnapshot => !disposed && channel.Connected && connectionError is null
+        && (api.IsGamePaused || DateTime.UtcNow - LastReceivedUtc <= TimeSpan.FromSeconds(30)) ? Snapshot : null;
+
     public string ConnectionMessage => !channel.Connected ? Lang.Get("vsslssmod:client-channel-unavailable")
         : connectionError ?? (Snapshot is null ? Lang.Get("vsslssmod:client-handshake-pending", helloAttempts)
         : !HasFreshSnapshot ? Lang.Get("vsslssmod:client-snapshot-stale")
@@ -188,13 +193,14 @@ public sealed partial class SeraphClientBridge : IDisposable
         {
             using var timing = tickProbe.Measure(api);
             // Character selection can finish after LevelFinalize; retry until PlayerReady has accepted a hello.
-            if (Snapshot is null || DateTime.UtcNow - LastReceivedUtc > TimeSpan.FromSeconds(3)) SendHello();
+            if (levelFinalized && !api.IsGamePaused &&
+                (Snapshot is null || DateTime.UtcNow - LastReceivedUtc > TimeSpan.FromSeconds(3))) SendHello();
             hud.Update(Snapshot, !HasFreshSnapshot);
             if (!HasFreshSnapshot) activityHud.TryClose();
         }, 1000);
     }
 
-    private void OnLevelReady() { OnLeaveWorld(); SendHello(); }
+    private void OnLevelReady() { OnLeaveWorld(); levelFinalized = true; SendHello(); }
     private void RegisterAction(string action, string id, GlKeys key, bool shift = false)
     {
         api.Input.RegisterHotKey(id, LocalizedText.Get("vsslssmod:hotkey-" + action), key,
@@ -230,7 +236,7 @@ public sealed partial class SeraphClientBridge : IDisposable
             return true;
         });
     }
-    private void OnLeaveWorld() { pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
+    private void OnLeaveWorld() { levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
 
     internal void OpenNutritionHandbook()
     {

@@ -254,7 +254,7 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
         {
             ComposeExtraPanels(); return;
         }
-        if (ReferenceEquals(lastPanelSnapshot, bridge.Snapshot) && lastPanelFresh == bridge.HasFreshSnapshot && lastTrendRevision == bridge.Trends.History.Revision) return;
+        if (ReferenceEquals(lastPanelSnapshot, bridge.PanelSnapshot) && lastPanelFresh == bridge.HasFreshSnapshot && lastTrendRevision == bridge.Trends.History.Revision) return;
         RefreshPanels();
     }
 
@@ -278,7 +278,7 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
             RefreshMetrics(body, Panel.Status);
             RefreshNutrition(body, body);
         }
-        lastPanelSnapshot = bridge.Snapshot;
+        lastPanelSnapshot = bridge.PanelSnapshot;
         lastPanelFresh = bridge.HasFreshSnapshot;
         lastTrendRevision = bridge.Trends.History.Revision;
     }
@@ -320,9 +320,9 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
     private void RefreshCustomEnvironment(GuiComposer? composer)
     {
         if (composer is null || composer.GetDynamicText("environment-line-0") is null) return;
-        var snapshot = bridge.Snapshot;
-        var lines = EnvironmentKeys.Select(key => InlineMetricText(key, bridge.HasFreshSnapshot
-            ? snapshot?.TemperatureMetrics.FirstOrDefault(m => m.Key == key) : null)).ToArray();
+        var snapshot = bridge.PanelSnapshot;
+        var lines = EnvironmentKeys.Select(key => InlineMetricText(key,
+            snapshot?.TemperatureMetrics.FirstOrDefault(m => m.Key == key))).ToArray();
         for (var i = 0; i < lines.Length; i++)
         {
             var metric = snapshot?.TemperatureMetrics.FirstOrDefault(m => m.Key == EnvironmentKeys[i]);

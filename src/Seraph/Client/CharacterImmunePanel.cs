@@ -85,7 +85,7 @@ internal sealed partial class CharacterPanelIntegration
         {
             var disease = i < diseases.Length ? diseases[i] : null;
             var text = disease?.Text ?? (i == 0 ? Lang.Get("vsslssmod:effect-none") : "");
-            if (!bridge.HasFreshSnapshot && i == 0) text = Lang.Get("vsslssmod:character-value-unknown");
+            if (bridge.PanelSnapshot is null && i == 0) text = MissingPanelValue;
             var id = "immune-disease-" + i;
             // SetNewText caches unchanged values; fitting resets from the native font each time.
             SetFittedValue(composer, id, text);

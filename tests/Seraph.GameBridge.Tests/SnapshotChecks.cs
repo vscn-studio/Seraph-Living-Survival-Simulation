@@ -10,6 +10,7 @@ using Seraph.Network;
 using Seraph.Server;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
+using Vintagestory.API.Common.Entities;
 
 internal static class SnapshotChecks
 {
@@ -44,12 +45,15 @@ internal static class SnapshotChecks
             throw new Exception(m.Name);
         });
         var world = (IServerWorldAccessor)RoutingProxy.Make(typeof(IServerWorldAccessor), (m, _) => m.Name switch {
-            "get_Calendar" => calendar, "get_ElapsedMilliseconds" => 1000L,
+            "get_Side" => EnumAppSide.Server, "get_Calendar" => calendar, "get_ElapsedMilliseconds" => 1000L,
             "get_BlockAccessor" => accessor, "PlayerByUid" => player, _ => throw new Exception(m.Name)
         });
         var logger = RoutingProxy.Make(typeof(ILogger), (_, _) => null);
+        var save = RoutingProxy.Make(typeof(ISaveGame), (m, _) => m.Name == "get_SavegameIdentifier" ? "new-world" : throw new Exception(m.Name));
+        var manager = RoutingProxy.Make(typeof(IWorldManagerAPI), (m, _) => m.Name == "get_SaveGame" ? save : throw new Exception(m.Name));
         var api = (ICoreServerAPI)RoutingProxy.Make(typeof(ICoreServerAPI), (m, _) => m.Name switch {
             "get_World" => world, "get_Logger" => logger,
+            "get_WorldManager" => manager, "get_Side" => EnumAppSide.Server,
             "GetOrCreateDataPath" => TestArtifacts.DirectoryPath("snapshots"), _ => throw new Exception(m.Name)
         });
         entity.World = world;
@@ -63,8 +67,10 @@ internal static class SnapshotChecks
         using var diagnostics = new RuntimeDiagnostics(api, 1);
         type.GetField("diagnostics", All)!.SetValue(server, diagnostics);
         var sent = new List<ServerSnapshot>();
+        var catalogs = 0;
         type.GetField("channel", All)!.SetValue(server,
             RoutingProxy.Make(typeof(IServerNetworkChannel), (m, a) => {
+                if (m.Name == "SendPacket" && a![0] is FoodCatalogMessage) { catalogs++; return null; }
                 if (m.Name == "SendPacket") { sent.Add((ServerSnapshot)a![0]!); return null; }
                 throw new Exception(m.Name);
             }));
@@ -202,6 +208,32 @@ internal static class SnapshotChecks
             Require(report.Metrics.TryGetValue("vsslssmod:server.snapshot." + scope, out var metric)
                 && metric.Count == 1 && metric.TotalMs >= 0 && metric.AllocatedBytes >= 0,
                 "Snapshot stage missing from the performance capture: " + scope);
+        // A new world may finish loading well before selection or a modded spawn.
+        var sessions = (IDictionary)type.GetField("sessions", All)!.GetValue(server)!;
+        sessions.Clear();
+        sent.Clear();
+        typeof(EntityPlayer).GetProperty("Properties")!.SetValue(entity,
+            new EntityProperties { Server = new EntityServerProperties([], new()) });
+        void Resume() => type.GetMethod("ResumePendingHellos", All)!.Invoke(server, null);
+        player.ConnectionState = EnumClientState.Connected;
+        Hello(new());
+        type.GetMethod("OnDisconnect", All)!.Invoke(server, [player]);
+        player.ConnectionState = EnumClientState.Playing;
+        Resume();
+        Require(sessions.Count == 0 && sent.Count == 0, "A disconnected hello started a session.");
+        player.ConnectionState = EnumClientState.Connected;
+        Hello(new());
+        Hello(new() { RequestPanelDetails = false });
+        Resume();
+        Require(sessions.Count == 0 && sent.Count == 0, "An early hello created a session or sent a blank snapshot.");
+        player.ConnectionState = EnumClientState.Playing;
+        Resume();
+        Resume();
+        type.GetMethod("OnReady", All)!.Invoke(server, [player]);
+        Require(sent.Count == 1 && sent[0].Sequence == 1 && sent[0].StatusMetrics.Length > 0
+            && PanelLines(sent[0]).All(lines => lines.Length == 0) && catalogs == 1,
+            "Playing recovery missed, duplicated or ignored the latest pending hello.");
+        Console.WriteLine("PASS delayed player readiness, disconnect cleanup, first snapshot and missing ready event");
         Console.WriteLine($"PASS snapshot protobuf compatibility, on-demand details, shared projections, bounded localized caches and invalidation, five stage timings; payload {Serialize(open).Length} -> {Serialize(closed).Length} bytes with panels closed");
     }
 

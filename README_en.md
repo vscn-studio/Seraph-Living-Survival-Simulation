@@ -1,28 +1,30 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.11** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.12** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Get `vsslssmod-1.0.11.zip` from this repository's `artifacts` directory. Install the main package in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.11.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.12.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.12.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 ## Compatibility
 
-Seraph runs on the vanilla game. The mods below have optional integrations and are not dependencies. Integrations cover only the listed features and do not imply that every mod combination has been fully tested.
+All mods below are optional. Seraph 1.0.12 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
-| Cottage Industry | Water-treatment integration | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
+| Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
+| Cottage Industry 1.4.1 | Water treatment | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
-| Real Smoke | Smoke and gas integration | Can provide smoke exposure data for pollution simulation. Seraph runs without Real Smoke. Versions 2.0.0-pre.11 and 2.0.0-pre.12 in the compatibility catalogue have not completed in-game version testing. |
+| Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
+| Smoke and Scent 2.3.2 | Firepit smoke | Prevents a second saturation penalty when Seraph accounts for firepit smoke. Other fume effects remain active. |
 | Komet | Performance-sampling integration | Optional diagnostics API with no effect on survival simulation. Version 2.0.0 in the compatibility catalogue is still marked untested. |
 | Player Status HUD | Unsupported alongside Seraph | Version 1.0.1 is marked unsupported in the compatibility catalogue. Seraph includes its own body-part diagram and native character-panel integration. |
 
-Other mods can load alongside Seraph. Whether their items or features affect nutrition, water quality, fitness, or other simulation systems depends on Seraph being able to read the corresponding vanilla properties or having a dedicated integration. “Untested” in the compatibility catalogue means that in-game verification for that mod version is incomplete. It is not a compatibility guarantee. If an integration API does not match, Seraph logs diagnostics and disables that integration. Check `/vsslssmod compat` for runtime status.
+See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) for more versions. “Untested” means that in-game verification for that version is incomplete. Seraph can include other mods’ items in the simulation when it can read vanilla properties or data from a dedicated integration. Use `/vsslssmod compat` in a world to check integration status.
 
 ## Features
 
@@ -52,6 +54,8 @@ The standard temperature range for drinking and bathing is -20 to 50°C. Cold dr
 | Cancel a care action | `/vsslssmod cancel` |
 
 Keys can be changed in the game settings. See handbook chapters 03, 05, 07, and 13 for washing, latrine, hand pump, and other operation requirements. To use a hand pump, keep both hands empty, aim at the handle, and hold the right mouse button. Place an open container under the spout to catch water.
+
+The character panel shows “Syncing” while waiting for the first update. During a brief server stall, it keeps the last readings and shows their status on hover. After 30 seconds without an update it returns to “Syncing”. Pausing singleplayer keeps the readings visible. Disconnecting clears them.
 
 ## Commands
 

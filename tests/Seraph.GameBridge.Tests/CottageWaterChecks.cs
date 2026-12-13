@@ -61,9 +61,10 @@ internal static class CottageWaterChecks
             "GetBlockEntity" => vat, _ => null
         });
         ICoreAPI api = null!;
+        FixturePlayer player = null!;
         var world = Proxy<IWorldAccessor>((m, a) => m.Name switch
         {
-            "get_Api" => api, "get_Side" => side, "get_Calendar" => calendar, "get_ElapsedMilliseconds" => now,
+            "PlayerByUid" => player, "get_Api" => api, "get_Side" => side, "get_Calendar" => calendar, "get_ElapsedMilliseconds" => now,
             "get_BlockAccessor" => accessor, "get_Claims" => claims, "get_Blocks" => new Block[] { bucket },
             "GetItem" => a![0] is int id ? id == 100 ? water : id == 101 ? saltwater : juice
                 : ((AssetLocation)a![0]!).Path == "waterportion" ? water : ((AssetLocation)a[0]!).Path == "saltwaterportion" ? saltwater : juice,
@@ -82,10 +83,13 @@ internal static class CottageWaterChecks
         var returned = new List<ItemStack>();
         var inventory = Proxy<IPlayerInventoryManager>((m, a) =>
         {
+            if (m.Name == "get_InventoriesOrdered") return Array.Empty<InventoryBase>();
             if (m.Name == "TryGiveItemstack") { returned.Add(((ItemStack)a![0]!).Clone()); return true; }
             return m.Name == "get_ActiveHotbarSlot" ? slot : null;
         });
-        var player = FixturePlayer.Make(new EntityPlayer(), inventory);
+        // Cottage 1.4 walks the player's other inventories after pouring.
+        player = FixturePlayer.Make(new EntityPlayer { World = world, Api = api }, inventory);
+        player.Entity.WatchedAttributes.SetString("playerUID", player.PlayerUID);
         player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : null);
         var interact = AccessTools.Method(vatType, "SoakInteract");
         var accept = AccessTools.Method(vatType, "AcceptPoured");

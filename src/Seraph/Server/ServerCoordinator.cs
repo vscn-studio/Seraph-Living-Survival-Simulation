@@ -27,6 +27,8 @@ internal sealed partial class ServerCoordinator : IDisposable
     private const string BackupKey = "vsslssmod:lastgood";
     private readonly ICoreServerAPI api;
     private readonly Dictionary<string, Session> sessions = new();
+    // A hello can arrive before character selection. Never carry it across reconnects.
+    private readonly Dictionary<IServerPlayer, ClientHello> pendingHellos = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<GroundwaterRevealKey, double> groundwaterRevealCooldowns = new();
     private readonly InboundGate inbound = new();
     // Native work can produce ten mining batches plus four attack cycles per second.
@@ -383,7 +385,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         WaterQuality.BindClassifier(api.World, waterClassifier);
         groundwater = new GroundwaterWorldStore(api);
         WaterQuality.BindGroundwater(api.World, groundwater);
-        Pollution = new(api, () => settings.Config);
+        Pollution = new(api, () => settings.Config) { WaitingForLocalPlayer = !api.Server.IsDedicated };
         WaterQuality.BindPollution(api.World, Pollution);
         prospecting = new ProspectingCompatibility(this);
         LoadFoods();
@@ -569,12 +571,14 @@ internal sealed partial class ServerCoordinator : IDisposable
         AttachObserver(session);
         Trace(session, "ready");
         api.Logger.Notification("[vsslssmod] Player session initialized; connection state {0}.", player.ConnectionState);
+        if (pendingHellos.Remove(player, out var hello)) AcceptHello(session, hello);
     }
 
     private CalendarTimeScheduler CreateScheduler() => new();
 
     private void OnDisconnect(IServerPlayer player)
     {
+        pendingHellos.Remove(player);
         if (sessions.TryGetValue(player.PlayerUID, out var existing) && !ReferenceEquals(existing.Player, player)) return;
         inbound.Remove(player.PlayerUID);
         workInbound.Remove(player.PlayerUID);
@@ -708,6 +712,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         lastCalendarHours = hours;
         if (skipNextDelta) { dt = 0; calendarDelta = 0; skipNextDelta = false; }
         if (!float.IsFinite(dt) || dt < 0) return;
+        if (pendingHellos.Count > 0) ResumePendingHellos();
         ScanGroundwaterExposure();
         foreach (var session in sessions.Values)
         {
@@ -965,25 +970,45 @@ internal sealed partial class ServerCoordinator : IDisposable
             channel.SendPacket(new ServerSnapshot { Summary = L(player, "server-protocol-mismatch") }, player);
             return;
         }
-        // PlayerReady is a mod-signalled event. Recover a missing event only
-        // when the authoritative connection is Playing and its entity exists.
-        // A client hello alone is never permission to initialize physiology.
-        if (!sessions.ContainsKey(player.PlayerUID) && player.ConnectionState == EnumClientState.Playing
-            && player.Entity is not null && ReferenceEquals(api.World.PlayerByUid(player.PlayerUID), player))
+        if (Current(player, out var session))
         {
-            api.Logger.Notification("[vsslssmod] Recovering missing PlayerReady session from server Playing state.");
-            OnReady(player);
-        }
-        if (!Current(player, out var session))
-        {
-            channel.SendPacket(new ServerSnapshot { Summary = L(player, "server-player-not-ready") }, player);
+            AcceptHello(session, packet);
             return;
         }
+        if (!ReferenceEquals(api.World.PlayerByUid(player.PlayerUID), player)) return;
+        pendingHellos[player] = packet;
+        TryResumeHello(player);
+    }
+
+    private void ResumePendingHellos()
+    {
+        foreach (var player in pendingHellos.Keys.ToArray())
+        {
+            if (!ReferenceEquals(api.World.PlayerByUid(player.PlayerUID), player))
+                pendingHellos.Remove(player);
+            else
+                TryResumeHello(player);
+        }
+    }
+
+    private void TryResumeHello(IServerPlayer player)
+    {
+        // A mod may suppress PlayerReady. Only the server's own Playing state and
+        // an attached entity allow recovery, never the incoming packet alone.
+        if (player.ConnectionState != EnumClientState.Playing || player.Entity is null
+            || sessions.ContainsKey(player.PlayerUID)) return;
+        OnReady(player);
+    }
+
+    private void AcceptHello(Session session, ClientHello packet)
+    {
+        var player = session.Player;
         if (!session.HelloAccepted) api.Logger.Notification("[vsslssmod] Client handshake accepted; protocol {0}.", Protocol.Version);
         session.HelloAccepted = true;
         session.WantsDiagnostics = packet.RequestDiagnostics;
         session.WantsPanelDetails = packet.RequestPanelDetails;
         SendSnapshot(session);
+        if (Pollution is not null) Pollution.WaitingForLocalPlayer = false;
         if (!session.FoodCatalogSent)
         {
             channel.SendPacket(new FoodCatalogMessage { SessionEpoch = session.Epoch,
@@ -1398,6 +1423,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         foreach (var session in sessions.Values) CleanupSession(session);
         diagnostics.Dispose();
         sessions.Clear();
+        pendingHellos.Clear();
         groundwaterRevealCooldowns.Clear();
     }
 }

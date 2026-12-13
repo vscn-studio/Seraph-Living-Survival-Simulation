@@ -30,8 +30,9 @@ function Resolve-InputPath([string]$value, [string]$name) {
 
 $VsGamePath = Resolve-InputPath $VsGamePath 'VsGamePath'
 $VsImGuiPath = Resolve-InputPath $VsImGuiPath 'VsImGuiPath'
+$testPack = 'D:\MVL\Modpack\测试服务器'
 if ([string]::IsNullOrWhiteSpace($RealSmokePath)) {
-    $installed = @(Get-ChildItem -Path (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Cache/unpack/Real Smoke*/RealSmoke.dll') -File -ErrorAction SilentlyContinue |
+    $installed = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Real Smoke*/RealSmoke.dll') -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
     if ($installed.Count) { $RealSmokePath = $installed[0].FullName }
 }
@@ -91,14 +92,14 @@ if ($RunTests) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
-    $butchering = @(Get-ChildItem -Path (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Cache/unpack/Butchering*/Butchering.dll') -File -ErrorAction SilentlyContinue |
+    $butchering = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Butchering*/Butchering.dll') -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
     if ($butchering.Count) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--butchering-food', $butchering[0].FullName)
     }
     # Read the installed package instead of a cache path pinned to one old version.
-    foreach ($cottage in @(Get-ChildItem -LiteralPath (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Mods') -File -Filter '*cottage*.zip')) {
+    foreach ($cottage in @(Get-ChildItem -LiteralPath (Join-Path $testPack 'Mods') -File -Filter '*cottage*.zip')) {
         $cottageCheckRoot = Join-Path ([IO.Path]::GetTempPath()) ('Seraph-cottage-check-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $cottageCheckRoot -Force | Out-Null
         try {
@@ -122,7 +123,7 @@ if ($RunTests) {
         }
     }
     if ($RealSmokePath) {
-        $scent = @(Get-ChildItem -Path (Join-Path $env:APPDATA 'MVL/Modpack/测试服务器/Cache/unpack/Smoke*/SmokeScent.dll') -File -ErrorAction SilentlyContinue |
+        $scent = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Smoke*/SmokeScent.dll') -File -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
         if ($scent.Count) {
             Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),

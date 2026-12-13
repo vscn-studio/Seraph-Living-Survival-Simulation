@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.11 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.12 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.12 — 2026-12-13
+
+**中文**
+- 单机进入世界时，服务端先发送玩家状态，再开始扫描污染。区块加载与卸载期间分批核对区块，减少反复复制完整区块表和扫描无池塘数据的区域。
+- 角色选择期间收到的状态请求会保留到玩家就绪。角色面板在等待首份数据时显示“同步中”，短暂卡顿时保留最近读数，恢复同步后自动刷新。
+
+**English**
+- In singleplayer, the server sends player status before starting pollution scans. Chunk checks now run in batches without repeatedly copying the full chunk table, and pond cleanup skips areas with no pond data.
+- The server keeps requests received during character selection until the player is ready. The character panel shows “Syncing” on entry, keeps recent readings during short stalls, and refreshes when updates resume.
 
 ## 1.0.11 — 2026-12-12
 

@@ -10,6 +10,13 @@ internal sealed partial class ChunkPollutionStore
     private const string PondKey = "vsslssmod:pond-cells-v1";
     private sealed record PondCell(int X, int Y, int Z, double Hour, PondContamination Load);
     private IEnumerator<bool>? pondWork;
+    private readonly HashSet<PollutionChunk> pondColumns = new();
+
+    private void SetPondCell(PollutionChunk key, Column column, PondCell cell)
+    {
+        pondColumns.Add(key);
+        column.PondCells[(cell.X, cell.Y, cell.Z)] = cell;
+    }
     private double PondHour => api.World.Calendar is { } calendar && calendar.HoursPerDay > 0
         ? calendar.TotalHours / calendar.HoursPerDay * 24 : 0;
 
@@ -33,16 +40,24 @@ internal sealed partial class ChunkPollutionStore
     {
         var classifier = WaterQuality.Classifier(api.World);
         if (classifier is null) yield break;
-        // Cleanup also bounds water left behind by digging, draining or moving a pond.
-        foreach (var pair in columns.ToArray())
-            foreach (var p in pair.Value.PondCells.Values.ToArray())
+        // Most newly generated columns have no pond ledger. Avoid cloning every
+        // loaded column every 50 ms just to find the few that need cleanup.
+        foreach (var key in pondColumns.ToArray())
+        {
+            yield return true;
+            if (!columns.TryGetValue(key, out var column)) { pondColumns.Remove(key); continue; }
+            foreach (var p in column.PondCells.Values.ToArray())
             {
-                var pos = new BlockPos(p.X, p.Y, p.Z, pair.Key.Dimension);
+                if (!ReferenceEquals(columns.GetValueOrDefault(key), column)) break;
+                var pos = new BlockPos(p.X, p.Y, p.Z, key.Dimension);
                 var block = ReadRouteBlock(pos);
                 if (block is not null && string.IsNullOrEmpty(block.LiquidCode) && !block.IsLiquid())
-                    pair.Value.PondCells.Remove((p.X, p.Y, p.Z));
+                    column.PondCells.Remove((p.X, p.Y, p.Z));
                 yield return true;
             }
+            if (column.PondCells.Count == 0 && ReferenceEquals(columns.GetValueOrDefault(key), column))
+                pondColumns.Remove(key);
+        }
         foreach (var step in TransferToPonds(classifier)) yield return step;
         foreach (var body in classifier.Ponds.Take(64).ToArray())
         {
@@ -85,7 +100,10 @@ internal sealed partial class ChunkPollutionStore
                 || live.PondCells.Count + cells.Count(cell => Key(cell) == p.Key
                     && !live.PondCells.ContainsKey((cell.X, cell.Y, cell.Z))) > 32768)) continue;
             foreach (var saved in next)
-                owners[Key(new(saved.X, saved.Y, saved.Z, cells[0].dimension))].PondCells[(saved.X, saved.Y, saved.Z)] = saved;
+            {
+                var key = new PollutionChunk(saved.X >> 5, saved.Z >> 5, cells[0].dimension);
+                SetPondCell(key, owners[key], saved);
+            }
         }
     }
 
@@ -145,7 +163,7 @@ internal sealed partial class ChunkPollutionStore
                     // Source reservoirs use a 16-water-block reference volume. Keep
                     // the mixing clock: deposits and mixing are serialized in this job.
                     var retention = PollutionTransport.RiparianRetention(Plants.At(p, api.World.ElapsedMilliseconds, water: true).Active);
-                    c.PondCells[key] = old with { Load = old.Load.Add(moved.Scale(16 * destination.Weight / totalWeight * retention)) };
+                    SetPondCell(Key(p), c, old with { Load = old.Load.Add(moved.Scale(16 * destination.Weight / totalWeight * retention)) });
                 }
                 yield return true;
             }

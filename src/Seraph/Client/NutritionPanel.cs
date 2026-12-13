@@ -55,7 +55,7 @@ internal sealed partial class CharacterPanelIntegration
     private string NutrientText(int index)
     {
         var gauge = DisplayNutrient(index);
-        if (gauge is not { Available: true }) return "";
+        if (gauge is not { Available: true }) return MissingPanelValue;
         var id = DisplayNutrients[index].Id;
         return id is "carbohydrate" or "protein" or "fat" ? $"{N(gauge.Value)}/{N(gauge.Maximum)} g"
             : id == "electrolytes" ? $"{N(gauge.Value)}/{N(gauge.Maximum)} g"
@@ -64,7 +64,7 @@ internal sealed partial class CharacterPanelIntegration
     internal static string ScoreText(double value, double maximum) => $"{ReserveDisplay.Score(value, maximum):0.##}/100";
     private NutrientGauge? DisplayNutrient(int index)
     {
-        if (!bridge.HasFreshSnapshot || bridge.Snapshot is not { } snapshot) return null;
+        if (bridge.PanelSnapshot is not { } snapshot) return null;
         var id = DisplayNutrients[index].Id;
         if (id != "ironzinc") return snapshot.Nutrients.FirstOrDefault(n => n.Key == id);
         // Preserve the native panel row; the less supplied mineral limits this summary.
@@ -76,6 +76,7 @@ internal sealed partial class CharacterPanelIntegration
     {
         var def = DisplayNutrients[index];
         var gauge = DisplayNutrient(index);
+        if (!bridge.HasFreshSnapshot) return bridge.PanelSnapshot is null ? bridge.ConnectionMessage : Lang.Get("vsslssmod:client-panel-last");
         return gauge is { Available: true }
             ? LocalizedText.Get("vsslssmod:nutrition-stage-" + ((NutrientStage)gauge.Stage).ToString().ToLowerInvariant())
                 + "\n" + LocalizedText.Get("vsslssmod:nutrition-effect-" + def.Id)
@@ -86,7 +87,7 @@ internal sealed partial class CharacterPanelIntegration
         if (model.GetCustomDraw("vsslssmod-gut") is not { } gut) return;
         if (!ReferenceEquals(lastNutritionComposer, composer))
         { nutritionCache.Clear(); nutrientHoverCache.Clear(); lastNutritionComposer = composer; lastGutVisual = null; }
-        var snapshot = bridge.HasFreshSnapshot ? bridge.Snapshot : null;
+        var snapshot = bridge.PanelSnapshot;
         SetPanelHoverText(model, "stomach-contents-help", snapshot is null
             ? Lang.Get("vsslssmod:character-value-unknown")
             : string.Join("\n", StomachContents(snapshot).Select(c => Lang.Get("vsslssmod:gut-content-line",
@@ -96,7 +97,7 @@ internal sealed partial class CharacterPanelIntegration
         {
             var value = snapshot is null ? 0 : i switch { 0 => snapshot.GlycogenEnergyKJ, 1 => snapshot.FatEnergyKJ, _ => snapshot.GutEnergyKJ };
             var max = snapshot is null ? 1 : i switch { 0 => snapshot.GlycogenCapacityKJ, 1 => snapshot.FatCapacityKJ, _ => snapshot.GutEnergyMaximumKJ };
-            var text = snapshot is null ? "" : i switch {
+            var text = snapshot is null ? MissingPanelValue : i switch {
                 0 => $"{N(value / DietaryMetabolism.CarbKJPerG)}/{N(max / DietaryMetabolism.CarbKJPerG)} g",
                 1 => $"{N(value / (DietaryMetabolism.FatKJPerG * 1000))} kg",
                 _ => $"{N(value / 4.184)} kcal"
@@ -148,7 +149,7 @@ internal sealed partial class CharacterPanelIntegration
     }
     private void DrawGut(Context ctx, ElementBounds bounds)
     {
-        var s = bridge.HasFreshSnapshot ? bridge.Snapshot : null;
+        var s = bridge.PanelSnapshot;
         var scale = Math.Max(.1, RuntimeEnv.GUIScale);
         var radius = DigestionRadius(bounds.InnerWidth / scale) * scale;
         var centerY = bounds.InnerHeight / 2;

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$ModsPath = 'C:\Users\29596\AppData\Roaming\MVL\Modpack\测试服务器\Mods')
+param([string]$ModsPath = 'D:\MVL\Modpack\测试服务器\Mods')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $allowedPaths = @(

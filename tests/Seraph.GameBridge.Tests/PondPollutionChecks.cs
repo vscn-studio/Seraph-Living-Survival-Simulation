@@ -115,6 +115,8 @@ internal static class PondPollutionChecks
             }
         }
         Pump();
+        var indexed = (HashSet<PollutionChunk>)Field(store, "pondColumns")!;
+        Check(indexed.Count == 2, "Pond cleanup did not index both columns.");
         hours += .25; Pump();
         var sourceSites = (IDictionary)Field(leftColumn, "Residues")!;
         var transferredState = (RegionalEnvironment)sourceSites[(28, 65, 1)]!.GetType().GetProperty("State")!.GetValue(sourceSites[(28, 65, 1)])!;
@@ -183,6 +185,7 @@ internal static class PondPollutionChecks
         unloaded = true; columns.Remove(new PollutionChunk(1, 0, 0)); classifier.Invalidate(); Classify(near);
         Check(classifier.PondAt(near) is null, "Unloaded topology was treated as a closed pond.");
         drained = true; Pump();
+        Check(indexed.Count == 0, "Drained or unloaded columns stayed on the pond cleanup list.");
         Check(((IDictionary)Field(leftColumn, "PondCells")!).Count == 0, "Drained water retained a transferable pond stock.");
         Console.WriteLine("PASS pond pollution: shared cross-chunk water, gradual mixing, bounded work, cache-only sampling, save/reload, source removal, split, unload and drain");
     }

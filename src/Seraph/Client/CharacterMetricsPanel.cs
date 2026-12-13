@@ -31,13 +31,13 @@ internal sealed partial class CharacterPanelIntegration
     };
     private static int FunctionColumns(double width) => width >= 260 ? 2 : 1;
     private double MetricRowHeight() => Math.Max(30, EnvironmentLineHeight() + 6);
-    private PanelMetric[] Metrics(Panel panel) => !bridge.HasFreshSnapshot || bridge.Snapshot is not { } snapshot ? []
+    private PanelMetric[] Metrics(Panel panel) => bridge.PanelSnapshot is not { } snapshot ? []
         : panel is Panel.Status or Panel.BloodCirculation or Panel.EnergyBalance ? snapshot.StatusMetrics
             : panel == Panel.DiseaseRecovery ? snapshot.RecoveryMetrics.Concat(snapshot.StatusMetrics.Where(m => m.Key is "whitecells" or "pain")).ToArray()
             : panel == Panel.Thermoregulation ? snapshot.TemperatureMetrics : snapshot.FunctionMetrics;
 
     private PanelMetric? Metric(Panel panel, string key) => key == "darkadaptation"
-        ? bridge.HasFreshSnapshot ? bridge.DarkAdaptationMetric : null
+        ? bridge.PanelSnapshot is not null ? bridge.DarkAdaptationMetric : null
         : Metrics(panel).FirstOrDefault(m => m.Key == key);
 
     private void ComposeMetrics(GuiComposer composer, double width, Panel panel, double topOffset = DetailsTop)
@@ -248,7 +248,8 @@ internal sealed partial class CharacterPanelIntegration
     {
         var source = TooltipText.Help("metric-help-" + key, "metric-" + key)
             + (metric is { Available: true, Detail.Length: > 0 } ? "\n" + metric.Detail : "")
-            + (metric is null || !metric.Available ? "\n" + (!bridge.HasFreshSnapshot ? bridge.ConnectionMessage : LocalizedText.Get("vsslssmod:metric-unavailable")) : "");
+            + (!bridge.HasFreshSnapshot ? "\n" + (bridge.PanelSnapshot is null ? bridge.ConnectionMessage : Lang.Get("vsslssmod:client-panel-last"))
+                : metric is not { Available: true } ? "\n" + LocalizedText.Get("vsslssmod:metric-unavailable") : "");
         if (metricHoverCache.TryGetValue(key, out var previous) && previous == source) return previous;
         metricHoverCache[key] = source;
         return source;
@@ -259,10 +260,13 @@ internal sealed partial class CharacterPanelIntegration
         foreach (var key in MetricKeys(panel)) RefreshMetric(composer, panel, key);
     }
 
+    private string MissingPanelValue => bridge.PanelSnapshot is null
+        ? Lang.Get("vsslssmod:client-panel-syncing") : Lang.Get("vsslssmod:character-value-unknown");
+
     private void RefreshMetric(GuiComposer composer, Panel panel, string key)
     {
         var metric = Metric(panel, key);
-        var text = metric is not { Available: true } ? "" : metric.Text.Length > 0 ? metric.Text
+        var text = metric is not { Available: true } ? MissingPanelValue : metric.Text.Length > 0 ? metric.Text
             : (metric.Bar && panel == Panel.Status ? $"{N(metric.Value)}/{N(metric.Maximum)}" : N(metric.Value))
                 + (metric.Unit.Length > 0 ? metric.Unit == "%" ? metric.Unit : " " + metric.Unit : "");
         if (panel is Panel.Thermoregulation or Panel.DiseaseRecovery or Panel.BloodCirculation) text = InlineMetricText(key, metric);
@@ -273,7 +277,7 @@ internal sealed partial class CharacterPanelIntegration
         var hover = MetricHover(key, metric);
         var next = (text, value, min, max, hover);
         var id = "metric-" + panel + "-" + key;
-        SetFittedValue(composer, id + "-value", text, key);
+        SetFittedValue(composer, id + "-value", text, metric is { Available: true } ? key : null);
         if (metricCache.TryGetValue(id, out var previous) && previous == next) return;
         if (previous.Hover != hover) composer.SetCharacterPanelHoverText(id + "-help", hover);
         if (composer.GetElement(id + "-bar") is GuiElementStatbar statbar) SetBarRange(statbar, value, min, max);

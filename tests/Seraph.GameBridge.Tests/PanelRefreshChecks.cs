@@ -81,13 +81,14 @@ internal static class PanelRefreshChecks
         icons = new IconUtil(api);
         var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
         typeof(SeraphClientBridge).GetField("api", All)!.SetValue(bridge, api);
+        var connected = true;
         var requests = new List<ClientHello>();
         using var trends = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Client.MetricTrendDisplay", true)!, All, null, [api], null)!;
         typeof(SeraphClientBridge).GetField("<Trends>k__BackingField", All)!.SetValue(bridge, trends);
         typeof(SeraphClientBridge).GetField("channel", All)!.SetValue(bridge,
             RoutingProxy.Make(typeof(IClientNetworkChannel), (m, a) => {
                 if (m.Name == "SendPacket") requests.Add((ClientHello)a![0]!);
-                return m.Name == "get_Connected" ? true : Default(m);
+                return m.Name == "get_Connected" ? connected : Default(m);
             }));
         void Snapshot(ServerSnapshot snapshot)
         {
@@ -193,11 +194,24 @@ internal static class PanelRefreshChecks
             var clip = (ElementBounds)type.GetField("immuneClip", All)!.GetValue(panel)!;
             Require(content.fixedHeight > clip.fixedHeight, "Long disease list lost scrollable content.");
 
-            typeof(SeraphClientBridge).GetProperty("LastReceivedUtc")!.SetValue(bridge, DateTime.UtcNow.AddSeconds(-10));
+            void Age(int seconds) => typeof(SeraphClientBridge).GetProperty("LastReceivedUtc")!.SetValue(bridge, DateTime.UtcNow.AddSeconds(-seconds));
+            Age(10);
+            refresh.Invoke(panel, null);
+            Require(!bridge.HasFreshSnapshot && bridge.PanelSnapshot is not null
+                && (int)type.GetField("composedImmuneRows", All)!.GetValue(panel)! == 20,
+                "A short stall cleared displayed data or allowed stale actions.");
+            connected = false;
+            Require(bridge.PanelSnapshot is null, "Disconnected panel retained old data.");
+            connected = true;
+            Age(35);
             refresh.Invoke(panel, null);
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);
             Require((int)type.GetField("composedImmuneRows", All)!.GetValue(panel)! == 1, "Expired snapshot retained disease rows.");
+            Require(bridge.PanelSnapshot is null && dialog.Composers["vsslssmod-character-body"]!
+                .GetDynamicText("energy-0-value").GetText() == "Syncing", "Waiting panel was left blank.");
             Snapshot(Data()); refresh.Invoke(panel, null);
+            Require(dialog.Composers["vsslssmod-character-body"]!.GetDynamicText("energy-0-value").GetText().Contains("g"),
+                "Fresh data did not replace the waiting message.");
             Drain(2);
             RuntimeEnv.GUIScale = 1.5f; beforeCompositions = compositions; refresh.Invoke(panel, null);
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);

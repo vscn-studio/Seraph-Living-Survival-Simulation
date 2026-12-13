@@ -66,13 +66,17 @@ internal static class PollutionCaptureChecks
         });
         var calendar = Proxy(typeof(IGameCalendar), (m, _) => m.Name == "get_HoursPerDay" ? (object)24f : m.Name == "get_TotalHours" ? hours
             : throw new Exception("Unexpected calendar call " + m.Name));
+        var loaded = new Dictionary<long, IServerChunk> { [0] = (IServerChunk)chunk };
+        int snapshots = 0, lookups = 0;
+        long[] Indices() { snapshots++; return loaded.Keys.ToArray(); }
+        IServerChunk? Lookup(long index) { lookups++; return loaded.GetValueOrDefault(index); }
         var world = Proxy(typeof(IServerWorldAccessor), (m, _) => m.Name switch {
+            "get_LoadedChunkIndices" => Indices(),
             "get_Blocks" => blocks, "get_BlockAccessor" => accessor, "get_Calendar" => calendar, "get_ElapsedMilliseconds" => now,
             _ => throw new Exception("Unexpected world call " + m.Name)
         });
-        var loaded = new Dictionary<long, IServerChunk> { [0] = (IServerChunk)chunk };
         var manager = Proxy(typeof(IWorldManagerAPI), (m, a) => m.Name switch {
-            "get_AllLoadedChunks" => loaded,
+            "GetChunk" => Lookup((long)a![0]!),
             "ChunkIndex3D" => (long)(int)a![0]! + (long)(int)a[2]! * 1024 + (long)(int)a[1]! * 1024 * 1024,
             _ => throw new Exception("Unexpected world manager call " + m.Name)
         });
@@ -92,6 +96,17 @@ internal static class PollutionCaptureChecks
         });
         using var store = (IDisposable)Activator.CreateInstance(type, flags, null,
             [api, (Func<SeraphServerConfig>)(() => new())], null)!;
+        var startupStore = (ChunkPollutionStore)store;
+        startupStore.WaitingForLocalPlayer = true;
+        hooks["ChunkColumnLoaded"].DynamicInvoke(new Vec2i(0, 0), new IWorldChunk[] { (IWorldChunk)chunk });
+        for (var i = 0; i < 100; i++) startupStore.Tick();
+        Require(snapshots == 0 && lookups == 0 && reads == 0 && ((IDictionary)Field(store, "columns")!).Count == 1,
+            "Integrated startup scanned terrain or lost load events before player sync.");
+        startupStore.WaitingForLocalPlayer = false;
+        startupStore.Tick();
+        Require(snapshots == 1 && reads == 0, "Startup did not resume or ignored the normal load delay.");
+        Call(store, "ResetReconciliation");
+        hooks["ChunkColumnUnloaded"].DynamicInvoke(new Vec3i(0, 0, 0));
         var key = Key(); var column = Activator.CreateInstance(columnType, true)!;
         ((IDictionary)Field(column, "Chunks")!)[0] = chunk;
         ((IDictionary)Field(store, "columns")!)[key] = column;
@@ -491,9 +506,17 @@ internal static class PollutionCaptureChecks
         Require(Math.Abs((double)clockRead.Invoke(null, [world])! - beforeClock - 7200) < 1e-6,
             "Administrator time adjustment earned biological time.");
         Require(persisted.ContainsKey("vsslssmod:environment-v1"), "Regional state was never persisted.");
-        Call(store, "Reconcile", now);
+        bool ReconcileBatch()
+        {
+            lookups = 0;
+            var complete = (bool)Call(store, "Reconcile", now)!;
+            Require(lookups <= 128, "Loaded-chunk lookup budget exceeded.");
+            return complete;
+        }
+        // A one-chunk pass can finish in a single callback after JIT warm-up.
+        ReconcileBatch();
         loaded.Clear();
-        Call(store, "Reconcile", now);
+        for (var i = 0; i < 100 && !ReconcileBatch(); i++) { }
         Require(Call(store, "Get", pos) is null, "A detached chunk remained active until Disposed was set.");
         hooks["ChunkColumnLoaded"].DynamicInvoke(new Vec2i(0, 0), new IWorldChunk[] { (IWorldChunk)chunk });
         Require(((IDictionary)Field(store, "columns")!).Count == 1, "Chunk load events did not register a column.");
@@ -554,18 +577,32 @@ internal static class PollutionCaptureChecks
         disposed = false;
         for (var i = 0; i < 300; i++) loaded[i] = (IServerChunk)chunk;
         var reconciledColumns = (IDictionary)Field(store, "columns")!;
-        Require(!(bool)Call(store, "Reconcile", now)! && reconciledColumns.Count <= 128,
+        snapshots = 0;
+        Require(!ReconcileBatch() && reconciledColumns.Count <= 128,
             "Loaded-chunk recovery scanned more than one bounded batch in a callback.");
+        // An index from the initial snapshot disappears before its batch.
+        loaded.Remove(299);
         var reconciliationComplete = false;
+        var added = 0;
         for (var i = 0; i < 100 && !reconciliationComplete; i++)
-            reconciliationComplete = (bool)Call(store, "Reconcile", now)!;
-        Require(reconciliationComplete && reconciledColumns.Count == 300,
+        {
+            if (reconciledColumns.Count >= 299)
+            {
+                var x = 400 + added++;
+                loaded[x] = (IServerChunk)chunk;
+                hooks["ChunkColumnLoaded"].DynamicInvoke(new Vec2i(x, 0), new IWorldChunk[] { (IWorldChunk)chunk });
+            }
+            reconciliationComplete = ReconcileBatch();
+        }
+        Require(snapshots == 1 && added > 1 && !reconciledColumns.Contains(Activator.CreateInstance(keyType, [299, 0, 0])!),
+            "Recovery restarted during generation or resurrected a detached chunk.");
+        Require(reconciliationComplete && reconciledColumns.Count == 299 + added,
             "Incremental loaded-chunk recovery did not finish across callbacks.");
         loaded.Clear();
         reconciliationComplete = false;
         for (var i = 0; i < 100 && !reconciliationComplete; i++)
-            reconciliationComplete = (bool)Call(store, "Reconcile", now)!;
-        Require(reconciliationComplete && reconciledColumns.Count == 0,
+            reconciliationComplete = ReconcileBatch();
+        Require(reconciliationComplete && snapshots == 2 && reconciledColumns.Count == 0,
             "Incremental stale-chunk cleanup did not finish across callbacks.");
         disposed = true;
         Console.WriteLine("PASS loaded-chunk recovery and stale cleanup stay within 128 entries per callback");
