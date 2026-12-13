@@ -39,6 +39,8 @@ coverage/
 *.[pP][dD][fF]
 !/ASSET-CREDITS.md
 !/README.md
+!/README_en.md
+!/CHANGELOG.md
 !/API.md
 
 # Python and local environments

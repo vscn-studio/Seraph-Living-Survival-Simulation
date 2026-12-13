@@ -1,0 +1,131 @@
+# 更新日志 / Changelog
+
+本文记录 1.0.0 至 1.0.11 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.11 — 2026-12-12
+
+**中文**
+- 按动物类别调整原版动物的基础出肉量比例，并根据动物体重计算肉量。
+- 对会掉落生肉的动物保证首次收获至少获得一块肉。
+
+**English**
+- Adjusted base meat-yield ratios by vanilla animal group and calculate yields from animal weight.
+- Guaranteed at least one piece of raw meat on the first harvest from animals that drop raw meat.
+
+## 1.0.10 — 2026-12-11
+
+**中文**
+- 限制污染区块协调的处理范围，降低污染重建带来的负载。
+- 优化角色面板快照投影，并改为按需请求详细面板数据。
+
+**English**
+- Bounded pollution chunk reconciliation to reduce the cost of pollution updates.
+- Optimized character-panel snapshot projections and made detailed panel data on-demand.
+
+## 1.0.9 — 2026-12-09
+
+**中文**
+- 更新压水井音效，并改进睡眠疲劳恢复。
+- 为排泄动作加入音效。
+
+**English**
+- Updated hand-pump audio and improved fatigue recovery during sleep.
+- Added audio for the defecation action.
+
+## 1.0.8 — 2026-12-09
+
+**中文**
+- 改进睡眠后的疲劳恢复。
+- 调整压水井音效。
+
+**English**
+- Improved fatigue recovery after sleep.
+- Adjusted hand-pump audio.
+
+## 1.0.7 — 2026-12-04
+
+**中文**
+- 修复大小食槽拒收谷物和蔬菜的问题，旧库存也能正常投喂。混合同种饲料时，污染程度按数量取平均。
+- 修复使用旱厕时偶发的掉线和异常仰头。松开 Shift 后再按一次即可原地起身，走开后不会被传回。
+
+**English**
+- Fixed small and large troughs rejecting grain and vegetables, including crops from existing saves. Mixing batches of the same feed now averages contamination by quantity.
+- Fixed occasional disconnects and unwanted head tilt when using a latrine. Release Shift, then press it again to stand up in place without being pulled back later.
+
+## 1.0.6 — 2026-11-27
+
+**中文**
+- 加入餐后能量转化为脂肪的过程，并将其额外产热上限设为 25 W。
+- 改进核心体温提示信息、日晒热量、衣物减伤和闪避通知。
+- 调整冻伤累积条件、寒战响应和热量交换。
+
+**English**
+- Added conversion of post-meal energy into fat, with a 25 W cap on its additional heat production.
+- Improved core-temperature tooltips, solar heat, clothing damage reduction, and dodge notifications.
+- Refined frostbite accumulation conditions, shivering response, and heat exchange.
+
+## 1.0.5 — 2026-11-26
+
+**中文**
+- 新增可操作的压水井及配套零件、配方和音效。
+- 修复并改进井结构、水量储存和浴桶接水兼容。
+
+**English**
+- Added a usable hand pump with its components, recipes, and audio.
+- Fixed and improved well structures, water storage, and bathtub water collection compatibility.
+
+## 1.0.4 — 2026-11-23
+
+**中文**
+- 改进卫生、污染来源追踪和污染信息提示，并加强与 Real Smoke 的联动。
+- 调整寒战、过热散热、饮水温度和烫伤处理规则。
+- 改进铜浴桶加热，并优化模拟与服务端处理性能。
+- 扩充游戏内手册指标章节。
+
+**English**
+- Improved hygiene, pollution-source tracking and tooltips, and integration with Real Smoke.
+- Refined shivering, heat dissipation, drinking temperatures, and scald treatment.
+- Improved copper-bathtub heating and optimized simulation and server processing performance.
+- Expanded the in-game handbook's metric chapters.
+
+## 1.0.3 — 2026-11-22
+
+**中文**
+- 发布供附属模组使用的 API v1，涵盖营养、水质、污染、玩家状态、体能和治疗等接口。
+- 改进营养手册、食物数据与加工食物营养支持。
+
+**English**
+- Released API v1 for addons, covering nutrition, water quality, pollution, player status, fitness, treatment, and related interfaces.
+- Improved the nutrition handbook, food data, and support for nutrition in processed foods.
+
+## 1.0.2 — 2026-11-22
+
+**中文**
+- 增加与 Cottage 罐的水处理兼容。
+- 改进旱厕粪浆收集与转移。
+- 调整肉类产量平衡。
+
+**English**
+- Added water-treatment compatibility with Cottage vats.
+- Improved manure-slurry collection and transfer from latrines.
+- Rebalanced meat yields.
+
+## 1.0.1 — 2026-11-21
+
+**中文**
+- 改进配方元数据兼容与诊断。
+- 更新围石篝火模型和实现。
+
+**English**
+- Improved recipe metadata compatibility and diagnostics.
+- Updated the stone-ring firepit model and implementation.
+
+## 1.0.0 — 2026-11-20
+
+**中文**
+- 首次发布，加入营养与消化、饮水与水质、体能与休息、体温与环境、伤病与急救、卫生与污染等生存模拟系统。
+- 提供井、浴桶、水处理设施、人体部位图、原生角色面板和中英文游戏内手册。
+
+**English**
+- Initial release with survival simulation systems for nutrition and digestion, hydration and water quality, fitness and rest, temperature and environment, injuries and first aid, hygiene, and pollution.
+- Included wells, bathtubs, water-treatment fixtures, a body-part diagram, the native character panel, and an in-game handbook in Chinese and English.

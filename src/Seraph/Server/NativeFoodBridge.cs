@@ -1,3 +1,4 @@
+using System.Reflection.Emit;
 using HarmonyLib;
 using Vintagestory.API.Common;
 using Vintagestory.API.Server;
@@ -19,6 +20,8 @@ internal sealed class NativeFoodBridge : IDisposable
     internal NativeFoodBridge()
     {
         RusticFoodBridge.Install(harmony);
+        harmony.Patch(AccessTools.Method(typeof(EntityBehaviorHarvestable), nameof(EntityBehaviorHarvestable.GenerateDrops)),
+            transpiler: new(typeof(NativeFoodBridge), nameof(HarvestRolls)));
         // Butchering replaces hook contents directly, bypassing native preservation.
         var hook = AccessTools.TypeByName("Butchering.src.common.blockentity.BlockEntityMeatHook");
         var smoke = hook is null ? null : AccessTools.DeclaredMethod(hook, "smokeContents", [typeof(float)]);
@@ -52,6 +55,34 @@ internal sealed class NativeFoodBridge : IDisposable
             prefix: new(typeof(NativeFoodBridge), nameof(CookingStart)),
             postfix: new(typeof(NativeFoodBridge), nameof(Cooked)));
     }
+    // Keep the minimum local to the animal harvest roll, before native stack splitting and persistence.
+    private static IEnumerable<CodeInstruction> HarvestRolls(IEnumerable<CodeInstruction> instructions)
+    {
+        var roll = AccessTools.Method(typeof(BlockDropItemStack), nameof(BlockDropItemStack.GetNextItemStack), [typeof(float)]);
+        foreach (var instruction in instructions)
+        {
+            if (instruction.Calls(roll))
+            {
+                yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
+                instruction.opcode = OpCodes.Call;
+                instruction.operand = AccessTools.Method(typeof(NativeFoodBridge), nameof(HarvestDrop));
+            }
+            yield return instruction;
+        }
+    }
+
+    private static ItemStack? HarvestDrop(BlockDropItemStack drop, float multiplier, EntityBehaviorHarvestable harvest)
+    {
+        var stack = drop.GetNextItemStack(multiplier);
+        if (stack is not null || drop.ResolvedItemstack is not { } template || drop.Quantity.avg <= 0
+            || !FoodCalibration.IsRawMeat(template.Collectible.Code.ToString())
+            || harvest.entity.Properties.Server?.BehaviorsAsJsonObj?.Any(b => b["seraphMeatYield"].AsBool()) != true)
+            return stack;
+        var minimum = template.Clone();
+        minimum.StackSize = 1;
+        return minimum;
+    }
+
     private static ServerCoordinator? Owner(EntityAgent entity) => entity.World.Side == EnumAppSide.Server
         && entity.World.Api.ModLoader.GetModSystem<SeraphModSystem>().Server is { } server && server.OwnsPhysiology(entity) ? server : null;
     private static bool SolidStart(float secondsUsed, ItemSlot slot, EntityAgent byEntity, out SolidContext? __state)

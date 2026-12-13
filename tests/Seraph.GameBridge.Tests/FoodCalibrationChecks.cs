@@ -3,6 +3,7 @@ using Seraph.Server;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
+using Vintagestory.GameContent;
 
 internal static class FoodCalibrationChecks
 {
@@ -29,25 +30,39 @@ internal static class FoodCalibrationChecks
             Server = new EntityServerProperties([original], new()) };
         if (!FoodCalibration.CalibrateAnimal(pig, catalog)) throw new Exception("Pig harvest was not calibrated");
         var drops = pig.Server.BehaviorsAsJsonObj[0]["drops"].AsArray()!;
-        Near(4500, drops[0]["quantity"]["avg"].AsDouble() * meat.PortionG);
-        Near(3, drops[0]["quantity"]["var"].AsDouble());
+        Near(37500, drops[0]["quantity"]["avg"].AsDouble() * meat.PortionG);
+        Near(25, drops[0]["quantity"]["var"].AsDouble());
         Near(1, drops[1]["quantity"]["avg"].AsDouble());
         Near(9, original["drops"].AsArray()![0]["quantity"]["avg"].AsDouble());
         if (FoodCalibration.CalibrateAnimal(pig, catalog)) throw new Exception("Yield calibration applied twice");
 
-        // Lower the former meat budget to one tenth, including large deer. The
-        // 250 g food portion and six portions per Rustic Cookery slab stay intact.
-        foreach (var (code, weight, portions) in new[] {
-            ("game:deer-whitetail-adult-male", 100f, 12d),
-            ("game:deer-elk-adult-male", 450f, 54d) })
+        foreach (var (code, weight, kind, grams) in new[] {
+            ("chicken-hen", .8f, "poultry", 240),
+            ("hare-adult", 4f, "redmeat", 1000),
+            ("sheep-bighorn-adult-male", 130f, "redmeat", 26000),
+            ("goat-angora-adult-female", 90f, "redmeat", 18000),
+            ("gazelle-adult", 67f, "redmeat", 13400),
+            ("deer-whitetail-adult-male", 100f, "redmeat", 20000),
+            ("deer-elk-adult-male", 450f, "redmeat", 90000),
+            ("tameddeer-elk-adult", 450f, "redmeat", 90000),
+            ("semitameddeer-elk-adult", 450f, "redmeat", 90000),
+            ("bear-brown-adult-male", 505f, "bushmeat", 75750),
+            ("wolf-adult", 76f, "bushmeat", 7600),
+            ("fox-adult", 6f, "bushmeat", 600),
+            ("hyena-adult", 81f, "bushmeat", 8100),
+            ("raccoon-adult", 15f, "bushmeat", 1500),
+            ("fish-test", 10f, "fish", 300) })
         {
-            var deer = new EntityProperties { Code = new(code), Weight = weight,
-                Server = new EntityServerProperties([original], new()) };
-            if (!FoodCalibration.CalibrateAnimal(deer, catalog)) throw new Exception("Deer yield was not calibrated");
-            var deerDrops = deer.Server.BehaviorsAsJsonObj[0]["drops"].AsArray()!;
-            Near(portions, deerDrops[0]["quantity"]["avg"].AsDouble());
-            Near(1, deerDrops[1]["quantity"]["avg"].AsDouble());
+            var rawCode = $"game:{kind}-raw";
+            var definition = JsonObject.FromJson(original.ToString()!.Replace("redmeat-raw", rawCode));
+            var animal = new EntityProperties { Code = new("game:" + code), Weight = weight,
+                Server = new EntityServerProperties([definition], new()) };
+            if (!FoodCalibration.CalibrateAnimal(animal, catalog)) throw new Exception($"Missing yield for {code}");
+            var result = animal.Server.BehaviorsAsJsonObj[0]["drops"].AsArray()!;
+            Near(grams, result[0]["quantity"]["avg"].AsDouble() * Profile(rawCode).PortionG);
+            Near(1, result[1]["quantity"]["avg"].AsDouble());
         }
+        NativeHarvest(catalog);
 
         // A shared finished code must preserve cheap and rich input choices separately.
         var lean = Stack("game:grain-rice", 64); var rich = Stack("game:grain-flax", 64);
@@ -74,6 +89,57 @@ internal static class FoodCalibrationChecks
         Near(Amount(source, "vitaminCMg", source.PortionG) * .5, Amount(preserved, "vitaminCMg", preserved.PortionG));
         if (preserved.PortionG >= source.PortionG) throw new Exception("Drying failed to remove water");
         Console.WriteLine("PASS meat yield, independent zinc, milk/starch/sugar budgets and selected crafting ingredient conservation");
+    }
+
+    private static void NativeHarvest(FoodCatalog catalog)
+    {
+        using var bridge = new NativeFoodBridge();
+        var chunk = RoutingProxy.Make(typeof(IWorldChunk), (_, _) => null);
+        var blocks = RoutingProxy.Make(typeof(IBlockAccessor), (m, _) => m.Name == "GetChunkAtBlockPos" ? chunk : null);
+        ICoreAPI api = null!;
+        var world = (IWorldAccessor)RoutingProxy.Make(typeof(IWorldAccessor), (m, args) => m.Name switch {
+            "get_Api" => api,
+            "get_Side" => EnumAppSide.Server, "get_Config" => new TreeAttribute(), "get_BlockAccessor" => blocks,
+            "GetItem" => new Item { Code = (AssetLocation)args![0]!, ItemId = 1, MaxStackSize = 64,
+                NutritionProps = new() { Satiety = 1 }, CollectibleBehaviors = [] },
+            _ => null });
+        api = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (m, _) => m.Name switch {
+            "get_ModLoader" => RoutingProxy.Make(typeof(IModLoader), (_, _) => null),
+            "get_ClassRegistry" => RoutingProxy.Make(typeof(IClassRegistryAPI), (_, _) => null),
+            "get_World" => world, "get_Side" => EnumAppSide.Server, _ => null });
+        var player = new EntityPlayer();
+        var byPlayer = FixturePlayer.Make(player, null!);
+        void Check(string code, float kg, string meat, float condition, int expected)
+        {
+            var json = JsonObject.FromJson($$$"""
+                {"code":"harvestable","drops":[
+                    {"type":"item","code":"{{{meat}}}","quantity":{"avg":1,"var":0}},
+                    {"type":"item","code":"fat","quantity":{"avg":0,"var":0}}]}
+                """);
+            var props = new EntityProperties { Code = new(code), Weight = kg, Server = new([json], new()) };
+            FoodCalibration.CalibrateAnimal(props, catalog);
+            var animal = new EntityAgent { Api = api, World = world, Code = props.Code };
+            typeof(Entity).GetProperty("Properties")!.SetValue(animal, props);
+            var harvest = new EntityBehaviorHarvestable(animal);
+            harvest.Initialize(props, props.Server.BehaviorsAsJsonObj[0]);
+            harvest.AnimalWeight = condition;
+            harvest.GenerateDrops(byPlayer);
+            var stacks = harvest.Inventory.Where(slot => !slot.Empty).Select(slot => slot.Itemstack!).ToArray();
+            if (stacks.Any(s => s.Collectible.Code.Path != meat || s.StackSize is < 1 or > 64)
+                || stacks.Sum(s => s.StackSize) != expected)
+                throw new Exception($"Incorrect harvest for {code} at {condition}: expected {expected} {meat}");
+            if (expected == 0) return;
+            harvest.Inventory[0].Itemstack = null;
+            harvest.GenerateDrops(byPlayer);
+            if (!harvest.Inventory[0].Empty) throw new Exception("Harvest regenerated meat after looting");
+        }
+        Check("game:chicken-hen", .8f, "poultry-raw", 0, 1);
+        Check("game:chicken-hen", .8f, "poultry-raw", .25f, 1);
+        Check("game:wolf-baby", 2, "bushmeat-raw", 0, 1);
+        Check("game:hare-adult", 4, "redmeat-raw", .5f, 2);
+        Check("game:deer-moose-adult-male", 650, "redmeat-raw", 1, 520);
+        Check("other:chicken-hen", .8f, "poultry-raw", 0, 0);
+        Console.WriteLine("PASS native harvest minimum, condition, stack splitting, repeat looting and mod isolation");
     }
 
     private static void BloodReserveBalance(FoodCatalog catalog)
