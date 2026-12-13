@@ -25,7 +25,24 @@ internal static class TreatmentChecks
         var infected = kernel.Expose(new(), Pathogens.Definitions["giardia"], 100, 1).State;
         infected = Dose(infected, Tea, "four", 0) with { TreatmentClockBioSeconds = 64 };
         var progressed = kernel.ProgressDiseases(infected, Pathogens.Definitions, 8).State;
-        Check(progressed.Diseases.Single().PhaseSeconds == 12, "Step crossing onset used wrong clock");
+        Check(progressed.Diseases.Single().PhaseSeconds == 8, "Treatment accelerated incubation or symptoms.");
+
+        var phaseDefinition = new DiseaseDefinition("phase-check", 100, 100, 100, .5);
+        var phaseDefinitions = new Dictionary<string, DiseaseDefinition> { [phaseDefinition.Id] = phaseDefinition };
+        var phaseDose = Tea with { Id = "phase-dose", Group = "phase-dose", Pathogens = ["phase-check"],
+            RecoveryBonus = .5, DurationSeconds = 1000, DelaySeconds = 0 };
+        var incubating = Dose(new FrameworkState {
+            Diseases = [new() { Pathogen = "phase-check", Phase = DiseasePhase.Incubating, InfectionThreshold = 1 }]
+        }, phaseDose, "phase-incubation", 0);
+        var incubatingStep = kernel.ProgressDiseases(incubating with { TreatmentClockBioSeconds = 8 },
+            phaseDefinitions, 8).State;
+        Check(incubatingStep.Diseases.Single().PhaseSeconds == 8, "Recovery medicine accelerated incubation.");
+        var recovering = Dose(new FrameworkState {
+            Diseases = [new() { Pathogen = "phase-check", Phase = DiseasePhase.Recovering, InfectionThreshold = 1 }]
+        }, phaseDose, "phase-recovery", 0);
+        var recoveringStep = kernel.ProgressDiseases(recovering with { TreatmentClockBioSeconds = 8 },
+            phaseDefinitions, 8).State;
+        Check(recoveringStep.Diseases.Single().PhaseSeconds == 12, "Recovery medicine did not modestly accelerate recovery.");
     }
     public static void RepeatAndPersistence()
     {

@@ -2774,5 +2774,25 @@
       "game": "1.22.0"
     },
     "Evidence": "Archive metadata/content description plus Seraph source inspection; gameplay acceptance remains per exact version."
+  },
+  {
+    "File": "herbalinfusions_1.32.4.zip",
+    "ModId": "herbalinfusions",
+    "Version": "1.32.4",
+    "Name": "Herbal Infusions",
+    "Description": "Steep cider, spirits or water with wild flowers for small, temporary buffs. Brew herbal ale and mead, distil essences and tinctures, age drink in wood barrels, bottles, amphorae and tuns, blend named drinks and serve them from a keg.",
+    "Sha256": "fd3840b3350f99e91fc118fabd98a0ebeb6bdc286f8e99de4aa8b5b9694b64b8",
+    "Policy": "explicit-exposure-or-treatment-adapter-required",
+    "Status": "untested",
+    "Scope": "target",
+    "IntegrationDomains": "disease-treatment",
+    "SeraphHandling": "Use only the supported Herbal Infusions 1.32.4 server callbacks after a tincture or poultice is consumed. Horsetail tincture provides a bounded recovery-phase bonus for wound-staph and wound-local. Horsetail poultice applies modest cleaning and repair to one contaminated Seraph wound. Do not infer disease treatment for other herbs, ingredients, variants or mod versions.",
+    "CapabilityOwner": "Herbal Infusions owns brewing, effects and item consumption. Seraph owns disease progression, wound state and the optional bounded treatment effect.",
+    "Acceptance": "With and without Herbal Infusions, consume horsetail tincture during incubation, symptomatic and recovering phases; only recovery may speed up. Apply horsetail poultice with and without a contaminated Seraph wound; verify one-dose consumption, local wound effects, persistence, repeat-dose feedback, and no effect from unrelated herbs.",
+    "Dependencies": {
+      "game": "1.22.0",
+      "survival": "1.22.0"
+    },
+    "Evidence": "Herbal Infusions 1.32.4 archive DLL callbacks and hook signatures validated; isolated startup passed. In-game treatment acceptance remains pending."
   }
 ]

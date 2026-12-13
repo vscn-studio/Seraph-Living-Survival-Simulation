@@ -358,10 +358,13 @@ public sealed class FrameworkKernel
             for (var j = 1; j < boundaries.Length && phase != DiseasePhase.Exposed; j++)
             {
                 var remaining = boundaries[j] - boundaries[j - 1];
-                var speed = Treatments.Speed(old, disease.Pathogen, (boundaries[j] + boundaries[j - 1]) / 2);
                 for (var i = 0; i < 3 && remaining > 0; i++)
                 {
                     var duration = ImmuneSystem.Duration(old, def, phase);
+                    // Recovery medicine must not shorten incubation or the symptomatic stage.
+                    var speed = phase == DiseasePhase.Recovering
+                        ? Treatments.Speed(old, disease.Pathogen, (boundaries[j] + boundaries[j - 1]) / 2)
+                        : 1;
                     var rate = speed * (phase == DiseasePhase.Recovering && ongoingExposure?.Contains(disease.Pathogen) == true ? .75 : 1);
                     var needed = Math.Max(0, duration - time) / rate;
                     if (remaining < needed) { time += remaining * rate; break; }

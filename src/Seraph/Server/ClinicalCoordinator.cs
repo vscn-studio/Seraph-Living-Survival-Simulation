@@ -344,6 +344,32 @@ internal sealed partial class ServerCoordinator
     internal long SelectPoulticeWound(Entity entity) => OwnsWoundCare(entity)
         ? SessionFor(entity).Framework.Wounds.Where(w => w.Healing < 1).OrderByDescending(BodyFunctionResolver.Remaining)
             .Select(w => w.EventSequence).FirstOrDefault() : 0;
+    internal bool ApplyHerbalInfusion(EntityAgent entity, string herb, TreatmentRoute route)
+    {
+        if (!OwnsPhysiology(entity) || !entity.Alive || NativeDownedBridge.IsActive(entity)
+            || !settings.Config.EnableClinicalEffects || !settings.Config.EnableMedicalActions
+            || HerbalInfusionsCompatibility.Definition(herb, route) is not { } definition) return false;
+
+        var session = SessionFor(entity);
+        var wound = 0L;
+        if (definition.RequiresWound)
+        {
+            wound = session.Framework.Wounds.Where(w => w.Healing < 1
+                    && (w.Contamination > 0 || w.Pathogens.Values.Any(load => load > 0)))
+                .OrderByDescending(w => w.Pathogens.Values.Sum() + w.Contamination)
+                .ThenByDescending(BodyFunctionResolver.Remaining)
+                .Select(w => w.EventSequence).FirstOrDefault();
+            if (wound == 0) return false;
+        }
+
+        var source = route == TreatmentRoute.Oral
+            ? "herbalinfusions:tincture-" + herb
+            : "herbalinfusions:herbalpoultice-" + herb;
+        var receipt = session.Epoch + ":herbalinfusions:" + (session.Framework.EventSequence + 1);
+        var treatment = Treatments.Apply(session.Framework, definition, receipt, source, route,
+            session.State.ElapsedBioSeconds, wound);
+        return treatment.Accepted && CommitNativeCare(session, treatment.State);
+    }
     internal bool ApplyConsumedPoultice(Entity entity, long wound, double strength, bool antiseptic)
     {
         if (!OwnsWoundCare(entity) || !entity.Alive) return false;

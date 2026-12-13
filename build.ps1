@@ -5,6 +5,7 @@ param(
     [string]$VsGamePath = '',
     [string]$VsImGuiPath = '',
     [string]$RealSmokePath = '',
+    [string]$HerbalInfusionsPath = '',
     [switch]$RunTests,
     [switch]$NoDeploy
 )
@@ -40,6 +41,10 @@ if ($RealSmokePath) {
     if (-not (Test-Path -LiteralPath $RealSmokePath -PathType Leaf)) { throw "RealSmokePath does not exist: $RealSmokePath" }
     $RealSmokePath = (Resolve-Path -LiteralPath $RealSmokePath).Path
 }
+if ($HerbalInfusionsPath) {
+    if (-not (Test-Path -LiteralPath $HerbalInfusionsPath -PathType Leaf)) { throw "HerbalInfusionsPath does not exist: $HerbalInfusionsPath" }
+    $HerbalInfusionsPath = (Resolve-Path -LiteralPath $HerbalInfusionsPath).Path
+}
 $solution = Join-Path $root 'Seraph.slnx'
 $packages = Join-Path $root 'artifacts'
 $testProjects = @(
@@ -59,6 +64,7 @@ $requiredInputs = @(
     (Join-Path $VsImGuiPath 'ImGui.NET.dll')
 )
 if ($RealSmokePath) { $requiredInputs += $RealSmokePath }
+if ($HerbalInfusionsPath) { $requiredInputs += $HerbalInfusionsPath }
 foreach ($input in $requiredInputs) {
     if (-not (Test-Path -LiteralPath $input -PathType Leaf)) {
         throw "Required local reference is missing: $input"
@@ -129,6 +135,10 @@ if ($RunTests) {
             Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
                 '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--smoke-native', $RealSmokePath, $scent[0].FullName)
         }
+    }
+    if ($HerbalInfusionsPath) {
+        Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
+            '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--herbal-infusions', $HerbalInfusionsPath)
     }
 }
 

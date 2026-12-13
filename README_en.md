@@ -1,23 +1,24 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.12** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.13** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.12.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.12.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.13.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.13.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.12 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Seraph 1.0.13 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
 | Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
 | Cottage Industry 1.4.1 | Water treatment | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
+| Herbal Infusions 1.32.4 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Other herbs keep their existing effects. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
 | Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
 | Smoke and Scent 2.3.2 | Firepit smoke | Prevents a second saturation penalty when Seraph accounts for firepit smoke. Other fume effects remain active. |

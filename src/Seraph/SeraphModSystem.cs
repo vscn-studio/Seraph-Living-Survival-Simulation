@@ -28,6 +28,7 @@ public sealed partial class SeraphModSystem : ModSystem
     private World.NativeAshGeneration? ashGeneration;
     private World.NativeStoneFirepit? stoneFirepit;
     private NativeBandageBridge? bandageBridge;
+    private Server.HerbalInfusionsCompatibility? herbalInfusions;
     private NativeDownedBridge? downedBridge;
     private BleedingVisualBridge? bleedingVisualBridge;
     private NativeInjuryActionBridge? injuryActionBridge;
@@ -124,6 +125,7 @@ public sealed partial class SeraphModSystem : ModSystem
         cropPollution = new();
         pollutionChanges = new();
         bandageBridge = new();
+        herbalInfusions = new(api);
         bleedingVisualBridge = new(false, api);
         server.ReportRuntimeCompatibility();
     }
@@ -152,6 +154,7 @@ public sealed partial class SeraphModSystem : ModSystem
         ashGeneration?.Dispose();
         stoneFirepit?.Dispose();
         bandageBridge?.Dispose();
+        herbalInfusions?.Dispose();
         downedBridge?.Dispose();
         bleedingVisualBridge?.Dispose();
         injuryActionBridge?.Dispose();

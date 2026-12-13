@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.12 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.13 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.13 — 2026-12-13
+
+**中文**
+- 添加 Herbal Infusions 1.32.4 可选联动。马尾草酊剂仅加快 Seraph 伤口感染进入恢复期后的病程；马尾草药膏仅作用于有污染记录的伤口，提供温和清洁和愈合支持。其他药草的原有效果不变。
+- 调整疾病治疗速度加成，使其只影响恢复期，不再加速潜伏或症状阶段。
+
+**English**
+- Added an optional Herbal Infusions 1.32.4 integration. Horsetail tinctures speed only the recovery phase of Seraph wound infections. Horsetail poultices provide modest cleaning and healing support to one wound with recorded contamination. Other herb effects remain unchanged.
+- Disease-treatment speed bonuses now affect recovery only, never incubation or symptomatic stages.
 
 ## 1.0.12 — 2026-12-13
 
