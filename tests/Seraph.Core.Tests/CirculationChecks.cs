@@ -22,6 +22,17 @@ internal static class CirculationChecks
             new() { WholeBloodLossL = p.ReferenceBloodVolumeL / 2 }, 0, 8, 0, false);
         Near(5, loss.State.Blood.LactateG); Near(50, loss.State.Blood.WasteMl);
         if (full.State.Blood.Toxicity <= 0 || ImmuneSystem.Effective(full.State) >= ImmuneSystem.Effective(frame)) throw new Exception("Blood toxins have no immune effect.");
+        var loaded = frame with { Blood = new() { WasteMl = BloodCirculation.WasteCapacityMl(body, p) * .6 } };
+        CirculationResult Rest(bool asleep, double quality, double room = 400) =>
+            BloodCirculation.Settle(loaded, body, body, p, new(), 0, 8, room, true,
+                preparedRenalSupport: 0, sleeping: asleep, sleepQuality: quality);
+        var baseline = Rest(false, 1);
+        var good = Rest(true, 1);
+        Near(baseline.BowelG, Rest(true, .65).BowelG);
+        Near(baseline.BowelG * 1.15, good.BowelG);
+        Near(loaded.Blood.WasteMl, good.State.Blood.WasteMl + good.BowelG / 1.2);
+        Near(0, Rest(true, 1, 0).BowelG);
+        if (good.State.Blood.Toxicity >= baseline.State.Blood.Toxicity) throw new Exception("Quality sleep failed to improve clearance.");
         var one = BloodCirculation.Settle(charged, body, body, p, new(), 0, 8, 400, true);
         var half = BloodCirculation.Settle(charged, body, body, p, new(), 0, 4, 400, true);
         var split = BloodCirculation.Settle(half.State, half.Body, half.Body, p, new(), 0, 4, 400 - half.BowelG, true);

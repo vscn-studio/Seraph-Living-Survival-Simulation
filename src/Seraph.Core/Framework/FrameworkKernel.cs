@@ -332,10 +332,11 @@ public sealed class FrameworkKernel
         return Commit(old, old with { EventSequence = checked(old.EventSequence + 1), RandomState = random.State, Diseases = list.ToArray(), InfectionThresholdHistory = thresholds });
     }
 
-    public FrameworkResult ProgressDiseases(FrameworkState old, IReadOnlyDictionary<string, DiseaseDefinition> definitions, double dt, IReadOnlySet<string>? ongoingExposure = null)
+    public FrameworkResult ProgressDiseases(FrameworkState old, IReadOnlyDictionary<string, DiseaseDefinition> definitions, double dt, IReadOnlySet<string>? ongoingExposure = null, double sleepQuality = 0)
     {
         if (old.Validate() is { } error) return Reject(old, error);
-        if (!BodyProfile.In(dt, 0, 8)) return Reject(old, "Invalid disease delta.");
+        if (!BodyProfile.In(dt, 0, 8) || !BodyProfile.In(sleepQuality, 0, 1)) return Reject(old, "Invalid disease interval.");
+        var bonus = SleepBenefits.FromQuality(sleepQuality).DiseaseRecovery;
         var result = new List<DiseaseState>();
         var thresholds = old.InfectionThresholdHistory.ToDictionary(p => p.Key, p => p.Value);
         var memory = PathogenLoads.Scale(old.ImmuneMemory, Math.Exp(-Math.Log(2) * dt / 259200)).ToDictionary(p => p.Key, p => p.Value);
@@ -368,7 +369,7 @@ public sealed class FrameworkKernel
                     var duration = ImmuneSystem.Duration(old, def, phase);
                     // Recovery medicine must not shorten incubation or the symptomatic stage.
                     var speed = phase == DiseasePhase.Recovering
-                        ? Treatments.Speed(old, disease.Pathogen, (boundaries[j] + boundaries[j - 1]) / 2)
+                        ? Math.Min(2.5, Treatments.Speed(old, disease.Pathogen, (boundaries[j] + boundaries[j - 1]) / 2) + bonus)
                         : 1;
                     var rate = speed * (phase == DiseasePhase.Recovering && ongoingExposure?.Contains(disease.Pathogen) == true ? .75 : 1);
                     var needed = Math.Max(0, duration - time) / rate;

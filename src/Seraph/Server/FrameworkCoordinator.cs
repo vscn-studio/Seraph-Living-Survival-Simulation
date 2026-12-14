@@ -88,6 +88,7 @@ internal sealed partial class ServerCoordinator
         var counter = entity.WatchedAttributes.GetInt("onHurtCounter");
         if (counter == session.LastHurtCounter) return;
         session.LastHurtCounter = counter;
+        if (session.GroundSleeping && entity.Alive) WakeNotice(session, "sleep-hurt");
         ClearClosedEyeRest(session);
         var kind = session.LastDamageKind;
         session.LastDamageKind = null;
@@ -144,7 +145,8 @@ internal sealed partial class ServerCoordinator
         exposed = ColdExposure.Advance(frameworkKernel, exposed, body, session.Profile, session.Environment!, dt);
         exposed = BloodCirculation.AddWaste(exposed, body, session.Profile, 0);
         var frame = frameworkKernel.Advance(exposed, body, session.Profile, session.Environment!, context, dt);
-        return !frame.Accepted ? frame : frameworkKernel.ProgressDiseases(frame.State, DiseaseDefinitions, dt, ongoingExposure);
+        return !frame.Accepted ? frame : frameworkKernel.ProgressDiseases(frame.State, DiseaseDefinitions, dt, ongoingExposure,
+            inputs.IsSleeping && settings.Config.EnableClinicalEffects ? inputs.SleepQuality : 0);
     }
 
     private FrameworkState AddNearbyRespiratoryExposure(Session receiver, FrameworkState state, double seconds)

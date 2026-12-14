@@ -392,6 +392,9 @@ public sealed class BedRestSnapshot
     [ProtoMember(2)] public double TreatmentSupport { get; set; }
     [ProtoMember(3)] public double PressureRecoveryPerGameHour { get; set; }
     [ProtoMember(4)] public double FatigueRecoveryPerGameHour { get; set; }
+    [ProtoMember(5)] public int SleepFactors { get; set; }
+    [ProtoMember(6)] public int SleepAdmission { get; set; }
+    [ProtoMember(7)] public bool ClinicalBenefits { get; set; }
 }
 
 [ProtoContract]

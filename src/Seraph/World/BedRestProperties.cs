@@ -1,11 +1,28 @@
 using Seraph.Core.State;
+using Seraph.Core.Framework;
 using Vintagestory.API.Common;
 
 namespace Seraph.World;
 
+internal enum SleepAdmission { Vanilla, Ready, Alert, Rain, Water, Waiting, Storm, NoGround }
+
+[Flags]
+internal enum SleepFactors
+{
+    None = 0, Cold = 1, Hot = 2, Light = 4, Sun = 8, Damp = 16, Air = 32, Pollution = 64,
+    Pain = 128, Dermatitis = 256, Treatment = 512
+}
+
+internal readonly record struct SleepConditions(double Efficiency, double Support, SleepFactors Factors, SleepAdmission Status)
+{
+    internal double Quality(double surface) => Efficiency <= 0 || surface <= 0 ? 0
+        : BedRestProperties.SleepEfficiency(surface * Efficiency + Support);
+}
+
 internal static class BedRestProperties
 {
-    internal const string RequiredSurface = "vsslssmod-sleep-surface";
+    internal const string AdmissionAttribute = "vsslssmod-sleep-admission";
+    internal const double MinimumNeed = .25;
     internal const double MinimumSleepEfficiency = .30;
 
     internal static double SleepEfficiency(double quality) =>
@@ -32,25 +49,55 @@ internal static class BedRestProperties
     }
 
     // Combine radiant and air temperature with clothing, wind chill, humidity and direct solar gain.
-    internal static double Environment(EnvironmentSample e, int light)
+    internal static SleepConditions Evaluate(EnvironmentSample? e, int light, bool immersed, bool raining,
+        double pain, double dermatitis, double support)
     {
-        if (!e.IsValid || e.RainFilmInflowKgPerSecond > 0 || e.WaterImmersionFraction > 0) return 0;
+        if (immersed || e?.WaterImmersionFraction > 0) return new(0, 0, 0, SleepAdmission.Water);
+        if (raining || e?.RainFilmInflowKgPerSecond > 0) return new(0, 0, 0, SleepAdmission.Rain);
+        if (e is not { IsValid: true }) return new(0, 0, 0, SleepAdmission.Waiting);
         var feelsLike = .7 * e.AirTemperatureC + .3 * e.RadiantTemperatureC
             + Math.Clamp((e.ClothingInsulationClo - .6) * 5, -3, 12)
             - 2 * Math.Sqrt(e.WindSpeedMps) + Math.Min(8, e.AbsorbedSolarPowerW / 15)
             + Math.Max(0, e.AirTemperatureC - 24) * Math.Max(0, e.RelativeHumidity - .5);
         var temperature = Math.Clamp(1 - Math.Max(0, Math.Abs(feelsLike - 20) - 3) / 24, MinimumSleepEfficiency, 1);
         var brightness = Math.Max(Math.Clamp((light - 8) / 23d, 0, 1), Math.Min(1, e.AbsorbedSolarPowerW / 80));
-        return SleepEfficiency(temperature * (1 - .5 * brightness) * (e.DampSkin ? .75 : 1)
+        var factors = feelsLike < 17 ? SleepFactors.Cold : feelsLike > 23 ? SleepFactors.Hot : SleepFactors.None;
+        if (brightness > .05) factors |= e.AbsorbedSolarPowerW > 8 ? SleepFactors.Sun : SleepFactors.Light;
+        if (e.DampSkin) factors |= SleepFactors.Damp;
+        if (e.RoomVentilation < .9) factors |= SleepFactors.Air;
+        if (e.AirPollution > .05) factors |= SleepFactors.Pollution;
+        if (pain > .01) factors |= SleepFactors.Pain;
+        if (dermatitis > .01) factors |= SleepFactors.Dermatitis;
+        if (support > 0) factors |= SleepFactors.Treatment;
+        var environment = SleepEfficiency(temperature * (1 - .35 * brightness) * (e.DampSkin ? .85 : 1)
             * (.82 + e.RoomVentilation * .18) * (1 - e.AirPollution * .3));
+        return new(environment * (1 - .2 * pain) * (1 - .2 * dermatitis), support, factors, SleepAdmission.Ready);
     }
 
-    // Minimum surface comfort in percent. 101 blocks even the best bed, 0 delegates to vanilla.
-    internal static int Minimum(double need, double environment)
+    internal static string Reason(SleepAdmission status) => status switch {
+        SleepAdmission.Alert => "sleep-alert", SleepAdmission.Rain => "sleep-rain",
+        SleepAdmission.Water => "sleep-water", SleepAdmission.Storm => "sleep-storm",
+        SleepAdmission.NoGround => "sleep-no-ground", _ => "bed-rest-waiting"
+    };
+
+    private static readonly (SleepFactors Factor, string Key)[] Labels = [
+        (SleepFactors.Cold, "cold"), (SleepFactors.Hot, "hot"), (SleepFactors.Light, "light"),
+        (SleepFactors.Sun, "sun"), (SleepFactors.Damp, "damp"), (SleepFactors.Air, "air"),
+        (SleepFactors.Pollution, "pollution"), (SleepFactors.Pain, "pain"),
+        (SleepFactors.Dermatitis, "dermatitis"), (SleepFactors.Treatment, "treatment")
+    ];
+
+    internal static string Details(double surface, SleepFactors factors, double quality, bool clinical, string? language = null)
     {
-        if (environment <= 0) return 101;
-        var quality = Math.Max(.18, (.90 - need) / .60);
-        return (int)Math.Ceiling(Math.Min(101, 100 * quality / environment) - 1e-9);
+        string Text(string key, params object[] args) => LocalizedText.GetL(language, "vsslssmod:sleep-" + key, args);
+        var parts = new List<string> { Text("surface", 100 * surface) };
+        foreach (var (factor, key) in Labels)
+            if ((factors & factor) != 0) parts.Add(Text(key));
+        if ((factors & ~SleepFactors.Treatment) == 0) parts.Add(Text("comfortable"));
+        var bonus = SleepBenefits.FromQuality(quality);
+        if (clinical && bonus.DiseaseRecovery > 0)
+            parts.Add(Text("benefits", bonus.DiseaseRecovery * 100, bonus.Filtration * 100));
+        return string.Join(" · ", parts);
     }
 
     internal static double Quality(Block? bed)

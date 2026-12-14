@@ -34,20 +34,20 @@ internal sealed class SleepHooks : IDisposable
                 continue;
             }
             if (!instruction.Calls(getter)) { yield return instruction; continue; }
-            yield return new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction);
-            yield return CodeInstruction.Call(typeof(SleepHooks), nameof(Admission));
+            yield return CodeInstruction.Call(typeof(SleepHooks), nameof(Admission)).MoveLabelsFrom(instruction);
         }
     }
 
-    private static string Refusal(IPlayer player) =>
-        player.Entity.WatchedAttributes.GetInt(BedRestProperties.RequiredSurface) == 0
-            ? "not-tired-enough" : "vsslssmod:sleep-refused";
-
-    private static float Admission(EntityBehaviorTiredness tired, BlockBed bed)
+    private static string Refusal(IPlayer player)
     {
-        var minimum = tired.entity.WatchedAttributes.GetInt(BedRestProperties.RequiredSurface);
-        return minimum == 0 ? tired.Tiredness : 100 * BedRestProperties.Quality(bed) >= minimum ? 12 : 0;
+        var status = (SleepAdmission)player.Entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
+        return status == SleepAdmission.Vanilla ? "not-tired-enough" : "vsslssmod:" + BedRestProperties.Reason(status);
     }
+
+    private static float Admission(EntityBehaviorTiredness tired) =>
+        (SleepAdmission)tired.entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute) switch {
+            SleepAdmission.Vanilla => tired.Tiredness, SleepAdmission.Ready => 12, _ => 0
+        };
 
     // Vanilla clears IsSleeping every three seconds on unmounted players. K has its own exit paths.
     private static bool KeepGroundSleep(EntityBehaviorTiredness __instance) =>

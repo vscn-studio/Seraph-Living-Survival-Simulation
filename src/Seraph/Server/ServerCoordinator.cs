@@ -162,6 +162,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         public int SleepLight { get; set; }
         public bool GroundSleeping { get; set; }
         public double RestSeconds { get; set; }
+        public int ReportedSleepQuality { get; set; } = -1;
+        public double LastSleepNotice { get; set; }
         public int SleepDangerMask { get; set; }
         public CalendarSleepTimeline SleepTimeline { get; } = new();
         public Entity? ClosedEyePoseEntity { get; set; }

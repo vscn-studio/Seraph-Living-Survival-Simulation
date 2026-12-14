@@ -107,7 +107,7 @@ public static class BloodCirculation
     public static CirculationResult Settle(FrameworkState state, BodyState before, BodyState body, BodyProfile profile,
         SimulationDiagnostics flows, double healingProteinG, double seconds, double bowelSpaceG, bool resting,
         CirculationOptions? options = null, double? preparedRenalSupport = null, double restFraction = 1,
-        bool realTimeExercise = false, bool sleeping = false)
+        bool realTimeExercise = false, bool sleeping = false, double sleepQuality = 0)
     {
         options ??= new();
         if (options.Validate() is { } error) throw new ArgumentException(error);
@@ -131,8 +131,12 @@ public static class BloodCirculation
         var renalSupport = preparedRenalSupport ?? RenalSupport(state, body, profile, seconds, options);
         if (!BodyProfile.In(renalSupport, 0, 1)) throw new ArgumentOutOfRangeException(nameof(preparedRenalSupport));
         var filtration = options.FiltrationMlPerGameHour * Filtration(state, body, profile) * hours;
-        var filtered = Math.Min(waste, Math.Min(filtration, bowelSpaceG / 1.2));
-        var extra = Math.Min(Math.Min(Math.Max(0, waste - filtered), Math.Max(0, bowelSpaceG / 1.2 - filtered)),
+        if (!BodyProfile.In(sleepQuality, 0, 1)) throw new ArgumentOutOfRangeException(nameof(sleepQuality));
+        // Add to baseline filtration only. Preserve renal limits and the existing bowel mass balance.
+        var bonus = sleeping ? SleepBenefits.FromQuality(sleepQuality).Filtration : 0;
+        var capacity = Math.Min(bowelSpaceG / 1.2, 30000 * hours);
+        var filtered = Math.Min(waste, Math.Min(filtration * (1 + bonus), capacity));
+        var extra = Math.Min(Math.Min(Math.Max(0, waste - filtered), Math.Max(0, capacity - filtered)),
             filtration * (options.RenalClearanceMultiplier - 1) * renalSupport);
         var electrolytesUsed = 0d;
         filtered += extra;

@@ -144,9 +144,23 @@ internal static class BedRestChecks
             Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
             Call("ProjectSleep");
             Require(!tired.IsSleeping && entity.MountedOn is null, "Rain did not wake the sleeper.");
+            Require(player.SentMessages[^1].Contains("淋雨"), "Rain wake reason missing.");
             Require(!bed.OnBlockInteractStart(world, player, selection), "Wet bed admitted a sleeper.");
             Set("Environment", EnvironmentSample.Neutral);
         }
+        Set("Environment", EnvironmentSample.Neutral with { DampSkin = true, AirTemperatureC = 5 });
+        Set("SleepLight", 31);
+        Pressure(.25);
+        Mount();
+        Call("ProjectSleep");
+        Require(tired.IsSleeping && player.SentMessages[^1].Contains("潮湿") && player.SentMessages[^1].Contains("光照")
+            && player.SentMessages[^1].Contains("过冷"), "Damp, bright bed failed to admit sleep or explain quality.");
+        var messages = player.SentMessages.Count;
+        Call("ProjectSleep");
+        Require(player.SentMessages.Count == messages, "Sleep notice repeated on a steady tick.");
+        entity.TryUnmount();
+        Set("Environment", EnvironmentSample.Neutral);
+        Set("SleepLight", 0);
         Pressure(.8);
         tired.Tiredness = 24;
         serverType.GetMethod("RestoreNativeTiredness", Flags)!.Invoke(server, [session]);
@@ -170,13 +184,15 @@ internal static class BedRestChecks
         var text = (string)describe.Invoke(null, [bed, snapshot])!;
         var hay = new BlockBed { Code = new("game:bed-hay-head-north"), Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.58333333}") };
         var slower = (string)describe.Invoke(null, [hay, snapshot])!;
-        Require(text.Contains("12.4点") && !text.Contains("\n") && text != slower,
+        Require(text.Contains("12.4点") && text.Contains("基础舒适度") && text != slower,
             "Localized bed recovery tooltip does not use the actual bed/time constants.");
         sessionType.GetProperty("Environment")!.SetValue(session, EnvironmentSample.Neutral);
         var rest = serverType.GetMethod("ProjectBedRest", Flags)!.Invoke(server, [session]);
         Require(rest is BedRestSnapshot { EnvironmentEfficiency: > 0, PressureRecoveryPerGameHour: > 0, FatigueRecoveryPerGameHour: > 0 },
             "Server snapshot omitted authoritative bed recovery parameters.");
         Pressure(.8);
+        var preview = (string)describe.Invoke(null, [bed, new ServerSnapshot { BedRest = (BedRestSnapshot)rest! }])!;
+        Require(preview.Contains("疾病恢复") && preview.Contains("过滤"), "Missing sleep benefit preview.");
         var healthy = (BodyState)sessionType.GetProperty("State")!.GetValue(session)!;
         var dehydrated = healthy with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - 6.1 };
         sessionType.GetProperty("State")!.SetValue(session, dehydrated);
@@ -184,7 +200,7 @@ internal static class BedRestChecks
         serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
         Require(tired.IsSleeping && ReferenceEquals(entity.MountedOn, bedEntity),
             "Existing dehydration must not block bed rest or time acceleration.");
-        Require(player.IngameErrors.Count == 1 && player.IngameErrors[0] == ("vsslssmod-sleep-danger", "当前身体处于危险中，不建议睡觉") && player.SentMessages.Count == 0, "Entering a dangerous sleep did not notify the player.");
+        Require(player.IngameErrors.Count == 1 && player.IngameErrors[0] == ("vsslssmod-sleep-danger", "当前身体处于危险中，不建议睡觉"), "Entering a dangerous sleep did not notify the player.");
         serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
         Require(player.IngameErrors.Count == 1, "Persistent sleep danger spammed the player every tick.");
         var prepare = serverType.GetMethod("PrepareStepInputs", Flags)!;
@@ -229,7 +245,7 @@ internal static class BedRestChecks
         entity.WatchedAttributes.SetAttribute("oxygen", oxygen);
         Mount();
         serverType.GetMethod("ProjectSleep", Flags)!.Invoke(server, [session]);
-        Require(tired.IsSleeping && player.IngameErrors[^1].Message == "当前身体处于危险中，不建议睡觉" && player.SentMessages.Count == 0, "Air danger failed to warn or blocked acceleration.");
+        Require(tired.IsSleeping && player.IngameErrors[^1].Message == "当前身体处于危险中，不建议睡觉", "Air danger failed to warn or blocked acceleration.");
         Pressure(.12);
         Require(tired.IsSleeping && entity.MountedOn is not null, "Custom 12% pressure still overrides native sleep.");
         entity.TryUnmount();
@@ -279,11 +295,12 @@ internal static class BedRestChecks
         Require(!tired.IsSleeping && entity.WatchedAttributes.GetInt(ClosedEyePose.StateAttribute) == 0,
             "Immersion failed to interrupt ground sleep.");
         Set("Environment", EnvironmentSample.Neutral);
+        Pressure(.25);
         Set("GroundComfort", .22);
         Set("SleepLight", 31);
         Call("ToggleClosedEyeRest");
         WaitForSleep(16);
-        Require(!tired.IsSleeping, "Sunlit gravel allowed sleep below minimum comfort.");
+        Require(tired.IsSleeping && player.SentMessages[^1].Contains("偏低"), "Sunlit gravel prevented sleep or lacked warning.");
         Set("SleepLight", 0);
         WaitForSleep(12);
         Require(tired.IsSleeping, "A very tired player cannot fall asleep on gravel in the dark.");
@@ -303,7 +320,7 @@ internal static class BedRestChecks
         Require(tired.IsSleeping, "Missing ground sleep before duration check.");
         Set("State", dehydrated with { ElapsedBioSeconds = 28801, SleepPressure = .85 });
         WaitForSleep(1);
-        Require(!tired.IsSleeping, "Ground sleep exceeded its eight-hour limit.");
+        Require(!tired.IsSleeping && player.SentMessages[^1].Contains("8 小时"), "Ground sleep duration or wake notice failed.");
         Set("State", dehydrated);
         mode = EnumGameMode.Creative;
         Call("ProjectSleep");
@@ -327,7 +344,7 @@ internal static class BedRestChecks
         var surfaces = order.Select(material => BedRestProperties.Ground(new Block { BlockMaterial = material })).ToArray();
         Require(surfaces.Zip(surfaces.Skip(1)).All(pair => pair.First > pair.Second), "Ground comfort order changed.");
         var neutral = EnvironmentSample.Neutral;
-        double Comfort(EnvironmentSample e) => BedRestProperties.Environment(e, 0);
+        double Comfort(EnvironmentSample e) => BedRestProperties.Evaluate(e, 0, false, false, 0, 0, 0).Efficiency;
         Require(Comfort(neutral) == 1 && Comfort(neutral with { AirTemperatureC = -5 }) < 1
             && Comfort(neutral with { AirTemperatureC = -80 }) >= .30
             && BedRestProperties.SleepEfficiency(.01) == .30

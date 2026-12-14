@@ -36,7 +36,16 @@ internal sealed partial class ServerCoordinator
             tired.Tiredness = api.World.Calendar.HoursPerDay / 2;
         s.SleepTimeline.Observe(api.World.Calendar.TotalHours, tired.IsSleeping,
             tired.IsSleeping ? SleepingSurface(s) : 1);
-        if (!tired.IsSleeping) s.SleepDangerMask = 0;
+        if (!tired.IsSleeping)
+        {
+            s.SleepDangerMask = 0;
+            s.ReportedSleepQuality = -1;
+            if (entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity))
+            {
+                if (tired.Tiredness <= 0) WakeNotice(s, "sleep-bed-limit");
+                else if (StormBlocksSleep()) WakeNotice(s, "sleep-storm");
+            }
+        }
     }
 
     private void ResetSleepTimeline(Session s)
@@ -82,12 +91,15 @@ internal sealed partial class ServerCoordinator
     {
         // A tooltip is a read-only estimate, also useful in creative mode where physiology is frozen.
         if (s.Environment is null) return null;
-        var condition = PlayerCondition.Evaluate(s.Framework, s.State, s.Profile);
+        var conditions = SleepAt(s, s.Framework, s.State);
+        var survival = OwnsPhysiology(s.Player.Entity);
+        // Read the latest authoritative decision. Snapshot generation must not query the weather or storm system.
+        var status = (SleepAdmission)s.Player.Entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
         return new() {
-            EnvironmentEfficiency = SleepEnvironment(s)
-                * (1 - .2 * Treatments.Pain(s.Framework, BloodCirculation.LactateCapacityG(s.State, s.Profile)))
-                * (1 - .2 * Treatments.ComplaintSeverity(s.Framework, "dermatitis")),
-            TreatmentSupport = Treatments.SleepQuality(s.Framework, 0),
+            EnvironmentEfficiency = conditions.Efficiency, TreatmentSupport = conditions.Support,
+            SleepFactors = (int)conditions.Factors,
+            SleepAdmission = (int)(survival && conditions.Status == SleepAdmission.Ready ? status : conditions.Status),
+            ClinicalBenefits = survival && settings.Config.EnableClinicalEffects,
             PressureRecoveryPerGameHour = 3600 * settings.Config.BedSleepPressureRecoveryMultiplier / settings.Config.SleepPressureRecoverySeconds,
             FatigueRecoveryPerGameHour = 3600 * (1 + Treatments.Relief(s.Framework, "fatigue") * .5)
                 * NutrientInteractions.FatigueMultiplier(s.Framework.Nutrition)
@@ -113,8 +125,7 @@ internal sealed partial class ServerCoordinator
             DigestionGPerHour = settings.Config.DigestionGPerGameHour, Digestion = settings.Config.Digestion,
             Nutrition = diet, BowelTransitRoomG = Math.Max(0, BowelSettlement.MaximumPendingG - s.Interactions.PendingBowelUnits),
             ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed,
-            SleepQuality = sleeping ? BedRestProperties.SleepEfficiency(Treatments.SleepQuality(frame, bed * SleepEnvironment(s)
-                * (1 - .2 * Treatments.Pain(frame, BloodCirculation.LactateCapacityG(body, s.Profile))) * (1 - .2 * Treatments.ComplaintSeverity(frame, "dermatitis")))) : 0,
+            SleepQuality = sleeping ? SleepAt(s, frame, body).Quality(bed) : 0,
             SleepPressureRiseSeconds = settings.Config.SleepPressureRiseSeconds,
             SleepPressureRecoverySeconds = settings.Config.SleepPressureRecoverySeconds
                 / (sleeping ? settings.Config.BedSleepPressureRecoveryMultiplier : 1),
@@ -166,7 +177,7 @@ internal sealed partial class ServerCoordinator
             var circulation = BloodCirculation.Settle(recovery.State, previousBody, recovery.Body, s.Profile, flows,
                 recovery.ProteinG, seconds, Math.Max(0, bowelSpaceG - syndromeTransit), true,
                 settings.Config.Circulation, inputs.RenalSupport, inputs.IsSleeping ? 1 : s.RestFraction,
-                realTimeExercise: true, sleeping: inputs.IsSleeping);
+                realTimeExercise: true, sleeping: inputs.IsSleeping, sleepQuality: inputs.SleepQuality);
             recovery = recovery with { State = circulation.State, Body = circulation.Body,
                 EnergyKJ = recovery.EnergyKJ + circulation.EnergyKJ, BowelG = circulation.BowelG + syndromeTransit };
         }

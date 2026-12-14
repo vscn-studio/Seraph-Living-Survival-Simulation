@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.16 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.17 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.17 — 2026-12-14
+
+**中文**
+- 降低床铺与 K 键地面睡眠的入睡门槛。睡压、疲劳或睡眠不足任一达到 25% 即满足睡意要求。强光、冷热、皮肤潮湿和地面材质影响恢复，淋雨或浸水仍会打断睡眠。
+- 睡眠质量超过 65% 后，疾病恢复期进度最多加快 20%，血液废物基础过滤速度最多提高 15%。保留治疗上限和排泄容量限制。
+- 床铺预览显示基础舒适度、环境与身体因素和恢复增益。入睡、质量明显变化和自动醒来时提供提示。
+
+**English**
+- Beds and K ground sleep now require 25% sleep pressure, fatigue or sleep debt. Bright light, temperature, damp skin and surfaces affect recovery. Rain exposure and immersion still interrupt sleep.
+- Above 65% sleep quality, recovery-stage disease progress gains up to 20% and base blood waste filtration gains up to 15%. Treatment and waste capacity limits still apply.
+- Bed previews show base comfort, environmental and physical factors, and recovery bonuses. Notifications explain sleep quality, significant changes and automatic wake-ups.
 
 ## 1.0.16 — 2026-12-14
 

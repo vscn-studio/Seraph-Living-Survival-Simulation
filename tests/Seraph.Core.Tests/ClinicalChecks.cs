@@ -121,6 +121,11 @@ internal static class ClinicalChecks
         var recovery = Kernel.ProgressDiseases(symptomatic, definitions, 4).State;
         Require(recovery.Diseases.Single().Phase == DiseasePhase.Recovering && recovery.Diseases.Single().Burden < .5);
         Require(Kernel.ProgressDiseases(recovery, definitions, 3).State.Diseases.Length == 0);
+        var sleepy = Kernel.ProgressDiseases(infected, definitions, 2, sleepQuality: 1).State;
+        Require(sleepy.Diseases.SequenceEqual(symptomatic.Diseases));
+        var qualityRecovery = Kernel.ProgressDiseases(symptomatic, definitions, 4, sleepQuality: 1).State;
+        Near(recovery.Diseases.Single().PhaseSeconds * 1.2, qualityRecovery.Diseases.Single().PhaseSeconds);
+        Require(Kernel.ProgressDiseases(symptomatic, definitions, 4, sleepQuality: .65).State.Diseases.SequenceEqual(recovery.Diseases));
         var batched = Kernel.ProgressDiseases(infected, definitions, 8).State;
         var smallSteps = infected;
         for (var i = 0; i < 8; i++) smallSteps = Kernel.ProgressDiseases(smallSteps, definitions, 1).State;
