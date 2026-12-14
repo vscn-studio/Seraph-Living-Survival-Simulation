@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.14 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.15 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.15 — 2026-12-14
+
+**中文**
+- 修复低睡眠质量玩家在服务端睡眠投票前被提前唤醒、导致多人世界无法加速的问题。有效睡眠质量最低为 30%。
+- 保留淋雨、浸水等睡眠中断条件。
+
+**English**
+- Fixed low-quality sleepers waking before the server sleep vote, which prevented multiplayer world acceleration. Effective sleep quality now has a 30% minimum.
+- Rain and immersion still interrupt sleep.
 
 ## 1.0.14 — 2026-12-13
 

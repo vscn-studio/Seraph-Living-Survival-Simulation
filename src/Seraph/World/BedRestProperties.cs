@@ -6,7 +6,10 @@ namespace Seraph.World;
 internal static class BedRestProperties
 {
     internal const string RequiredSurface = "vsslssmod-sleep-surface";
-    internal const double WakeThreshold = .14;
+    internal const double MinimumSleepEfficiency = .30;
+
+    internal static double SleepEfficiency(double quality) =>
+        Math.Clamp(quality, MinimumSleepEfficiency, 1);
 
     internal static double Ground(Block block)
     {
@@ -36,10 +39,10 @@ internal static class BedRestProperties
             + Math.Clamp((e.ClothingInsulationClo - .6) * 5, -3, 12)
             - 2 * Math.Sqrt(e.WindSpeedMps) + Math.Min(8, e.AbsorbedSolarPowerW / 15)
             + Math.Max(0, e.AirTemperatureC - 24) * Math.Max(0, e.RelativeHumidity - .5);
-        var temperature = Math.Clamp(1 - Math.Max(0, Math.Abs(feelsLike - 20) - 3) / 24, 0, 1);
+        var temperature = Math.Clamp(1 - Math.Max(0, Math.Abs(feelsLike - 20) - 3) / 24, MinimumSleepEfficiency, 1);
         var brightness = Math.Max(Math.Clamp((light - 8) / 23d, 0, 1), Math.Min(1, e.AbsorbedSolarPowerW / 80));
-        return temperature * (1 - .5 * brightness) * (e.DampSkin ? .75 : 1)
-            * (.82 + e.RoomVentilation * .18) * (1 - e.AirPollution * .3);
+        return SleepEfficiency(temperature * (1 - .5 * brightness) * (e.DampSkin ? .75 : 1)
+            * (.82 + e.RoomVentilation * .18) * (1 - e.AirPollution * .3));
     }
 
     // Minimum surface comfort in percent. 101 blocks even the best bed, 0 delegates to vanilla.

@@ -113,8 +113,8 @@ internal sealed partial class ServerCoordinator
             DigestionGPerHour = settings.Config.DigestionGPerGameHour, Digestion = settings.Config.Digestion,
             Nutrition = diet, BowelTransitRoomG = Math.Max(0, BowelSettlement.MaximumPendingG - s.Interactions.PendingBowelUnits),
             ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed,
-            SleepQuality = sleeping ? Treatments.SleepQuality(frame, bed * SleepEnvironment(s)
-                * (1 - .2 * Treatments.Pain(frame, BloodCirculation.LactateCapacityG(body, s.Profile))) * (1 - .2 * Treatments.ComplaintSeverity(frame, "dermatitis"))) : 0,
+            SleepQuality = sleeping ? BedRestProperties.SleepEfficiency(Treatments.SleepQuality(frame, bed * SleepEnvironment(s)
+                * (1 - .2 * Treatments.Pain(frame, BloodCirculation.LactateCapacityG(body, s.Profile))) * (1 - .2 * Treatments.ComplaintSeverity(frame, "dermatitis")))) : 0,
             SleepPressureRiseSeconds = settings.Config.SleepPressureRiseSeconds,
             SleepPressureRecoverySeconds = settings.Config.SleepPressureRecoverySeconds
                 / (sleeping ? settings.Config.BedSleepPressureRecoveryMultiplier : 1),

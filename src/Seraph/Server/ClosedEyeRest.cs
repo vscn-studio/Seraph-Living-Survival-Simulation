@@ -118,7 +118,7 @@ internal sealed partial class ServerCoordinator
             if (!s.GroundSleeping && entity.MountedOn is not BlockEntityBed) return;
             var surface = SleepingSurface(s);
             // Lower wake threshold prevents rapid cycling as sleep pressure falls.
-            if (surface * environment < BedRestProperties.WakeThreshold
+            if (surface <= 0 || environment <= 0
                 || need <= .05
                 || s.GroundSleeping && (StormBlocksSleep() || s.State.ElapsedBioSeconds - s.GroundSleepStart >= 28800))
             {

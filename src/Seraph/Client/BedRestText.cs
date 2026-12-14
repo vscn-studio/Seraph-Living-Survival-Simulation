@@ -11,7 +11,8 @@ internal static class BedRestText
     {
         if (snapshot?.BedRest is not { } rest) return Lang.Get("vsslssmod:bed-rest-waiting");
         if (rest.EnvironmentEfficiency <= 0) return Lang.Get("vsslssmod:bed-rest-blocked");
-        var efficiency = Math.Clamp(BedRestProperties.Quality(bed) * rest.EnvironmentEfficiency + rest.TreatmentSupport, 0, 1);
+        var efficiency = BedRestProperties.SleepEfficiency(
+            BedRestProperties.Quality(bed) * rest.EnvironmentEfficiency + rest.TreatmentSupport);
         var pressureRate = efficiency * rest.PressureRecoveryPerGameHour;
         var fatigueRate = efficiency * rest.FatigueRecoveryPerGameHour;
         if (!double.IsFinite(pressureRate) || pressureRate <= 0 || !double.IsFinite(fatigueRate) || fatigueRate < 0)

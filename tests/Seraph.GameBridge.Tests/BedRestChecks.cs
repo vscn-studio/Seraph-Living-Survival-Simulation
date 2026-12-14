@@ -135,6 +135,12 @@ internal static class BedRestChecks
             hours += .5;
             typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
             Require(tired.IsSleeping && tired.Tiredness < 12, "Bed timer not preserved.");
+            bed.Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.36}");
+            Set("Environment", EnvironmentSample.Neutral with { AirTemperatureC = -80 });
+            Call("ProjectSleep");
+            Require(tired.IsSleeping && ReferenceEquals(entity.MountedOn, bedEntity),
+                "A valid low-quality bed woke its sleeper before the server could count the sleep vote.");
+            bed.Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.79166666}");
             Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
             Call("ProjectSleep");
             Require(!tired.IsSleeping && entity.MountedOn is null, "Rain did not wake the sleeper.");
@@ -283,7 +289,8 @@ internal static class BedRestChecks
         Require(tired.IsSleeping, "A very tired player cannot fall asleep on gravel in the dark.");
         Set("SleepLight", 31);
         WaitForSleep(1);
-        Require(!tired.IsSleeping, "Bright light failed to wake an uncomfortable sleeper.");
+        Require(tired.IsSleeping, "Valid low-quality sleep was interrupted below the 30% quality floor.");
+        Call("ClearClosedEyeRest");
         Set("SleepLight", 0);
         entity.ServerControls.FloorSitting = true;
         Call("ToggleClosedEyeRest");
@@ -322,6 +329,8 @@ internal static class BedRestChecks
         var neutral = EnvironmentSample.Neutral;
         double Comfort(EnvironmentSample e) => BedRestProperties.Environment(e, 0);
         Require(Comfort(neutral) == 1 && Comfort(neutral with { AirTemperatureC = -5 }) < 1
+            && Comfort(neutral with { AirTemperatureC = -80 }) >= .30
+            && BedRestProperties.SleepEfficiency(.01) == .30
             && Comfort(neutral with { AirTemperatureC = 40 }) < 1
             && Comfort(neutral with { AbsorbedSolarPowerW = 100 }) < 1
             && Comfort(neutral with { DampSkin = true }) < 1
