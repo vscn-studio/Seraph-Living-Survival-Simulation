@@ -30,51 +30,68 @@ internal sealed partial class ServerCoordinator
         if (paused || tired.entity.World?.Side != EnumAppSide.Server
             || tired.entity is not EntityPlayer { Player: IServerPlayer player } entity
             || !Current(player, out var s)) return;
-        if (tired.IsSleeping && (s.GroundSleeping || entity.MountedOn is BlockEntityBed) && OwnsPhysiology(entity))
-        {
-            s.MorningHour = NextMorning();
-            if (!s.GroundSleeping) tired.Tiredness = api.World.Calendar.HoursPerDay / 2;
-        }
         s.SleepTimeline.Observe(api.World.Calendar.TotalHours, tired.IsSleeping,
             tired.IsSleeping ? SleepingSurface(s) : 1);
         if (!tired.IsSleeping)
         {
             s.SleepDangerMask = 0;
             s.ReportedSleepQuality = -1;
-            s.MorningHour = null;
-            s.WetWarning = SleepAdmission.Vanilla;
-            if (entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity))
-            {
-                if (tired.Tiredness <= 0) WakeNotice(s, "sleep-bed-limit");
-                else if (StormBlocksSleep()) WakeNotice(s, "sleep-storm");
-            }
+            s.WetWarning = SleepFactors.None;
+            s.WaitingForSleepers = false;
+            if (sharedHours > 0 && !sessions.Values.Any(ManagedSleeper)) sharedHours = 0;
+            if (entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity) && StormBlocksSleep())
+                WakeNotice(s, "sleep-storm");
         }
     }
 
-    // Decide once at sleep onset. A daytime nap crossing 20:00 stays a nap.
-    private double? NextMorning()
+    private const double SharedSleepHours = 8;
+    private double sharedHours;
+
+    private bool ManagedSleeper(Session s) =>
+        s.Player.Entity is { Alive: true } entity && !s.Deceased
+        && (s.GroundSleeping || entity.MountedOn is BlockEntityBed)
+        && OwnsPhysiology(entity) && entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
+
+    // Count the calendar interval once per server tick, after everyone's physiology has settled.
+    // A player getting up pauses the round. Once everyone leaves, the next round starts fresh.
+    private void AdvanceSharedSleep(double elapsedHours)
     {
-        var calendar = api.World.Calendar;
-        var day = (double)calendar.HoursPerDay;
-        var now = calendar.TotalHours;
-        var start = Math.Floor(now / day) * day;
-        var phase = (now - start) / day;
-        if (phase < .25) return start + day * .25;
-        return phase >= 20d / 24 ? start + day * 1.25 : null;
+        if (sleepClock is null || settings.Config.Mode != "survival") return;
+        if (!sessions.Values.Any(ManagedSleeper))
+        {
+            sharedHours = 0;
+            return;
+        }
+        var waiting = !sleepClock.AreAllPlayersSleeping();
+        foreach (var s in sessions.Values)
+        {
+            if (s.WaitingForSleepers == waiting || !ManagedSleeper(s)) continue;
+            s.WaitingForSleepers = waiting;
+            s.Player.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,
+                L(s.Player, waiting ? "sleep-waiting" : "sleep-together"), EnumChatType.Notification);
+        }
+        if (waiting || !sleepClock.AllSleeping || !(elapsedHours > 0)) return;
+        sharedHours += elapsedHours * 24 / Math.Max(1, api.World.Calendar.HoursPerDay);
+        if (sharedHours < SharedSleepHours) return;
+
+        sharedHours = 0;
+        foreach (var s in sessions.Values)
+        {
+            if (!ManagedSleeper(s)) continue;
+            WakeNotice(s, "sleep-limit");
+            if (s.GroundSleeping) ClearClosedEyeRest(s);
+            else s.Player.Entity.TryUnmount();
+        }
     }
 
-    internal bool NightBed(BlockEntityBed bed) =>
+    internal bool ManagedBed(BlockEntityBed bed) =>
         bed.MountedBy is EntityPlayer { Player: IServerPlayer player } entity && Current(player, out var s)
-        && s.MorningHour.HasValue && OwnsPhysiology(entity) && entity.Alive && !s.Deceased
-        && entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
+        && ReferenceEquals(s.Player.Entity, entity) && ReferenceEquals(entity.MountedOn, bed) && ManagedSleeper(s);
 
     private void ResetSleepTimeline(Session s)
     {
         var entity = s.Player.Entity;
         var sleeping = entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
-        if (sleeping && (s.GroundSleeping || entity.MountedOn is BlockEntityBed) && OwnsPhysiology(entity))
-            s.MorningHour = NextMorning();
-        else s.MorningHour = null;
         s.SleepTimeline.Reset(sleeping, sleeping ? SleepingSurface(s) : 1);
     }
 
@@ -234,7 +251,7 @@ internal sealed partial class ServerCoordinator
 
 }
 
-/// <summary>Observes sleep transitions and defers the vanilla bed timeout during night sleep.</summary>
+/// <summary>Observes sleep transitions and defers the vanilla bed timeout during shared sleep.</summary>
 internal sealed class NativeCalendarBridge : IDisposable
 {
     private readonly Harmony harmony = new("vsslssmod.calendar");
@@ -248,14 +265,14 @@ internal sealed class NativeCalendarBridge : IDisposable
         harmony.Patch(AccessTools.PropertySetter(typeof(EntityBehaviorTiredness), nameof(EntityBehaviorTiredness.IsSleeping)),
             postfix: new(typeof(NativeCalendarBridge), nameof(SleepChanged)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityBed), "RestPlayer"),
-            prefix: new(typeof(NativeCalendarBridge), nameof(ProtectNight)));
+            prefix: new(typeof(NativeCalendarBridge), nameof(ProtectSharedSleep)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), nameof(ModSleeping.WakeAllPlayers)),
             postfix: new(typeof(NativeCalendarBridge), nameof(WakeGroundSleepers)));
     }
-    // Reset only the native fatigue timer baseline. ProjectSleep checks storms and dawn independently.
-    private static void ProtectNight(BlockEntityBed __instance, ref double ___hoursTotal)
+    // Reset only the native fatigue timer baseline. ProjectSleep still enforces storm rules.
+    private static void ProtectSharedSleep(BlockEntityBed __instance, ref double ___hoursTotal)
     {
-        if (coordinator?.NightBed(__instance) == true) ___hoursTotal = __instance.Api.World.Calendar.TotalHours;
+        if (coordinator?.ManagedBed(__instance) == true) ___hoursTotal = __instance.Api.World.Calendar.TotalHours;
     }
     private static void Adjusted() => coordinator?.ResetCalendarBaseline();
     private static void SleepChanged(EntityBehaviorTiredness __instance) => coordinator?.ObserveNativeSleep(__instance);

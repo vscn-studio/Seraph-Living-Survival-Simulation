@@ -4,7 +4,7 @@ using Vintagestory.API.Common;
 
 namespace Seraph.World;
 
-internal enum SleepAdmission { Vanilla, Ready, Alert, Rain, Water, Waiting, Storm, NoGround }
+internal enum SleepAdmission { Vanilla, Ready, Water = 4, Waiting, Storm, NoGround }
 
 [Flags]
 internal enum SleepFactors
@@ -23,7 +23,6 @@ internal readonly record struct SleepConditions(double Efficiency, double Suppor
 internal static class BedRestProperties
 {
     internal const string AdmissionAttribute = "vsslssmod-sleep-admission";
-    internal const double MinimumNeed = .25;
     internal const double MinimumSleepEfficiency = .30;
 
     internal static double SleepEfficiency(double quality) =>
@@ -51,12 +50,11 @@ internal static class BedRestProperties
 
     // Combine radiant and air temperature with clothing, wind chill, humidity and direct solar gain.
     internal static SleepConditions Evaluate(EnvironmentSample? e, int light, bool immersed, bool raining,
-        double pain, double dermatitis, double support, bool accelerated = false, double bathCooling = 0, double filmKg = 0)
+        double pain, double dermatitis, double support, bool sleeping = false, double bathCooling = 0, double filmKg = 0)
     {
         immersed |= e?.WaterImmersionFraction > 0;
         raining |= e?.RainFilmInflowKgPerSecond > 0;
-        if (!accelerated && immersed) return new(0, 0, 0, SleepAdmission.Water);
-        if (!accelerated && raining) return new(0, 0, 0, SleepAdmission.Rain);
+        if (!sleeping && immersed) return new(0, 0, 0, SleepAdmission.Water);
         if (e is not { IsValid: true }) return new(0, 0, 0, SleepAdmission.Waiting);
         var airflow = Math.Min(6, 2 * Math.Sqrt(e.WindSpeedMps));
         var humidity = Math.Max(0, e.AirTemperatureC - 28) * Math.Max(0, e.RelativeHumidity - .5);
@@ -96,7 +94,6 @@ internal static class BedRestProperties
     }
 
     internal static string Reason(SleepAdmission status) => status switch {
-        SleepAdmission.Alert => "sleep-alert", SleepAdmission.Rain => "sleep-rain",
         SleepAdmission.Water => "sleep-water", SleepAdmission.Storm => "sleep-storm",
         SleepAdmission.NoGround => "sleep-no-ground", _ => "bed-rest-waiting"
     };

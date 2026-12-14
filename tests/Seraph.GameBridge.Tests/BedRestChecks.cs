@@ -68,9 +68,9 @@ internal static class BedRestChecks
             "get_TotalHours" => (object)hours, "get_HoursPerDay" => 24f, "get_SpeedOfTime" => 30f, _ => throw new Exception(m.Name)
         });
         IPlayer[] online = [player];
-        var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
+        var world = Proxy<IServerWorldAccessor>((m, args) => m.Name switch {
             "get_AllOnlinePlayers" => online, "get_Side" => EnumAppSide.Server, "get_Claims" => claims, "get_BlockAccessor" => accessor,
-            "get_Config" => config, "get_Calendar" => calendar, "PlayerByUid" => player, "get_ElapsedMilliseconds" => 1000L,
+            "get_Config" => config, "get_Calendar" => calendar, "PlayerByUid" => online.Single(p => p.PlayerUID == (string)args![0]!), "get_ElapsedMilliseconds" => 1000L,
             _ => throw new Exception(m.Name)
         });
         var tasks = new Queue<Action>();
@@ -120,21 +120,23 @@ internal static class BedRestChecks
                 && ReferenceEquals(bedEntity.MountedBy, entity), "Native bed mount did not enter sleeping state.");
         }
         CheckComfort();
-        Pressure(.2);
+        Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .1 });
+        Pressure(.9);
         tired.Tiredness = 12;
-        Require(!bed.OnBlockInteractStart(world, player, selection), "Vanilla tiredness overrode low Seraph need.");
+        Require(!bed.OnBlockInteractStart(world, player, selection), "Submerged player entered a bed.");
+        Set("Environment", EnvironmentSample.Neutral);
         foreach (var pressure in new[] { 0d, .8 })
         {
-            Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = pressure == 0 ? .8 : 0 });
+            Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = 0, SleepDebt = 0 });
             Pressure(pressure);
             tired.Tiredness = 0;
-            Require(bed.OnBlockInteractStart(world, player, selection), "Fatigue or pressure alone failed to admit sleep.");
+            Require(bed.OnBlockInteractStart(world, player, selection), "Rested player could not use a bed.");
             while (tasks.TryDequeue(out var task)) task();
-            Require(tired.IsSleeping && entity.MountedOn == bedEntity && tired.Tiredness == 12,
-                "Empty native tiredness caused immediate wake.");
+            Require(tired.IsSleeping && entity.MountedOn == bedEntity && tired.Tiredness == 0,
+                "Bed entry required or fabricated native tiredness.");
             hours += .5;
             typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
-            Require(tired.IsSleeping && tired.Tiredness < 12, "Bed timer not preserved.");
+            Require(tired.IsSleeping && tired.Tiredness == 0, "Vanilla timer interrupted shared sleep.");
             bed.Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.36}");
             Set("Environment", EnvironmentSample.Neutral with { AirTemperatureC = -80 });
             Call("ProjectSleep");
@@ -143,9 +145,12 @@ internal static class BedRestChecks
             bed.Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.79166666}");
             Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
             Call("ProjectSleep");
-            Require(!tired.IsSleeping && entity.MountedOn is null, "Rain did not wake the sleeper.");
-            Require(player.SentMessages[^1].Contains("淋雨"), "Rain wake reason missing.");
-            Require(!bed.OnBlockInteractStart(world, player, selection), "Wet bed admitted a sleeper.");
+            Require(tired.IsSleeping && player.SentMessages[^1].Contains("淋雨"), "Rain interrupted sleep or failed to warn.");
+            entity.TryUnmount();
+            Mount();
+            Call("ProjectSleep");
+            Require(tired.IsSleeping, "Rain blocked sleep while waiting for the group.");
+            entity.TryUnmount();
             Set("Environment", EnvironmentSample.Neutral);
         }
         Set("Environment", EnvironmentSample.Neutral with { DampSkin = true, AirTemperatureC = 5 });
@@ -256,17 +261,12 @@ internal static class BedRestChecks
         entity.OnGround = true;
         Set("LastDt", .25);
         Set("GroundComfort", .58);
-        Pressure(.85);
+        Pressure(0);
         Call("ToggleClosedEyeRest");
         void WaitForSleep(int ticks)
         {
             for (var i = 0; i < ticks; i++) { Call("ValidateClosedEyeRest"); Call("ProjectSleep"); }
         }
-        Pressure(.2);
-        WaitForSleep(16);
-        Require(!tired.IsSleeping && entity.WatchedAttributes.GetInt(ClosedEyePose.StateAttribute) == 2,
-            "Low need should leave K in awake rest.");
-        Set("State", healthy with { SleepPressure = .85 });
         WaitForSleep(11);
         Require(!tired.IsSleeping, "K skipped settling time.");
         WaitForSleep(1);
@@ -292,8 +292,12 @@ internal static class BedRestChecks
         WaitForSleep(12);
         Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .1 });
         WaitForSleep(1);
-        Require(!tired.IsSleeping && entity.WatchedAttributes.GetInt(ClosedEyePose.StateAttribute) == 0,
-            "Immersion failed to interrupt ground sleep.");
+        Require(tired.IsSleeping && player.SentMessages[^1].Contains("浸水"), "Immersion interrupted sleep or failed to warn.");
+        Call("ToggleClosedEyeRest");
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(12);
+        Require(!tired.IsSleeping, "K started sleep in water.");
+        Call("ToggleClosedEyeRest");
         Set("Environment", EnvironmentSample.Neutral);
         Pressure(.25);
         Set("GroundComfort", .22);
@@ -315,59 +319,93 @@ internal static class BedRestChecks
         Require(!tired.IsSleeping, "Seated K rest should never accelerate time.");
         Call("ToggleClosedEyeRest");
         entity.ServerControls.FloorSitting = false;
-        Call("ToggleClosedEyeRest");
-        WaitForSleep(12);
-        Require(tired.IsSleeping, "Missing ground sleep before duration check.");
-        Set("State", dehydrated with { ElapsedBioSeconds = 28801, SleepPressure = .85 });
-        WaitForSleep(1);
-        Require(!tired.IsSleeping && player.SentMessages[^1].Contains("8 小时"), "Ground sleep duration or wake notice failed.");
         serverType.GetField("sleepClock", Flags)!.SetValue(server, sleepers);
-        sleepers.AllSleeping = true;
-        hours = 20;
-        Pressure(.8);
-        Mount();
-        hours = 29.5;
-        typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
+        void Advance(double delta)
+        {
+            hours += delta;
+            sleepers.AllSleeping = sleepers.AreAllPlayersSleeping();
+            serverType.GetMethod("AdvanceSharedSleep", Flags)!.Invoke(server, [delta]);
+        }
+        // Start just before dawn with no sleep need. Waiting and waking early are voluntary.
+        hours = 29.875;
         Pressure(0);
-        Require(tired.IsSleeping && entity.MountedOn == bedEntity, "Native timer or full recovery woke a night sleeper.");
-        Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
-        var prior = player.SentMessages.Count;
-        WaitForSleep(3);
-        Require(tired.IsSleeping && sleepers.AreAllPlayersSleeping() && player.SentMessages.Count == prior + 1,
-            "Rain interrupted acceleration or spammed the sleeper.");
-        hours = 30;
-        WaitForSleep(1);
-        Require(!tired.IsSleeping && entity.MountedOn is null, "Bed did not wake at dawn.");
-        Set("Environment", EnvironmentSample.Neutral);
-        hours = 44;
-        Pressure(.8);
+        Mount();
+        Advance(.25);
+        Pressure(0);
+        Require(tired.IsSleeping, "Dawn or full recovery interrupted a late sleeper.");
+        Advance(6);
+        entity.TryUnmount();
         Set("GroundComfort", .58);
+        Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
         Call("ToggleClosedEyeRest");
         WaitForSleep(12);
-        hours = 53;
-        Set("State", healthy with { SleepPressure = 0, ElapsedBioSeconds = 32400 });
-        Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .5 });
-        entity.Swimming = true;
-        entity.OnGround = false;
-        Set("GroundComfort", 0d);
-        prior = player.SentMessages.Count;
-        WaitForSleep(4);
-        Require(tired.IsSleeping && sleepers.AreAllPlayersSleeping() && player.SentMessages.Count == prior + 1,
-            "Floating after eight hours ended overnight acceleration or repeated the warning.");
-        hours = 54;
-        WaitForSleep(1);
-        Require(!tired.IsSleeping && !sleepers.AreAllPlayersSleeping(), "Ground sleeper missed dawn.");
-        entity.Swimming = false;
-        entity.OnGround = true;
-        sleepers.AllSleeping = false;
-        Set("GroundComfort", .58);
+        Advance(7.75);
+        Require(tired.IsSleeping, "A new daytime sleep inherited the previous round or rain prevented K.");
+        Advance(.25);
+        Require(!tired.IsSleeping && player.SentMessages[^1].Contains("8 小时"), "Daytime K sleep failed to end.");
+
+        otherEntity.Api = api;
+        otherEntity.OnGround = true;
+        otherEntity.WatchedAttributes.SetString("playerUID", other.PlayerUID);
+        otherEntity.WatchedAttributes.SetAttribute("tiredness", new TreeAttribute());
+        var otherTired = new EntityBehaviorTiredness(otherEntity);
+        otherEntity.SidedProperties.Behaviors.Add(otherTired);
+        var otherSession = Activator.CreateInstance(sessionType, Flags, null, [other], null)!;
+        ((IDictionary)serverType.GetField("sessions", Flags)!.GetValue(server)!).Add(other.PlayerUID, otherSession);
+        void OtherSet(string name, object value) => sessionType.GetProperty(name)!.SetValue(otherSession, value);
+        void OtherCall(string method) => serverType.GetMethod(method, Flags)!.Invoke(server, [otherSession]);
+        OtherSet("LastDt", .25);
+        OtherSet("LastGoodSampleSeconds", 1d);
+        OtherSet("GroundComfort", .22);
+        OtherSet("Environment", EnvironmentSample.Neutral);
+        OtherSet("State", healthy with { SleepPressure = .9 });
+        online = [player, other];
         Set("Environment", EnvironmentSample.Neutral);
-        hours = 55;
-        Pressure(.8);
-        Mount();
+        hours = 45;
         Pressure(0);
-        Require(!tired.IsSleeping, "Daytime nap ignored full recovery.");
-        Console.WriteLine("PASS night bed and K through dawn, wet acceleration warnings, daytime naps");
+        Mount();
+        var beforeWaiting = player.SentMessages.Count;
+        Advance(8);
+        Advance(1);
+        Require(player.SentMessages.Skip(beforeWaiting).Count(m => m.Contains("等待其他玩家")) == 1,
+            "Missing or repeated waiting notification.");
+        typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
+        Call("ProjectSleep");
+        Require(tired.IsSleeping && !sleepers.AllSleeping, "Waiting consumed the group's time.");
+        OtherCall("ToggleClosedEyeRest");
+        for (int i = 0; i < 12; i++) OtherCall("ProjectSleep");
+        Advance(3);
+        Require(player.SentMessages[^1].Contains("全员已入睡"), "No acceleration notice for a waiting player.");
+        Require(sleepers.AllSleeping && tired.IsSleeping && otherTired.IsSleeping, "Mixed bed and K sleep did not accelerate.");
+        entity.TryUnmount();
+        Advance(5);
+        Require(otherTired.IsSleeping && !sleepers.AllSleeping, "Leaving the bed ended a teammate's sleep.");
+        Mount();
+        Advance(4.75);
+        Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
+        OtherSet("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .5 });
+        otherEntity.Swimming = true;
+        otherEntity.OnGround = false;
+        OtherSet("GroundComfort", 0d);
+        var prior = player.SentMessages.Count;
+        var otherPrior = other.SentMessages.Count;
+        for (int i = 0; i < 3; i++)
+        {
+            Call("ProjectSleep");
+            OtherCall("ValidateClosedEyeRest");
+            OtherCall("ProjectSleep");
+        }
+        Require(sleepers.AreAllPlayersSleeping()
+            && player.SentMessages.Skip(prior).Count(m => m.Contains("正在淋雨")) == 1
+            && other.SentMessages.Skip(otherPrior).Count(m => m.Contains("睡眠中浸水")) == 1,
+            "Wetness interrupted mixed sleep or repeated a warning.");
+        Advance(.25);
+        Require(entity.MountedOn is null && !tired.IsSleeping && !otherTired.IsSleeping && !sleepers.AreAllPlayersSleeping()
+            && player.SentMessages[^1].Contains("8 小时") && other.SentMessages[^1].Contains("8 小时"),
+            "The group failed to wake together after eight shared hours.");
+        online = [player];
+        Set("Environment", EnvironmentSample.Neutral);
+        Console.WriteLine("PASS zero need, daytime K, dawn, staggered bed/K sleep, pause, resume, wet warnings and shared wake");
         Set("State", dehydrated);
         mode = EnumGameMode.Creative;
         Call("ProjectSleep");
@@ -398,7 +436,7 @@ internal static class BedRestChecks
             && Comfort(neutral with { AirTemperatureC = 40 }) < 1
             && Comfort(neutral with { AbsorbedSolarPowerW = 100 }) < 1
             && Comfort(neutral with { DampSkin = true }) < 1
-            && Comfort(neutral with { RainFilmInflowKgPerSecond = .001 }) == 0
+            && Comfort(neutral with { RainFilmInflowKgPerSecond = .001 }) is > 0 and < 1
             && Comfort(neutral with { WaterImmersionFraction = .01 }) == 0,
             "Thermal comfort, solar gain or wetness failed.");
         EnvironmentSample At(double c) => neutral with { AirTemperatureC = c, RadiantTemperatureC = c };

@@ -1,18 +1,18 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.18** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.19** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.18.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.18.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.19.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.19.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.18 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Seraph 1.0.19 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
@@ -44,12 +44,12 @@ The standard temperature range for drinking and bathing is -20 to 50°C. Cold dr
 
 ## Sleep and comfort
 
-In survival, 25% sleep pressure, fatigue or sleep debt meets the sleep requirement. Vanilla tiredness no longer blocks bed use. Bed occupancy, claims and temporal storm rules still apply.
+In survival you can sleep day or night, even with zero sleep pressure, fatigue and sleep debt. Claims, bed occupancy and temporal storm rules still apply.
 
-- **Ground sleep** — Stand still and press `K` to lie down. After about 3 real seconds in suitable conditions you fall asleep. Otherwise you rest with your eyes closed. Press `K` again, move or take damage to get up. Sleep starting from 20:00 until just before 06:00 can continue until 06:00 in a bed or on the ground. Daytime naps end when rested or at the time limit, up to 8 game hours on the ground.
-- **World acceleration** — Bed and ground sleepers both count. In multiplayer, everyone included in the vanilla sleep check must be asleep. Sit with `G` before pressing `K` to stay awake.
+- **Ground sleep** — Stand still and press `K` to lie down. You fall asleep after about 3 real seconds. Press `K` again, move or take damage to get up. Sit with `G` before pressing `K` to rest without joining sleep acceleration.
+- **World acceleration** — Beds and ground sleep work together. Once everyone counted by the game is asleep, time speeds up. Everyone wakes after 8 game hours of shared sleep. Waiting for teammates does not count. If someone gets up, the timer pauses until everyone is asleep again. If everyone gets up, the timer resets.
 - **Surfaces** — Beds usually offer better support. Look at a bed to preview sleep quality and hourly recovery. Ground comfort decreases from cloth or carpet to soil, sand, wood, ordinary surfaces, stone and gravel paths. Ice, snow and metal are even less comfortable.
-- **Changing conditions** — Choose a dim, dry, ventilated spot at a comfortable temperature. Heat, cold, bright light, direct sun, dampness and pollution reduce comfort. Sleep quality has a 30% floor in valid sleep conditions. Rain and immersion prevent falling asleep and wake sleepers at normal speed. During sleep acceleration they only trigger warnings. Hypothermia, overheating and oxygen loss remain possible.
+- **Changing conditions** — Choose a dim, dry, ventilated spot at a comfortable temperature. Heat, cold, bright light, direct sun, dampness and pollution reduce comfort. Sleep quality has a 30% floor in valid sleep conditions. You can fall asleep in rain. Get out of water before lying down. While asleep, rain and immersion trigger warnings without waking you. Hypothermia, overheating and oxygen loss remain possible.
 - **Sleep feedback** — Bed previews show base comfort, environmental and physical factors, and recovery bonuses. Sleep quality below 50% triggers a warning.
 - **Cooling in summer** — Sleep is most comfortable at a perceived 16–28°C. Ventilation helps dissipate heat. Damp skin cools more effectively in dry air. Place ice within 3 blocks along a clear horizontal or vertical axis from the player to lower local air temperature by up to 5°C in total. A clean bath at 10°C to below 28°C provides up to 3°C of relief in hot conditions, fading by 1.5°C per game hour.
 - **Quality bonuses** — Above 65% quality, sleep speeds the recovery phase of diseases by up to 20% and base blood waste filtration by up to 15%. Incubation and symptom durations stay unchanged. Blood toxicity also depends on waste production, circulation and available bowel space.

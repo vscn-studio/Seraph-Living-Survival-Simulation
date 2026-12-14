@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.18 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.19 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.19 — 2026-12-15
+
+**中文**
+- 取消床铺和 K 键的睡意门槛。白天、夜间和雨天均可入睡，睡眠质量影响恢复和增益。
+- 全员入睡后累计加速睡眠 8 个游戏小时，一起醒来。等待队友不占时间，提前起身可暂停，全员重新入睡后续计。全员起身后重置。等待队友和恢复加速时会收到提示。
+- 取消清晨 06:00、个人恢复满和床铺时限导致的提前起床。睡着后淋雨或浸水只提醒，保留生存风险。
+
+**English**
+- Removed the tiredness requirement for beds and K. Players can sleep day or night and in rain. Sleep quality affects recovery and bonuses.
+- Players wake together after 8 game hours of shared sleep. Waiting for others does not count. Getting up pauses the timer until everyone sleeps again. It resets when everyone gets up. Sleepers get a notification when waiting for others and when acceleration resumes.
+- Removed early wake-ups at 06:00, on full recovery and at individual bed limits. Rain and immersion warn sleepers without waking them. Survival risks still apply.
 
 ## 1.0.18 — 2026-12-15
 

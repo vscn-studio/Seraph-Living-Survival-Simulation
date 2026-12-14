@@ -5,7 +5,7 @@ using Vintagestory.GameContent;
 
 namespace Seraph.World;
 
-// The local client also runs bed admission. Both sides use the server's replicated threshold.
+// The local client also runs bed admission. Both sides use the server's replicated admission decision.
 internal sealed class SleepHooks : IDisposable
 {
     private const string Id = "vsslssmod.sleep";

@@ -157,10 +157,9 @@ internal sealed partial class ServerCoordinator : IDisposable
         public ClosedEyeRestMode ClosedEyeRest { get; set; }
         public SleepEyeCycle SleepEyes { get; } = new();
         public double SleepEyesUpdatedAt { get; set; } = double.NaN;
-        public double? MorningHour { get; set; }
-        public SleepAdmission WetWarning { get; set; }
+        public bool WaitingForSleepers { get; set; }
+        public SleepFactors WetWarning { get; set; }
         public double GroundSleepSurface { get; set; }
-        public double GroundSleepStart { get; set; }
         public double GroundComfort { get; set; }
         public int SleepLight { get; set; }
         public bool GroundSleeping { get; set; }
@@ -376,7 +375,6 @@ internal sealed partial class ServerCoordinator : IDisposable
     private readonly record struct GroundwaterFace(int Dx, int Dz, byte Bit);
 
     private Vintagestory.GameContent.ModSleeping? sleepClock;
-    private bool AcceleratingSleep => sleepClock is { AllSleeping: true } or { GameSpeedBoost: > 0 };
 
     public void Start()
     {
@@ -737,6 +735,7 @@ internal sealed partial class ServerCoordinator : IDisposable
                 SetFault(session, SessionFaultKind.UnexpectedSessionError, ex);
             }
         }
+        AdvanceSharedSleep(calendarDelta);
         diagnostics.RecordRound(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, sessions.Count);
     }
 
@@ -793,8 +792,6 @@ internal sealed partial class ServerCoordinator : IDisposable
                 // Consume observations only after the complete clinical substep was accepted.
                 session.PendingInsectBites = Math.Min(1000000, session.PendingInsectBites + insectBites);
                 session.PaidEnergyJ += recovery.EnergyKJ * 1000;
-                // Voluntary K rest also restores fatigue/stamina at low sleep
-                // pressure. Only a toggle, movement or invalid posture ends it.
                 session.Interactions = BowelSettlement.Advance(session.Interactions,
                     previousNutrition.BowelResidueG(nutrition), recovery.BowelG, budget.SubstepBioSeconds);
                 if (OwnsPhysiology(entity)) { CheckOwnDeath(entity); if (session.Deceased || !entity.Alive) break; }
