@@ -26,6 +26,8 @@ internal static class CopperBathChecks
         var loader = Proxy<IModLoader>((m, _) => m.Name == "GetModSystem" ? mod : null);
         var chunk = Proxy<IWorldChunk>((_, _) => null);
         var air = new Block { Code = new("game:air") };
+        var ice = new Block { BlockMaterial = EnumBlockMaterial.Ice };
+        var iceBlocks = new HashSet<BlockPos>();
         var nativeFire = new BlockEntityFirepit { fuelBurnTime = 100, furnaceTemperature = 700 };
         var blockHeat = new HeatBlock();
         var shadeBlock = new Block { Code = new("game:rock"), LightAbsorption = 15 };
@@ -43,7 +45,7 @@ internal static class CopperBathChecks
             "GetLightLevel" => skylight,
             "GetBlockEntity" => ((BlockPos)a![0]!).Equals(sourcePos) && !blockSource ? nativeFire
                 : parts.GetValueOrDefault((BlockPos)a![0]!),
-            "GetBlock" => blockSource && ((BlockPos)a![0]!).Equals(sourcePos) ? blockHeat
+            "GetBlock" => iceBlocks.Contains((BlockPos)a![0]!) ? ice : blockSource && ((BlockPos)a![0]!).Equals(sourcePos) ? blockHeat
                 : sunBlock is not null && ((BlockPos)a![0]!).Equals(sunBlock) ? shadeBlock : air,
             "MarkBlockDirty" or "MarkBlockEntityDirty" => null,
             _ => throw new Exception("Unexpected bath accessor: " + m.Name)
@@ -63,6 +65,18 @@ internal static class CopperBathChecks
         var nearbyHeat = typeof(SeraphModSystem).Assembly.GetType("Seraph.Server.MicroclimateAdapter", true)!
             .GetMethod("NearbyHeatSourceStrength", BindingFlags.Static | BindingFlags.NonPublic)!;
         var visibility = nearbyHeat.DeclaringType!.GetMethod("SolarVisibility", BindingFlags.Static | BindingFlags.NonPublic)!;
+        double Cooling(double temperature = 35) => Seraph.Server.MicroclimateAdapter.NearbyIceCooling(accessor, anchor, temperature);
+        Require(Cooling() == 0, "Cooling with no ice.");
+        iceBlocks.Add(anchor.AddCopy(2, 0, 0));
+        Require(Cooling() == 1.25, "Ice cooling should fall with distance.");
+        loaded = false;
+        Require(Cooling() == 0, "Unloaded ice should be ignored.");
+        loaded = true;
+        iceBlocks.Add(anchor.AddCopy(0, 0, 1));
+        iceBlocks.Add(anchor.AddCopy(0, 0, -1));
+        Require(Cooling() == 5 && Cooling(2) == 2 && Cooling(-2) == 0, "Ice cooling exceeded limits.");
+        iceBlocks.Clear();
+        Console.WriteLine("PASS nearby ice cooling, loaded chunks, falloff and maximum");
         double Visible(Vec3f sun) => (double)visibility.Invoke(null, [accessor,
             new Vintagestory.API.MathTools.Vec3d(anchor.X + .5, anchor.Y, anchor.Z + .5), anchor.dimension, sun])!;
         Require(Visible(new Vec3f(0, 1, 0)) == 1, "Open sky was treated as shade.");

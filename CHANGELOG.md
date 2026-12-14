@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.17 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.18 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.18 — 2026-12-15
+
+**中文**
+- 在 20:00 至次日 06:00 之间入睡，床铺和 K 键地面睡眠可持续至清晨 06:00。白天仍按恢复进度和时限自然醒来。
+- 世界睡眠加速时，淋雨和浸水只触发提醒，不会直接唤醒玩家。失温、过热、缺氧和伤害仍然生效。
+- 将最佳睡眠体感温度放宽至 16～28°C。新增冰块局部降温、浴后余凉、通风与湿度对蒸发散热的影响，并在睡眠提示中说明。
+
+**English**
+- Bed and ground sleep starting between 20:00 and 06:00 can continue until 06:00. Daytime naps still end on recovery or timeout.
+- Rain and immersion warn sleepers during world acceleration without directly waking them. Hypothermia, overheating, oxygen loss and damage remain active.
+- Expanded optimal sleeping temperature to 16–28°C. Added local ice cooling, lingering relief from cool baths and sleep feedback for ventilation and humidity-dependent evaporation.
 
 ## 1.0.17 — 2026-12-14
 

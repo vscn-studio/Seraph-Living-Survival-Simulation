@@ -30,7 +30,8 @@ internal static class MicroclimateAdapter
         SeraphServerConfig config)
     {
         var heat = NearbyHeatSourceStrength(api.World, pos);
-        return SampleRoom(api, pos, climateTemperatureC, (float)heat, config)?.TemperatureC ?? climateTemperatureC;
+        var air = SampleRoom(api, pos, climateTemperatureC, (float)heat, config)?.TemperatureC ?? climateTemperatureC;
+        return air - NearbyIceCooling(api.World.BlockAccessor, pos, air);
     }
 
     public static MicroclimateResult? Sample(ICoreServerAPI api, IServerPlayer player, SeraphServerConfig config)
@@ -74,7 +75,9 @@ internal static class MicroclimateAdapter
         var roomHeatDelta = Math.Clamp((roomAir ?? climate.Temperature) - climate.Temperature, -100, 100);
         var depth = Math.Max(0, terrainHeight - pos.Y);
         var air = MicroclimateTemperatureModel.UndergroundAir(annualTemperature, roomAir ?? climate.Temperature, depth);
-        var ventilation = enclosed ? .3 : 1;
+        var ventilation = room?.Ventilation ?? 1;
+        var ice = NearbyIceCooling(blocks, pos, air);
+        air -= ice;
         var load = Seraph.World.WaterQuality.PollutionAt(api.World, pos);
         var pollution = PollutionModel.Levels(load);
         var regional = Seraph.World.WaterQuality.RegionAt(api.World, pos);
@@ -119,11 +122,12 @@ internal static class MicroclimateAdapter
             shoes is not null, heat);
         var environment = new EnvironmentSample
         {
+            IceCoolingC = ice,
             AirTemperatureC = Math.Clamp(air, -80, 100),
             RadiantTemperatureC = Math.Clamp(radiant, -80, 100),
             AbsorbedSolarPowerW = Math.Clamp(solar, 0, 10000),
             RelativeHumidity = humidity,
-            WindSpeedMps = Math.Clamp(raw * config.WindGameUnitToMps * (sheltered ? 0.3 : 1), 0, 100),
+            WindSpeedMps = Math.Clamp(raw * config.WindGameUnitToMps * (sheltered ? .1 + .6 * ventilation : 1), 0, 100),
             ClothingInsulationClo = clo, ClothingEvaporativeResistanceM2PaPerW = Math.Max(1, 25 * clo),
             WaterImmersionFraction = submerged,
             ContactConductanceWPerK = WaterImmersion.Conductance(submerged, clo),
@@ -322,7 +326,32 @@ internal static class MicroclimateAdapter
         return Math.Clamp(strength, 0, 10);
     }
 
-    private static (double TemperatureC, bool Enclosed)? SampleRoom(ICoreServerAPI api, BlockPos pos,
+    // Six short rays through loaded air. Solid walls stop cooling and unrelated chunks stay unloaded.
+    internal static double NearbyIceCooling(IBlockAccessor blocks, BlockPos center, double air)
+    {
+        if (air <= 0) return 0;
+        var cooling = 0d;
+        foreach (var direction in BlockFacing.ALLFACES)
+        {
+            var pos = center.Copy();
+            for (var step = 1; step <= 3; step++)
+            {
+                pos.Add(direction);
+                if (blocks.GetChunkAtBlockPos(pos) is null) break;
+                var block = blocks.GetBlock(pos);
+                if (block.BlockMaterial == EnumBlockMaterial.Ice)
+                {
+                    cooling += 2.5 / step;
+                    if (cooling >= 5) return Math.Min(air, 5);
+                    break;
+                }
+                if (block.Id != 0 && block.SideSolid[direction.Opposite.Index]) break;
+            }
+        }
+        return Math.Min(air, cooling);
+    }
+
+    private static (double TemperatureC, bool Enclosed, double Ventilation)? SampleRoom(ICoreServerAPI api, BlockPos pos,
         double climateTemperatureC, float heatSourceStrength, SeraphServerConfig config)
     {
         try
@@ -331,7 +360,8 @@ internal static class MicroclimateAdapter
             var room = registry.GetRoomForPosition(pos);
             if (room?.Location is null) return null;
             var enclosed = room.ExitCount == 0 || room.SkylightCount < room.NonSkylightCount;
-            if (!enclosed) return (climateTemperatureC, false);
+            if (!enclosed) return (climateTemperatureC, false, 1);
+            var ventilation = Math.Clamp(.3 + .25 * room.ExitCount, .3, 1);
             var location = room.Location;
             var key = $"{pos.dimension}:{location.X1},{location.Y1},{location.Z1}:{location.X2},{location.Y2},{location.Z2}";
             var volume = Math.Max(1, (double)(location.X2 - location.X1 + 1)
@@ -341,7 +371,7 @@ internal static class MicroclimateAdapter
             if (!cache.Temperatures.TryGetValue(key, out var previous))
             {
                 cache.Temperatures[key] = (now, climateTemperatureC);
-                return (climateTemperatureC, true);
+                return (climateTemperatureC, true, ventilation);
             }
             var dt = Math.Clamp(now - previous.CalendarHours, 0, 24);
             var inputs = new RoomThermalInputs(climateTemperatureC, float.IsFinite(heatSourceStrength)
@@ -352,7 +382,7 @@ internal static class MicroclimateAdapter
             if (!double.IsFinite(temperature)) return null;
             cache.Temperatures[key] = (now, temperature);
             if (cache.Temperatures.Count > 1024) cache.Temperatures.Clear();
-            return (Math.Clamp(temperature, -80, 100), true);
+            return (Math.Clamp(temperature, -80, 100), true, ventilation);
         }
         catch
         {

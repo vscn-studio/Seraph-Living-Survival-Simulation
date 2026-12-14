@@ -157,6 +157,9 @@ internal sealed partial class ServerCoordinator : IDisposable
         public ClosedEyeRestMode ClosedEyeRest { get; set; }
         public SleepEyeCycle SleepEyes { get; } = new();
         public double SleepEyesUpdatedAt { get; set; } = double.NaN;
+        public double? MorningHour { get; set; }
+        public SleepAdmission WetWarning { get; set; }
+        public double GroundSleepSurface { get; set; }
         public double GroundSleepStart { get; set; }
         public double GroundComfort { get; set; }
         public int SleepLight { get; set; }
@@ -372,8 +375,12 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private readonly record struct GroundwaterFace(int Dx, int Dz, byte Bit);
 
+    private Vintagestory.GameContent.ModSleeping? sleepClock;
+    private bool AcceleratingSleep => sleepClock is { AllSleeping: true } or { GameSpeedBoost: > 0 };
+
     public void Start()
     {
+        sleepClock = api.ModLoader.GetModSystem<Vintagestory.GameContent.ModSleeping>();
         try
         {
             var loaded = ReleaseConfigFile.Read<SeraphServerConfig>(api, ConfigFile);

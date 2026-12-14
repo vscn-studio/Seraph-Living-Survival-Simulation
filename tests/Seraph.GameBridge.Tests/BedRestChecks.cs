@@ -321,6 +321,53 @@ internal static class BedRestChecks
         Set("State", dehydrated with { ElapsedBioSeconds = 28801, SleepPressure = .85 });
         WaitForSleep(1);
         Require(!tired.IsSleeping && player.SentMessages[^1].Contains("8 小时"), "Ground sleep duration or wake notice failed.");
+        serverType.GetField("sleepClock", Flags)!.SetValue(server, sleepers);
+        sleepers.AllSleeping = true;
+        hours = 20;
+        Pressure(.8);
+        Mount();
+        hours = 29.5;
+        typeof(BlockEntityBed).GetMethod("RestPlayer", Flags)!.Invoke(bedEntity, [.2f]);
+        Pressure(0);
+        Require(tired.IsSleeping && entity.MountedOn == bedEntity, "Native timer or full recovery woke a night sleeper.");
+        Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
+        var prior = player.SentMessages.Count;
+        WaitForSleep(3);
+        Require(tired.IsSleeping && sleepers.AreAllPlayersSleeping() && player.SentMessages.Count == prior + 1,
+            "Rain interrupted acceleration or spammed the sleeper.");
+        hours = 30;
+        WaitForSleep(1);
+        Require(!tired.IsSleeping && entity.MountedOn is null, "Bed did not wake at dawn.");
+        Set("Environment", EnvironmentSample.Neutral);
+        hours = 44;
+        Pressure(.8);
+        Set("GroundComfort", .58);
+        Call("ToggleClosedEyeRest");
+        WaitForSleep(12);
+        hours = 53;
+        Set("State", healthy with { SleepPressure = 0, ElapsedBioSeconds = 32400 });
+        Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .5 });
+        entity.Swimming = true;
+        entity.OnGround = false;
+        Set("GroundComfort", 0d);
+        prior = player.SentMessages.Count;
+        WaitForSleep(4);
+        Require(tired.IsSleeping && sleepers.AreAllPlayersSleeping() && player.SentMessages.Count == prior + 1,
+            "Floating after eight hours ended overnight acceleration or repeated the warning.");
+        hours = 54;
+        WaitForSleep(1);
+        Require(!tired.IsSleeping && !sleepers.AreAllPlayersSleeping(), "Ground sleeper missed dawn.");
+        entity.Swimming = false;
+        entity.OnGround = true;
+        sleepers.AllSleeping = false;
+        Set("GroundComfort", .58);
+        Set("Environment", EnvironmentSample.Neutral);
+        hours = 55;
+        Pressure(.8);
+        Mount();
+        Pressure(0);
+        Require(!tired.IsSleeping, "Daytime nap ignored full recovery.");
+        Console.WriteLine("PASS night bed and K through dawn, wet acceleration warnings, daytime naps");
         Set("State", dehydrated);
         mode = EnumGameMode.Creative;
         Call("ProjectSleep");
@@ -354,6 +401,19 @@ internal static class BedRestChecks
             && Comfort(neutral with { RainFilmInflowKgPerSecond = .001 }) == 0
             && Comfort(neutral with { WaterImmersionFraction = .01 }) == 0,
             "Thermal comfort, solar gain or wetness failed.");
+        EnvironmentSample At(double c) => neutral with { AirTemperatureC = c, RadiantTemperatureC = c };
+        var heat = At(36);
+        var dry = heat with { DampSkin = true, RelativeHumidity = .2, WindSpeedMps = 1 };
+        var humid = dry with { RelativeHumidity = .95 };
+        Require(Comfort(At(16)) == 1 && Comfort(At(28)) == 1 && Comfort(At(15)) < 1 && Comfort(At(29)) < 1
+            && Comfort(dry) > Comfort(humid) && Comfort(dry) > Comfort(dry with { DampSkin = false })
+            && Comfort(heat with { WindSpeedMps = 2 }) > Comfort(heat), "Comfort band or evaporative cooling failed.");
+        var coolBath = Sanitation.BathCooling(18);
+        var cooled = BedRestProperties.Evaluate(heat, 0, false, false, 0, 0, 0, bathCooling: coolBath);
+        var bathing = FrameworkState.Create("bath") with { BathCoolingC = coolBath };
+        Require(coolBath == 3 && Sanitation.BathCooling(35) == 0 && Sanitation.BathCooling(4) == 0
+            && cooled.Efficiency > Comfort(heat) && cooled.Factors.HasFlag(SleepFactors.Bath)
+            && Sanitation.Advance(bathing, new SanitationContext(), 8).BathCoolingC < coolBath, "Bath cooling failed.");
         var body = BodyState.Create() with { SleepPressure = .85 };
         var frame = FrameworkState.Create("sleep") with { Fatigue = .8, SleepDebt = .5 };
         var kernel = new FrameworkKernel();

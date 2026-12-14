@@ -118,6 +118,7 @@ public sealed record FrameworkState
     public double MuscleSoreness { get; init; }
     public double Dirtiness { get; init; }
     public double CleanRemainingGameHours { get; init; }
+    public double BathCoolingC { get; init; }
     public double BathedRemainingGameHours { get; init; }
     public double HeatAdaptation { get; init; }
     public double ColdAdaptation { get; init; }
@@ -207,6 +208,7 @@ public sealed record FrameworkState
             || !BodyProfile.In(AdrenalineFatigueDebt, 0, 1) || !BodyProfile.In(AdrenalineSleepDebt, 0, 1)
             || !BodyProfile.In(AdrenalineRemainingSeconds, 0, 60) || !BodyProfile.In(AdrenalineCooldownRemainingSeconds, 0, 43200)
             || !BodyProfile.In(Fatigue, 0, 1) || !BodyProfile.In(Pain, 0, 1) || !BodyProfile.In(Dirtiness, 0, 1)
+            || !BodyProfile.In(BathCoolingC, 0, 3)
             || !BodyProfile.In(CleanRemainingGameHours, 0, 1000) || !BodyProfile.In(BathedRemainingGameHours, 0, 1000)
             || !BodyProfile.In(HeatAdaptation, 0, 1) || !BodyProfile.In(ColdAdaptation, 0, 1)
             || !BodyProfile.In(NutritionTrend, 0, 1) || !BodyProfile.In(ImmuneReserve, 0, 1)

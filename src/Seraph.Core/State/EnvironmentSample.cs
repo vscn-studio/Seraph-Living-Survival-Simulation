@@ -21,6 +21,7 @@ public sealed record EnvironmentSample
     public double AirTemperatureC { get; init; } = 20;
     public double RelativeHumidity { get; init; } = 0.5;
     public double WindSpeedMps { get; init; }
+    public double IceCoolingC { get; init; }
     public double RadiantTemperatureC { get; init; } = 20;
     public double ClothingInsulationClo { get; init; } = 0.6;
     public double ClothingEvaporativeResistanceM2PaPerW { get; init; } = 15;
@@ -56,6 +57,7 @@ public sealed record EnvironmentSample
             || ColdExposureByRegion.Any(p => !Framework.Anatomy.Known(p.Key) || p.Key == "general" || !BodyProfile.In(p.Value, 0, 1)))
             return "Invalid environmental disease sources or regional cold exposure.";
         if (!BodyProfile.In(AirTemperatureC, -80, 100)
+            || !BodyProfile.In(IceCoolingC, 0, 5)
             || !BodyProfile.In(RadiantTemperatureC, -80, 100)
             || !BodyProfile.In(ContactTemperatureC, -80, 100))
             return "Invalid environmental temperature.";

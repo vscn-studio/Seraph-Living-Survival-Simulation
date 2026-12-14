@@ -33,6 +33,9 @@ public readonly record struct SanitationChange(double Ground, double Pollution, 
 public static class Sanitation
 {
     public const double DirtyThreshold = .8;
+    public static double BathCooling(double waterC) =>
+        waterC is >= 10 and < 28 ? Math.Min(3, (28 - waterC) * .3) : 0;
+
     public static double GainMultiplier(FrameworkState state) => state.BathedRemainingGameHours > 0 ? .2
         : state.CleanRemainingGameHours > 0 ? .5 : 1;
     public static FrameworkState Advance(FrameworkState state, SanitationContext context, double seconds, SanitationOptions? options = null)
@@ -66,6 +69,7 @@ public static class Sanitation
         change = new(ground, pollution, water, rain, dirt - beforeWaste, Math.Clamp(dirt, 0, 1) - dirt);
         return state with { Dirtiness = Math.Clamp(dirt, 0, 1),
             CleanRemainingGameHours = Math.Max(0, state.CleanRemainingGameHours - hours),
+            BathCoolingC = Math.Max(0, state.BathCoolingC - 1.5 * hours),
             BathedRemainingGameHours = Math.Max(0, state.BathedRemainingGameHours - hours) };
     }
     // Physical solids determine cleaning residue. Infectious agents are handled

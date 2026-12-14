@@ -200,6 +200,10 @@ internal sealed partial class ServerCoordinator
         return TextCommandResult.Success(WashMessage(s, "start", s.Wash));
     }
 
+    private static bool CanCoolInBath(Session s, double waterC, double residue) =>
+        residue < .1 && s.Environment is { AirTemperatureC: > 28 }
+        && Sanitation.BathCooling(waterC) > s.Framework.BathCoolingC + .25;
+
     private void TryAutoWash(Session s)
     {
         var entity = s.Player.Entity;
@@ -211,6 +215,7 @@ internal sealed partial class ServerCoordinator
             || s.Defecation is not null || s.WellBucketRaise is not null || entity.ServerControls.TriesToMove
             || entity.ServerControls.RightMouseDown || entity.ServerControls.LeftMouseDown
             || !WoundCare.NeedsWash(s.Framework, s.State.ElapsedBioSeconds)
+                && !(bath?.Water is { } water && CanCoolInBath(s, water.TemperatureC, Sanitation.WaterResidue(water)))
                 && !s.Framework.Wounds.Any(w => w.WaterScald && w.ResidualHeat > 0)) return;
         var result = bath is null ? BeginWash(s, bucket: false) : BeginBathWash(s, bath);
         s.WaterWashLatched = true; // One attempt per Shift/immersion gesture, including unsuitable water.
@@ -244,7 +249,8 @@ internal sealed partial class ServerCoordinator
         var water = CurrentWashSource(s);
         if (water is null) return false;
         var residue = Sanitation.WaterResidue(water.Batch);
-        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.Batch.TemperatureC)) return false;
+        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.Batch.TemperatureC)
+            && !(s.Wash?.Bath is not null && CanCoolInBath(s, water.Batch.TemperatureC, residue))) return false;
         var result = frameworkKernel.Treat(s.Framework, "clean", s.State.ElapsedBioSeconds);
         if (!result.Accepted) return false;
         var before = s.Framework;
@@ -257,6 +263,7 @@ internal sealed partial class ServerCoordinator
         var next = result.State with {
             Dirtiness = Math.Max(residue, bath is null ? result.State.Dirtiness : 0),
             CleanRemainingGameHours = dirty ? before.CleanRemainingGameHours : settings.Config.Sanitation.CleanGameHours,
+            BathCoolingC = bath is null ? before.BathCoolingC : dirty ? 0 : Sanitation.BathCooling(water.Batch.TemperatureC),
             BathedRemainingGameHours = !dirty && bath is not null ? settings.Config.Sanitation.BathedGameHours : before.BathedRemainingGameHours,
             SkinPathogens = PathogenLoads.Add(result.State.SkinPathogens, PathogenLoads.Scale(water.Batch.PathogensPerL, .25)),
             Wounds = result.State.Wounds.Select(w => w with {
@@ -294,6 +301,9 @@ internal sealed partial class ServerCoordinator
         {
             if (bath is not null)
             {
+                // Part of the ten litres already withdrawn remains on the skin for the regular evaporation model.
+                s.State = s.State with { SkinFilmWaterKg = Math.Min(s.Profile.MaximumSkinFilmWaterKg,
+                    Math.Max(s.State.SkinFilmWaterKg, .06)) };
                 var removed = PathogenLoads.Scale(before.SkinPathogens, .9);
                 foreach (var wound in before.Wounds) removed = PathogenLoads.Add(removed, PathogenLoads.Scale(wound.Pathogens, .5));
                 bath.AcceptBathWaste(Math.Max(0, before.Dirtiness - next.Dirtiness), removed);
@@ -311,6 +321,7 @@ internal sealed partial class ServerCoordinator
         }
         RecordDirtEvent(s, soapUsed ? "soap-bath" : bath is not null ? "bath" : "washing", before.Dirtiness);
         s.Wash = null; // A completed transaction cannot be submitted twice.
+        if (bath is not null && next.BathCoolingC > 0) Notify(s, "bath-cooling");
         if (dirty) Notify(s, "medical-dirty-water");
         if (soapUsed) Notify(s, "bathtub-soap-wash");
         return true;
@@ -323,7 +334,8 @@ internal sealed partial class ServerCoordinator
         if (bath.Water is not { VolumeL: >= 40, TemperatureC: >= -80 and <= 110 } water)
             return TextCommandResult.Error(L(s.Player, "water-required"));
         var residue = Sanitation.WaterResidue(water);
-        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.TemperatureC))
+        if (!NeedsWaterCare(s.Framework, s.State.ElapsedBioSeconds, residue, water.TemperatureC)
+            && !CanCoolInBath(s, water.TemperatureC, residue))
             return TextCommandResult.Error(L(s.Player, "medical-no-wash-needed"));
         var entity = s.Player.Entity;
         if (!BathPosture(entity) || entity.MountedOn is not null || !ReferenceEquals(OccupiedBath(s), bath))

@@ -30,16 +30,19 @@ internal sealed partial class ServerCoordinator
         if (paused || tired.entity.World?.Side != EnumAppSide.Server
             || tired.entity is not EntityPlayer { Player: IServerPlayer player } entity
             || !Current(player, out var s)) return;
-        // Vanilla uses the remaining tiredness as a bed timer. Give each admitted sleeper
-        // the bed's normal full window even if the unrelated vanilla meter was empty.
-        if (tired.IsSleeping && entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity))
-            tired.Tiredness = api.World.Calendar.HoursPerDay / 2;
+        if (tired.IsSleeping && (s.GroundSleeping || entity.MountedOn is BlockEntityBed) && OwnsPhysiology(entity))
+        {
+            s.MorningHour = NextMorning();
+            if (!s.GroundSleeping) tired.Tiredness = api.World.Calendar.HoursPerDay / 2;
+        }
         s.SleepTimeline.Observe(api.World.Calendar.TotalHours, tired.IsSleeping,
             tired.IsSleeping ? SleepingSurface(s) : 1);
         if (!tired.IsSleeping)
         {
             s.SleepDangerMask = 0;
             s.ReportedSleepQuality = -1;
+            s.MorningHour = null;
+            s.WetWarning = SleepAdmission.Vanilla;
             if (entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity))
             {
                 if (tired.Tiredness <= 0) WakeNotice(s, "sleep-bed-limit");
@@ -48,10 +51,30 @@ internal sealed partial class ServerCoordinator
         }
     }
 
+    // Decide once at sleep onset. A daytime nap crossing 20:00 stays a nap.
+    private double? NextMorning()
+    {
+        var calendar = api.World.Calendar;
+        var day = (double)calendar.HoursPerDay;
+        var now = calendar.TotalHours;
+        var start = Math.Floor(now / day) * day;
+        var phase = (now - start) / day;
+        if (phase < .25) return start + day * .25;
+        return phase >= 20d / 24 ? start + day * 1.25 : null;
+    }
+
+    internal bool NightBed(BlockEntityBed bed) =>
+        bed.MountedBy is EntityPlayer { Player: IServerPlayer player } entity && Current(player, out var s)
+        && s.MorningHour.HasValue && OwnsPhysiology(entity) && entity.Alive && !s.Deceased
+        && entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
+
     private void ResetSleepTimeline(Session s)
     {
         var entity = s.Player.Entity;
         var sleeping = entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
+        if (sleeping && (s.GroundSleeping || entity.MountedOn is BlockEntityBed) && OwnsPhysiology(entity))
+            s.MorningHour = NextMorning();
+        else s.MorningHour = null;
         s.SleepTimeline.Reset(sleeping, sleeping ? SleepingSurface(s) : 1);
     }
 
@@ -125,7 +148,7 @@ internal sealed partial class ServerCoordinator
             DigestionGPerHour = settings.Config.DigestionGPerGameHour, Digestion = settings.Config.Digestion,
             Nutrition = diet, BowelTransitRoomG = Math.Max(0, BowelSettlement.MaximumPendingG - s.Interactions.PendingBowelUnits),
             ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed,
-            SleepQuality = sleeping ? SleepAt(s, frame, body).Quality(bed) : 0,
+            SleepQuality = sleeping ? SleepAt(s, frame, body, sleeping: true).Quality(bed) : 0,
             SleepPressureRiseSeconds = settings.Config.SleepPressureRiseSeconds,
             SleepPressureRecoverySeconds = settings.Config.SleepPressureRecoverySeconds
                 / (sleeping ? settings.Config.BedSleepPressureRecoveryMultiplier : 1),
@@ -211,7 +234,7 @@ internal sealed partial class ServerCoordinator
 
 }
 
-/// <summary>Observes native sleep boundaries without changing the bed or acceleration clocks.</summary>
+/// <summary>Observes sleep transitions and defers the vanilla bed timeout during night sleep.</summary>
 internal sealed class NativeCalendarBridge : IDisposable
 {
     private readonly Harmony harmony = new("vsslssmod.calendar");
@@ -224,8 +247,15 @@ internal sealed class NativeCalendarBridge : IDisposable
                 postfix: new(typeof(NativeCalendarBridge), nameof(Adjusted)));
         harmony.Patch(AccessTools.PropertySetter(typeof(EntityBehaviorTiredness), nameof(EntityBehaviorTiredness.IsSleeping)),
             postfix: new(typeof(NativeCalendarBridge), nameof(SleepChanged)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityBed), "RestPlayer"),
+            prefix: new(typeof(NativeCalendarBridge), nameof(ProtectNight)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), nameof(ModSleeping.WakeAllPlayers)),
             postfix: new(typeof(NativeCalendarBridge), nameof(WakeGroundSleepers)));
+    }
+    // Reset only the native fatigue timer baseline. ProjectSleep checks storms and dawn independently.
+    private static void ProtectNight(BlockEntityBed __instance, ref double ___hoursTotal)
+    {
+        if (coordinator?.NightBed(__instance) == true) ___hoursTotal = __instance.Api.World.Calendar.TotalHours;
     }
     private static void Adjusted() => coordinator?.ResetCalendarBaseline();
     private static void SleepChanged(EntityBehaviorTiredness __instance) => coordinator?.ObserveNativeSleep(__instance);

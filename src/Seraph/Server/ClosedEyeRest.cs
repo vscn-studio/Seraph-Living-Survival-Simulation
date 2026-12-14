@@ -52,9 +52,11 @@ internal sealed partial class ServerCoordinator
         if (session.ClosedEyeRest == ClosedEyeRestMode.None) return;
         var entity = session.Player.Entity;
         var tired = entity.GetBehavior<EntityBehaviorTiredness>();
+        var floating = session.GroundSleeping && AcceleratingSleep
+            && (entity.Swimming || entity.FeetInLiquid || session.Environment?.WaterImmersionFraction > 0);
         if (entity.ServerControls.LeftMouseDown || entity.ServerControls.RightMouseDown
-            || !entity.Alive || entity.MountedOn is not null || entity.Swimming || entity.ServerControls.TriesToMove
-            || !entity.OnGround || entity.ServerControls.IsFlying || entity.ServerControls.IsClimbing
+            || !entity.Alive || entity.MountedOn is not null || !floating && entity.Swimming || entity.ServerControls.TriesToMove
+            || !floating && !entity.OnGround || entity.ServerControls.IsFlying || entity.ServerControls.IsClimbing
             || entity.ServerControls.DetachedMode || entity.ServerControls.NoClip || entity.ServerControls.Jump
             || session.Teleported || session.GroundSleeping != (tired?.IsSleeping == true))
         {
@@ -105,17 +107,19 @@ internal sealed partial class ServerCoordinator
             }
     }
 
-    private static double SleepingSurface(Session s) => s.GroundSleeping ? s.GroundComfort
+    private static double SleepingSurface(Session s) => s.GroundSleeping
+        ? s.GroundComfort > 0 ? s.GroundComfort : s.GroundSleepSurface
         : BedRestProperties.Quality((s.Player.Entity.MountedOn as BlockEntityBed)?.Block);
 
     private static double SleepNeed(Session s) =>
         Math.Max(s.Framework.SleepDebt, Math.Max(s.State.SleepPressure, s.Framework.Fatigue));
 
-    private static SleepConditions SleepAt(Session s, FrameworkState frame, BodyState body) =>
+    private SleepConditions SleepAt(Session s, FrameworkState frame, BodyState body, bool sleeping = false) =>
         BedRestProperties.Evaluate(s.Environment, s.SleepLight,
             s.Player.Entity.Swimming || s.Player.Entity.FeetInLiquid, s.Sanitation.Raining,
             Treatments.Pain(frame, BloodCirculation.LactateCapacityG(body, s.Profile)),
-            Treatments.ComplaintSeverity(frame, "dermatitis"), Treatments.SleepQuality(frame, 0));
+            Treatments.ComplaintSeverity(frame, "dermatitis"), Treatments.SleepQuality(frame, 0),
+            sleeping && AcceleratingSleep, frame.BathCoolingC, body.SkinFilmWaterKg);
 
     private SleepAdmission Admission(Session s, SleepConditions conditions, bool ground)
     {
@@ -153,16 +157,22 @@ internal sealed partial class ServerCoordinator
             SetAdmission(entity, SleepAdmission.Vanilla);
             return;
         }
-        var conditions = SleepAt(s, s.Framework, s.State);
+        var conditions = SleepAt(s, s.Framework, s.State, tired.IsSleeping);
         var status = Admission(s, conditions, ground: false);
         SetAdmission(entity, status);
         if (tired.IsSleeping)
         {
             if (!s.GroundSleeping && entity.MountedOn is not BlockEntityBed) return;
             var surface = SleepingSurface(s);
-            // Once asleep, the entry threshold no longer applies.
+            var wet = conditions.Factors.HasFlag(SleepFactors.Immersed) ? SleepAdmission.Water
+                : conditions.Factors.HasFlag(SleepFactors.Rain) ? SleepAdmission.Rain : SleepAdmission.Vanilla;
+            if (wet != s.WetWarning && wet != SleepAdmission.Vanilla)
+                s.Player.SendMessage(GlobalConstants.GeneralChatGroup,
+                    L(s.Player, wet == SleepAdmission.Water ? "sleep-wet-water" : "sleep-wet-rain"), EnumChatType.Notification);
+            s.WetWarning = wet;
             var reason = status is not (SleepAdmission.Ready or SleepAdmission.Alert) ? BedRestProperties.Reason(status)
-                : surface <= 0 ? "sleep-no-ground"
+                : s.GroundSleeping && s.GroundComfort <= 0 && wet != SleepAdmission.Water ? "sleep-no-ground"
+                : s.MorningHour is { } dawn ? api.World.Calendar.TotalHours >= dawn ? "sleep-dawn" : null
                 : SleepNeed(s) <= .05 ? "sleep-rested"
                 : s.GroundSleeping && s.State.ElapsedBioSeconds - s.GroundSleepStart >= 28800 ? "sleep-limit" : null;
             if (reason != null)
@@ -186,6 +196,7 @@ internal sealed partial class ServerCoordinator
         }
         s.RestSeconds += Math.Clamp(s.LastDt, 0, .5);
         if (s.RestSeconds < 3) return;
+        s.GroundSleepSurface = s.GroundComfort;
         s.GroundSleepStart = s.State.ElapsedBioSeconds;
         s.GroundSleeping = true;
         entity.WatchedAttributes.SetBool(ClosedEyePose.SleepAttribute, true);
