@@ -31,6 +31,10 @@ internal sealed class HerbalInfusionsCompatibility : IDisposable
             harmony.Patch(tincture, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(TinctureApplied)));
             harmony.Patch(poultice, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(PoulticeApplied)));
             installed = true;
+            var drink = AccessTools.Method(type!, "ApplyDrink", [typeof(EntityAgent), typeof(ItemStack), typeof(float), typeof(float)]);
+            if (drink?.ReturnType == typeof(void))
+                harmony.Patch(drink, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(DrinkApplied)));
+            else api.Logger.Warning("[vsslssmod] Herbal Infusions drink callback unavailable. Tea integration disabled.");
             api.Logger.Notification("[vsslssmod] Herbal Infusions treatment integration enabled.");
         }
         catch (Exception ex)
@@ -39,6 +43,28 @@ internal sealed class HerbalInfusionsCompatibility : IDisposable
             api.Logger.Warning("[vsslssmod] Herbal Infusions treatment integration disabled: {0}", ex.Message);
         }
     }
+
+    // ApplyDrink runs after the liquid has actually been consumed. Never consume another portion.
+    private static void DrinkApplied(EntityAgent __0, ItemStack __1, float __2)
+    {
+        if (__0 is not EntityPlayer { World.Side: EnumAppSide.Server } player
+            || __1?.Collectible?.Code is not { Domain: "herbalinfusions" } code) return;
+        try
+        {
+            if (TeaQuality(code) is { } quality)
+                player.Api.ModLoader.GetModSystem<SeraphModSystem>()?.Server?.ApplyTea(player, __2, quality);
+        }
+        catch (Exception ex)
+        {
+            player.Api.Logger.Warning("[vsslssmod] Herbal tea effect skipped: {0}", ex.Message);
+        }
+    }
+
+    internal static string? TeaQuality(AssetLocation code) =>
+        code.Domain == "herbalinfusions" && code.Path.Split('-') is ["teaportion",
+            "wilddaisy" or "horsetail" or "cowparsley" or "heather" or "mugwort" or "catmint" or "goldenpoppy"
+            or "cornflower" or "edelweiss" or "licorice" or "fennel" or "resin" or "mushroom",
+            ("plain" or "fine" or "mulled") and var quality] ? quality : null;
 
     private static void TinctureApplied(object[] __args) => Apply(__args, TreatmentRoute.Oral);
     private static void PoulticeApplied(object[] __args) => Apply(__args, TreatmentRoute.Topical);

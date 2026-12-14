@@ -1,4 +1,5 @@
 using System.Reflection;
+using Seraph.Server;
 using Seraph.Core.Framework;
 using Seraph.Core.Simulation;
 using Seraph.Core.State;
@@ -15,6 +16,31 @@ internal static class NativeSleepClockChecks
     internal static void Acceleration(TreeAttribute config, EntityPlayer entity)
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> call) => (T)RoutingProxy.Make(typeof(T), call);
+        byte[]? ledger = null;
+        var save = Proxy<ISaveGame>((m, a) => {
+            if (m.Name == "StoreData") { ledger = (byte[])a![1]!; return null; }
+            if (m.Name == "GetData") return ledger;
+            throw new Exception(m.Name);
+        });
+        var quota = new SleepAllowance();
+        quota.Advance(8, true);
+        quota.Advance(6, false);
+        quota.Advance(2, true);
+        Require(!quota.Available && quota.Remaining == 0, "Quota overdraw.");
+        quota.Save(save);
+        quota = new SleepAllowance();
+        quota.Load(save);
+        quota.Advance(7.75, false);
+        Require(!quota.Available, "Reload, midnight or a partial day restored the entire quota.");
+        quota.Advance(.5, false);
+        Require(quota.Available && quota.Remaining == .25, "Partial expiry of the oldest span failed.");
+        quota.Advance(8, true);
+        Require(!quota.Available, "Replacing yesterday's expiring hours granted additional credit.");
+        quota.Advance(6.5, false);
+        Require(quota.Remaining == .75, "The second sleep interval expired too early or too late.");
+        quota.Advance(24, false);
+        Require(quota.Remaining == 10, "Idle day failed to replenish the full budget.");
+        Console.WriteLine("PASS shared rolling allowance, gaps, partial expiry, simultaneous reuse and save/reload");
         float serverBoost = 0, clientBoost = 0;
         IGameCalendar Calendar(Action<float> set) => Proxy<IGameCalendar>((m, a) => {
             if (m.Name == "SetTimeSpeedModifier") { set((float)a![1]!); return null; }
@@ -51,7 +77,7 @@ internal static class NativeSleepClockChecks
         }
         Require(serverBoost == 17000, "Native sleep acceleration remained capped.");
         serverSleep.AllSleeping = clientSleep.AllSleeping = false;
-        for (var i = 0; i < 500; i++) { tick.Invoke(serverSleep, [.02f]); tick.Invoke(clientSleep, [.02f]); }
+        tick.Invoke(serverSleep, [.02f]); tick.Invoke(clientSleep, [.02f]);
         Require(serverBoost == 0 && clientBoost == 0, "Sleep acceleration did not decay after waking.");
         Console.WriteLine("PASS actual client/server native sleep ramps match through 17000 boost and wake decay");
     }

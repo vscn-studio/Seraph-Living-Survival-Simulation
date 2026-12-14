@@ -320,10 +320,17 @@ internal static class BedRestChecks
         Call("ToggleClosedEyeRest");
         entity.ServerControls.FloorSitting = false;
         serverType.GetField("sleepClock", Flags)!.SetValue(server, sleepers);
+        var channel = Proxy<IServerNetworkChannel>((m, _) => m.Name == "BroadcastPacket" ? null : throw new Exception(m.Name));
+        typeof(ModSleeping).GetField("serverChannel", Flags)!.SetValue(sleepers, channel);
+        bool CanBoost()
+        {
+            typeof(ModSleeping).GetMethod("ServerSlowTick", Flags)!.Invoke(sleepers, [.2f]);
+            return sleepers.AllSleeping;
+        }
         void Advance(double delta)
         {
+            CanBoost();
             hours += delta;
-            sleepers.AllSleeping = sleepers.AreAllPlayersSleeping();
             serverType.GetMethod("AdvanceSharedSleep", Flags)!.Invoke(server, [delta]);
         }
         // Start just before dawn with no sleep need. Waiting and waking early are voluntary.
@@ -335,6 +342,7 @@ internal static class BedRestChecks
         Require(tired.IsSleeping, "Dawn or full recovery interrupted a late sleeper.");
         Advance(6);
         entity.TryUnmount();
+        Advance(24);
         Set("GroundComfort", .58);
         Set("Environment", EnvironmentSample.Neutral with { RainFilmInflowKgPerSecond = .001 });
         Call("ToggleClosedEyeRest");
@@ -343,6 +351,31 @@ internal static class BedRestChecks
         Require(tired.IsSleeping, "A new daytime sleep inherited the previous round or rain prevented K.");
         Advance(.25);
         Require(!tired.IsSleeping && player.SentMessages[^1].Contains("8 小时"), "Daytime K sleep failed to end.");
+
+        Mount();
+        Advance(2);
+        Require(!CanBoost() && sleepers.AreAllPlayersSleeping() && tired.IsSleeping,
+            "World quota did not stop acceleration while preserving sleep.");
+        Advance(1);
+        Require(!sleepers.AllSleeping && tired.IsSleeping && player.SentMessages[^1].Contains("额度"),
+            "Normal-speed rest or quota notice failed.");
+        entity.TryUnmount();
+        Advance(24);
+
+        Mount();
+        Require(CanBoost(), "Idle day did not restore the native vote.");
+        hours += .25;
+        entity.TryUnmount();
+        Require(!CanBoost(), "Early manual wake did not end acceleration.");
+        var allowance = (Seraph.Server.SleepAllowance)serverType.GetField("sleepAllowance", Flags)!.GetValue(server)!;
+        Require(allowance.Remaining == 9.75, "Short boost between physiology ticks escaped the quota.");
+        serverType.GetMethod("ApplyTea", Flags)!.Invoke(server, [entity, .25f, "fine"]);
+        var tea = (FrameworkState)sessionType.GetProperty("Framework")!.GetValue(session)!;
+        Require(tea.TeaUntilBioSeconds == 1800 && player.SentMessages[^1].Contains("提神"), "Consumed tea did not reach the server.");
+        Pressure(.95);
+        var eyePressure = (double)serverType.GetMethod("EyePressure", Flags)!.Invoke(server, [session])!;
+        Require(Math.Abs(eyePressure - .85) < 1e-9 && ((BodyState)sessionType.GetProperty("State")!.GetValue(session)!).SleepPressure == .95,
+            "Tea failed to separate visual and biological pressure.");
 
         otherEntity.Api = api;
         otherEntity.OnGround = true;
@@ -361,7 +394,7 @@ internal static class BedRestChecks
         OtherSet("State", healthy with { SleepPressure = .9 });
         online = [player, other];
         Set("Environment", EnvironmentSample.Neutral);
-        hours = 45;
+        Advance(45);
         Pressure(0);
         Mount();
         var beforeWaiting = player.SentMessages.Count;

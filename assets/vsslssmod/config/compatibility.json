@@ -686,7 +686,7 @@
     "Status": "untested",
     "Scope": "target",
     "IntegrationDomains": "sleep-time-storage",
-    "SeraphHandling": "Use Seraph sleep need and environmental comfort for survival beds. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock.",
+    "SeraphHandling": "Allow voluntary sleep and apply environmental comfort to recovery. Limit sleep acceleration to 10 hours per rolling 24 game hours. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock.",
     "CapabilityOwner": "Bed/calendar and storage mod own sleep acceleration and spoilage; Seraph owns its recovery ledger.",
     "Acceptance": "Different multiplayer sleep ratios, interrupted rest, wake/disconnect/reconnect and offline food; no instant recovery, duplicate calendar settlement or duplicate spoilage.",
     "Dependencies": {
@@ -1606,7 +1606,7 @@
       "sleep-time-storage",
       "world-content-specific"
     ],
-    "SeraphHandling": "Use Seraph sleep need and environmental comfort for survival beds. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock. Preserve each mod's item, block, recipe, permission and persistence behavior. Seraph reads explicit native server properties where a physiology input exists; otherwise the content remains non-physiological and does not create guessed state.",
+    "SeraphHandling": "Allow voluntary sleep and apply environmental comfort to recovery. Limit sleep acceleration to 10 hours per rolling 24 game hours. Preserve native bed mounting, multiplayer acceleration and offline spoilage rules. Seraph uses the settled server calendar interval once for recovery; it does not apply another spoilage clock. Preserve each mod's item, block, recipe, permission and persistence behavior. Seraph reads explicit native server properties where a physiology input exists; otherwise the content remains non-physiological and does not create guessed state.",
     "CapabilityOwner": "Bed/calendar and storage mod own sleep acceleration and spoilage; Seraph owns its recovery ledger. Content mod owns its world and inventory behavior; Seraph owns only verified physiology inputs.",
     "Acceptance": "Different multiplayer sleep ratios, interrupted rest, wake/disconnect/reconnect and offline food; no instant recovery, duplicate calendar settlement or duplicate spoilage. Use, craft, place/remove, save/reload and interact with representative content; verify no duplicate debit, lost metadata, permission bypass or unsolicited physiology effect.",
     "Dependencies": {
@@ -2786,7 +2786,7 @@
     "Status": "untested",
     "Scope": "target",
     "IntegrationDomains": "disease-treatment",
-    "SeraphHandling": "Use only the supported Herbal Infusions 1.32.4 server callbacks after a tincture or poultice is consumed. Horsetail tincture provides a bounded recovery-phase bonus for wound-staph and wound-local. Horsetail poultice applies modest cleaning and repair to one contaminated Seraph wound. Do not infer disease treatment for other herbs, ingredients, variants or mod versions.",
+    "SeraphHandling": "Use the Herbal Infusions 1.32.4 and 1.34.0 server callbacks after consumption. Non-alcoholic tea temporarily reduces visual sleep pressure by up to ten points with a two-hour cooldown. Horsetail tincture provides a bounded recovery-phase bonus for wound-staph and wound-local. Horsetail poultice applies modest cleaning and repair to one contaminated Seraph wound. Do not infer disease treatment for other herbs, ingredients, variants or mod versions.",
     "CapabilityOwner": "Herbal Infusions owns brewing, effects and item consumption. Seraph owns disease progression, wound state and the optional bounded treatment effect.",
     "Acceptance": "With and without Herbal Infusions, consume horsetail tincture during incubation, symptomatic and recovering phases; only recovery may speed up. Apply horsetail poultice with and without a contaminated Seraph wound; verify one-dose consumption, local wound effects, persistence, repeat-dose feedback, and no effect from unrelated herbs.",
     "Dependencies": {

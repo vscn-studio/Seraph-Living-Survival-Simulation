@@ -37,7 +37,7 @@ internal sealed partial class ServerCoordinator
             s.SleepDangerMask = 0;
             s.ReportedSleepQuality = -1;
             s.WetWarning = SleepFactors.None;
-            s.WaitingForSleepers = false;
+            s.SleepNotice = null;
             if (sharedHours > 0 && !sessions.Values.Any(ManagedSleeper)) sharedHours = 0;
             if (entity.MountedOn is BlockEntityBed && OwnsPhysiology(entity) && StormBlocksSleep())
                 WakeNotice(s, "sleep-storm");
@@ -46,6 +46,27 @@ internal sealed partial class ServerCoordinator
 
     private const double SharedSleepHours = 8;
     private double sharedHours;
+    private readonly SleepAllowance sleepAllowance = new();
+
+    private double lastAllowanceHour = double.NaN;
+
+    // Sample both sides of native vote transitions. A complete acceleration pulse can otherwise
+    // start and end between two physiology ticks. Only the server clock contributes to the ledger.
+    private void SettleSleepAllowance()
+    {
+        if (sleepClock is null || settings.Config.Mode != "survival" || paused || api.World.Calendar is not { } calendar) return;
+        var now = calendar.TotalHours;
+        if (double.IsFinite(lastAllowanceHour))
+            sleepAllowance.Advance((now - lastAllowanceHour) * 24 / Math.Max(1, calendar.HoursPerDay), sleepClock.AllSleeping);
+        lastAllowanceHour = now;
+    }
+
+    internal bool AllowsSleepBoost(ModSleeping clock)
+    {
+        if (!ReferenceEquals(clock, sleepClock) || settings.Config.Mode != "survival") return true;
+        SettleSleepAllowance();
+        return sleepAllowance.Available;
+    }
 
     private bool ManagedSleeper(Session s) =>
         s.Player.Entity is { Alive: true } entity && !s.Deceased
@@ -57,21 +78,27 @@ internal sealed partial class ServerCoordinator
     private void AdvanceSharedSleep(double elapsedHours)
     {
         if (sleepClock is null || settings.Config.Mode != "survival") return;
+        var hours = Math.Max(0, elapsedHours) * 24 / Math.Max(1, api.World.Calendar.HoursPerDay);
+        SettleSleepAllowance();
         if (!sessions.Values.Any(ManagedSleeper))
         {
             sharedHours = 0;
             return;
         }
         var waiting = !sleepClock.AreAllPlayersSleeping();
+        var notice = waiting ? "sleep-waiting" : !sleepAllowance.Available ? "sleep-no-boost" : "sleep-together";
         foreach (var s in sessions.Values)
         {
-            if (s.WaitingForSleepers == waiting || !ManagedSleeper(s)) continue;
-            s.WaitingForSleepers = waiting;
+            if (s.SleepNotice == notice || !ManagedSleeper(s)) continue;
+            var previous = s.SleepNotice;
+            s.SleepNotice = notice;
+            if (notice == "sleep-together" && previous == null) continue;
             s.Player.SendMessage(Vintagestory.API.Config.GlobalConstants.GeneralChatGroup,
-                L(s.Player, waiting ? "sleep-waiting" : "sleep-together"), EnumChatType.Notification);
+                L(s.Player, notice), EnumChatType.Notification);
         }
-        if (waiting || !sleepClock.AllSleeping || !(elapsedHours > 0)) return;
-        sharedHours += elapsedHours * 24 / Math.Max(1, api.World.Calendar.HoursPerDay);
+        if (waiting || !(hours > 0)) return;
+        // Normal-speed rest still counts toward the same eight-hour shared wake-up.
+        sharedHours += hours;
         if (sharedHours < SharedSleepHours) return;
 
         sharedHours = 0;
@@ -107,7 +134,7 @@ internal sealed partial class ServerCoordinator
     internal void ResetCalendarBaseline()
     {
         Seraph.World.WorldCalendarTime.Reset(api.World);
-        lastCalendarHours = double.NaN;
+        lastAllowanceHour = lastCalendarHours = double.NaN;
         calendarDelta = 0;
         foreach (var s in sessions.Values)
         {
@@ -266,9 +293,23 @@ internal sealed class NativeCalendarBridge : IDisposable
             postfix: new(typeof(NativeCalendarBridge), nameof(SleepChanged)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityBed), "RestPlayer"),
             prefix: new(typeof(NativeCalendarBridge), nameof(ProtectSharedSleep)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), "ServerSlowTick"),
+            transpiler: new(typeof(NativeCalendarBridge), nameof(LimitBoostVote)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), nameof(ModSleeping.WakeAllPlayers)),
             postfix: new(typeof(NativeCalendarBridge), nameof(WakeGroundSleepers)));
     }
+    // Only gate the vote used to broadcast acceleration. Other callers still see the actual sleepers.
+    private static IEnumerable<CodeInstruction> LimitBoostVote(IEnumerable<CodeInstruction> instructions)
+    {
+        var vote = AccessTools.Method(typeof(ModSleeping), nameof(ModSleeping.AreAllPlayersSleeping));
+        foreach (var instruction in instructions)
+            yield return instruction.Calls(vote)
+                ? CodeInstruction.Call(typeof(NativeCalendarBridge), nameof(BoostVote)).MoveLabelsFrom(instruction)
+                : instruction;
+    }
+    private static bool BoostVote(ModSleeping clock) =>
+        coordinator?.AllowsSleepBoost(clock) != false && clock.AreAllPlayersSleeping();
+
     // Reset only the native fatigue timer baseline. ProjectSleep still enforces storm rules.
     private static void ProtectSharedSleep(BlockEntityBed __instance, ref double ___hoursTotal)
     {

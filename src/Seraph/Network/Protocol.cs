@@ -172,6 +172,7 @@ public sealed class ServerSnapshot
     [ProtoMember(68)] public double VentilationMultiplier { get; set; } = 1;
     [ProtoMember(69)] public SleepEyeSnapshot? SleepEyes { get; set; }
     [ProtoMember(70)] public PollutionDebugVolume[] PollutionDebugVolumes { get; set; } = [];
+    [ProtoMember(71)] public double TeaPressureOffset { get; set; }
 }
 
 public enum PollutionDebugKind : byte { Source, RestrictedSource, SealedSource, WaterPath, AirPath, Barrier }

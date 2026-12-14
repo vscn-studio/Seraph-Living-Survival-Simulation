@@ -11,6 +11,7 @@ internal static class HerbalInfusionsChecks
         const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
         var herbal = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(assemblyPath));
         var buffs = herbal.GetType("HerbalInfusions.BuffManager", true)!;
+        var drink = AccessTools.Method(buffs, "ApplyDrink", [typeof(EntityAgent), typeof(ItemStack), typeof(float), typeof(float)])!;
         var tincture = AccessTools.Method(buffs, "ApplyTincture", [typeof(EntityAgent), typeof(string)])!;
         var poultice = AccessTools.Method(buffs, "ApplyPoultice", [typeof(EntityAgent), typeof(string)])!;
         Require(tincture.ReturnType == typeof(void) && poultice.ReturnType == typeof(void),
@@ -22,6 +23,9 @@ internal static class HerbalInfusionsChecks
         var patch = new Harmony("vsslssmod.herbalinfusions.contract-test");
         try
         {
+            patch.Patch(drink, postfix: new HarmonyMethod(adapter.GetMethod("DrinkApplied", All)!));
+            Require(Harmony.GetPatchInfo(drink)?.Postfixes.Any(p => p.owner == patch.Id) == true,
+                "Tea hook did not bind to the consumed drink endpoint.");
             patch.Patch(tincture, postfix: new HarmonyMethod(tincturePostfix));
             patch.Patch(poultice, postfix: new HarmonyMethod(poulticePostfix));
             Require(Harmony.GetPatchInfo(tincture)?.Postfixes.Any(p => p.owner == patch.Id) == true
@@ -30,6 +34,13 @@ internal static class HerbalInfusionsChecks
         }
         finally { patch.UnpatchAll(patch.Id); }
 
+        foreach (var quality in new[] { "plain", "fine", "mulled" })
+            Require(Seraph.Server.HerbalInfusionsCompatibility.TeaQuality(new("herbalinfusions:teaportion-catmint-" + quality)) == quality,
+                "Supported tea quality missing.");
+        foreach (var code in new[] { "game:teaportion-catmint-plain", "herbalinfusions:teawineportion-catmint-fine",
+            "herbalinfusions:teaportion-unknown-plain", "herbalinfusions:tincture-catmint", "herbalinfusions:teaportion-heather-stale" })
+            Require(Seraph.Server.HerbalInfusionsCompatibility.TeaQuality(new(code)) is null, "Invalid tea " + code);
+        Console.WriteLine("PASS actual Herbal Infusions ApplyDrink signature, tea grades and alcohol exclusions");
         var definition = adapter.GetMethod("Definition", All)!;
         TreatmentDefinition Resolve(string herb, TreatmentRoute route) =>
             (TreatmentDefinition)definition.Invoke(null, [herb, route])!;

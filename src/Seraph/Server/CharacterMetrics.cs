@@ -58,7 +58,9 @@ internal sealed partial class ServerCoordinator
             Metric("oxygen", oxygen.Available ? ReserveDisplay.Score(oxygen.Value, oxygen.Maximum) : null, maximum: 100),
             Metric("bowel", s.Interactions.BowelUnits, "g", BowelSettlement.CapacityG),
             Metric("sleeppressure", s.State.SleepPressure * 100, maximum: 100,
-                detail: L(s.Player, "sleep-debt-detail", s.Framework.SleepDebt * 100)),
+                detail: L(s.Player, "sleep-debt-detail", s.Framework.SleepDebt * 100)
+                    + (s.Framework.TeaUntilBioSeconds > s.State.ElapsedBioSeconds
+                        ? "\n" + L(s.Player, "tea-alertness", Math.Ceiling((s.Framework.TeaUntilBioSeconds - s.State.ElapsedBioSeconds) / 60)) : "")),
             Metric("musclemass", s.State.MuscleMassG / 1000, "kg", s.Profile.MuscleMassMaxG / 1000,
                 detail: L(s.Player, "muscle-range", s.Profile.InitialMuscleMassG / 1000, s.State.MuscleTrainingStimulus * 100)),
             Metric("energybasal", s.HasEnergySnapshot ? s.EnergyBasalKcalPerGameHour : null, "kcal/h"),

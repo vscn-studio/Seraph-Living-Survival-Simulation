@@ -40,6 +40,19 @@ internal static class RestChecks
         Require(low.SleepBlurSeverity == 0, "Current sleep pressure did not clear blur.");
         var relieved = RestFeedback.Relieve(low, 100);
         Require(relieved.SleepBlurSeverity == 0 && relieved.AlertnessReliefUntilBioSeconds == 100 + RestFeedback.IntakeReliefSeconds, "Intake changed pressure feedback or relief duration.");
+        var tea = RestFeedback.DrinkTea(low, 100, .25, "fine");
+        Require(tea.TeaUntilBioSeconds == 1900 && tea.NextTeaBioSeconds == 7300 && tea.Validate() is null
+            && RestFeedback.TeaOffset(tea, 100) == .1 && RestFeedback.TeaOffset(tea, 1600) == .05
+            && RestFeedback.TeaOffset(tea, 1900) == 0 && RestFeedback.Advance(tea, b, false).SleepBlurSeverity == 0,
+            "Tea duration, visual relief or fade changed.");
+        Require(RestFeedback.DrinkTea(tea, 7000, .5, "mulled") == tea
+            && RestFeedback.DrinkTea(tea, 7300, 1, "mulled").TeaUntilBioSeconds == 9700
+            && RestFeedback.DrinkTea(low, 0, .125, "plain").TeaUntilBioSeconds == 600
+            && RestFeedback.DrinkTea(low, 0, .01, "fine") == low && RestFeedback.DrinkTea(low, 0, double.NaN, "fine") == low,
+            "Tea cooldown, serving bounds or partial dose failed.");
+        var asleep = RestFeedback.Advance(tea, b, true);
+        Require(asleep.TeaUntilBioSeconds == 0 && asleep.NextTeaBioSeconds == tea.NextTeaBioSeconds,
+            "Sleep must clear tea relief while preserving the cooldown.");
         var sleep = RestFeedback.Advance(relieved, b, true);
         Require(sleep.SleepBlurSeverity == 0 && sleep.AlertnessReliefUntilBioSeconds == 0, "Real sleep failed to clear feedback.");
         Require((new FrameworkState { SleepBlurSeverity = double.NaN }).Validate() is not null

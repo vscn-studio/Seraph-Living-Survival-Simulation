@@ -33,10 +33,25 @@ public static class RestFeedback
         : fatigue <= .8 ? .05 * (fatigue - .6) / .2
         : fatigue <= .9 ? .05 + .05 * (fatigue - .8) / .1
         : .10 + .05 * Math.Clamp((fatigue - .9) / .1, 0, 1);
+    // Tea offsets only the visual and involuntary eye response. Fatigue, debt and work use raw pressure.
+    public static double TeaOffset(FrameworkState state, double now) =>
+        .10 * Math.Clamp((state.TeaUntilBioSeconds - now) / 600, 0, 1);
+
+    public static FrameworkState DrinkTea(FrameworkState state, double now, double litres, string quality)
+    {
+        if (now < state.NextTeaBioSeconds || !double.IsFinite(litres) || litres < .05) return state;
+        var minutes = quality switch { "plain" => 20, "fine" => 30, "mulled" => 40, _ => 0 };
+        if (minutes == 0) return state;
+        return state with {
+            TeaUntilBioSeconds = now + minutes * 60 * Math.Min(1, litres / .25),
+            NextTeaBioSeconds = now + 7200
+        };
+    }
+
     public static FrameworkState Advance(FrameworkState state, BodyState body, bool sleeping)
     {
-        if (sleeping) return state with { SleepBlurSeverity = 0, AlertnessReliefUntilBioSeconds = 0 };
-        return state with { SleepBlurSeverity = Math.Min(.15, Math.Max(0, body.SleepPressure - .9) * 1.5) };
+        if (sleeping) return state with { SleepBlurSeverity = 0, AlertnessReliefUntilBioSeconds = 0, TeaUntilBioSeconds = 0 };
+        return state with { SleepBlurSeverity = Math.Min(.15, Math.Max(0, body.SleepPressure - TeaOffset(state, body.ElapsedBioSeconds) - .9) * 1.5) };
     }
     public static FrameworkState Relieve(FrameworkState state, double bioSeconds) => state with {
         AlertnessReliefUntilBioSeconds = bioSeconds + IntakeReliefSeconds };

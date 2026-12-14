@@ -185,6 +185,10 @@ internal static class SymptomChecks
         var blurField = rendererType.GetField("blur", All)!;
         for (var i = 0; i < 8; i++) tick.Invoke(manager, [.25f]);
         Require(Math.Abs((double)blurField.GetValue(renderer)! - .5) < 1e-9, "Legacy saved blur bypassed current maximum.");
+        snapshotType.GetProperty("TeaPressureOffset")!.SetValue(state, .1d);
+        for (var i = 0; i < 8; i++) tick.Invoke(manager, [.25f]);
+        Require(Math.Abs((double)blurField.GetValue(renderer)! - .18) < 1e-9, "Tea should soften maximum blur without erasing it.");
+        snapshotType.GetProperty("TeaPressureOffset")!.SetValue(state, 0d);
         snapshotType.GetProperty("SleepPressure")!.SetValue(state, .5d);
         for (var i = 0; i < 8; i++) tick.Invoke(manager, [.25f]);
         Require((double)blurField.GetValue(renderer)! == 0, "100% to 50% pressure failed to clear saved blur within two seconds.");

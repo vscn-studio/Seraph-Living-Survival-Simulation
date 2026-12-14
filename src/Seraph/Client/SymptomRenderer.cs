@@ -54,7 +54,7 @@ internal sealed class SymptomRenderer : IDisposable
         var relief = elapsed < reliefUntil;
         var sleeping = state.IsSleeping;
         var closedEyeResting = state.IsClosedEyeResting;
-        var pressure = double.IsFinite(state.SleepPressure) ? Math.Clamp(state.SleepPressure, 0, 1) : 0;
+        var pressure = double.IsFinite(state.SleepPressure) ? Math.Clamp(state.SleepPressure - state.TeaPressureOffset, 0, 1) : 0;
         eyes.Advance(step, state.SymptomVisuals && !sleeping && !closedEyeResting && !relief && pressure >= .9
             ? pressure : 0);
         // K-key rest uses the same smooth eyelid timing as a drowsy closure, but

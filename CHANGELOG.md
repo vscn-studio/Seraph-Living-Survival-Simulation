@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.19 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.20 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.20 — 2026-12-15
+
+**中文**
+- 保留全天自由入睡和每轮共同睡眠 8 小时。全服滚动 24 个游戏小时内共享 10 小时加速额度。额度耗尽时提示玩家，睡眠和恢复按正常速度继续。使用记录随世界保存。
+- Herbal Infusions 1.32.4 和 1.34.0 的无酒精草药茶可暂时缓解模糊、眼皮下垂和不自主闭眼。持续时间取决于品质和饮用量，每 2 个游戏小时最多触发一次。悬停睡压可查看剩余时间。
+
+**English**
+- Kept anytime sleep and 8-hour shared rounds. The world shares 10 hours of sleep acceleration per rolling 24 game hours. When the allowance runs out, sleepers receive a notice and continue resting at normal speed. Usage persists with the world.
+- Non-alcoholic teas from Herbal Infusions 1.32.4 and 1.34.0 temporarily reduce blur, eyelid droop and involuntary closures. Duration depends on quality and serving size. Tea works once every 2 game hours. Hover over sleep pressure for remaining time.
 
 ## 1.0.19 — 2026-12-15
 

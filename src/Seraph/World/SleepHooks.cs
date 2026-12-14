@@ -15,10 +15,21 @@ internal sealed class SleepHooks : IDisposable
     {
         if (owners++ != 0) return;
         var harmony = new Harmony(Id);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(ModSleeping), "FastTick"),
+            prefix: new(typeof(SleepHooks), nameof(EndBoost)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockBed), nameof(BlockBed.OnBlockInteractStart)),
             transpiler: new(typeof(SleepHooks), nameof(ReplaceGate)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(EntityBehaviorTiredness), "SlowTick"),
             prefix: new(typeof(SleepHooks), nameof(KeepGroundSleep)));
+    }
+
+    // Cancel the native coast on both peers after the server broadcasts Off. Otherwise repeated
+    // short sleeps can advance the calendar for seconds after the sleep vote ends.
+    private static void EndBoost(ModSleeping __instance, ICoreAPI ___api)
+    {
+        if (__instance.AllSleeping || __instance.GameSpeedBoost <= 0) return;
+        __instance.GameSpeedBoost = 0;
+        ___api.World.Calendar.SetTimeSpeedModifier("sleeping", 0);
     }
 
     private static IEnumerable<CodeInstruction> ReplaceGate(IEnumerable<CodeInstruction> instructions)

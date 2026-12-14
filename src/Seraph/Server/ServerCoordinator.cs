@@ -157,7 +157,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         public ClosedEyeRestMode ClosedEyeRest { get; set; }
         public SleepEyeCycle SleepEyes { get; } = new();
         public double SleepEyesUpdatedAt { get; set; } = double.NaN;
-        public bool WaitingForSleepers { get; set; }
+        public string? SleepNotice { get; set; }
         public SleepFactors WetWarning { get; set; }
         public double GroundSleepSurface { get; set; }
         public double GroundComfort { get; set; }
@@ -392,6 +392,15 @@ internal sealed partial class ServerCoordinator : IDisposable
             api.Logger.Error("[vsslssmod] Configuration rejected; fix vsslssmod.Server.json and restart. {0}", ex);
         }
 
+        if (settings.Config.Mode == "survival")
+        {
+            try { sleepAllowance.Load(api.WorldManager.SaveGame); }
+            catch (Exception ex)
+            {
+                api.Logger.Warning("[vsslssmod] Invalid sleep history, reserving the last ten hours: {0}", ex.Message);
+                sleepAllowance.Advance(10, true);
+            }
+        }
         StartFramework();
         waterClassifier = new(api);
         WaterQuality.BindClassifier(api.World, waterClassifier);
@@ -701,7 +710,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         paused = false;
         lastPerformanceTick = 0;
         skipNextDelta = true;
-        lastCalendarHours = double.NaN;
+        lastAllowanceHour = lastCalendarHours = double.NaN;
         foreach (var s in sessions.Values) ResetSleepTimeline(s);
     }
 
@@ -1190,6 +1199,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             SymptomVisuals = settings.Config.EnableClinicalEffects && settings.Config.EnableSymptomVisuals && OwnsPhysiology(session.Player.Entity) && !session.Deceased,
             DrowsyMovement = ClosedEyeTurnEnabled(session),
             SleepPressure = state.SleepPressure,
+            TeaPressureOffset = RestFeedback.TeaOffset(session.Framework, state.ElapsedBioSeconds),
             SleepEyes = SleepEyeProjection(session),
             Adrenaline = session.Framework.AdrenalineLevel > 0
                 ? Math.Clamp(session.Framework.AdrenalineRemainingSeconds / 60, 0, 1) : 0,
@@ -1415,11 +1425,19 @@ internal sealed partial class ServerCoordinator : IDisposable
         return succeeded;
     }
 
-    private void OnWorldSave() { using var timing = saveProbe?.Measure(api); SaveAll(); groundwater?.Save(); Pollution?.Save(); diagnostics.WritePerformance(); }
+    private void SaveSleepAllowance()
+    {
+        if (settings.Config.Mode != "survival") return;
+        try { SettleSleepAllowance(); sleepAllowance.Save(api.WorldManager.SaveGame); }
+        catch (Exception ex) { api.Logger.Error("[vsslssmod] Sleep history save failed: {0}", ex); }
+    }
+
+    private void OnWorldSave() { using var timing = saveProbe?.Measure(api); SaveSleepAllowance(); SaveAll(); groundwater?.Save(); Pollution?.Save(); diagnostics.WritePerformance(); }
 
     public void Dispose()
     {
         if (disposed) return;
+        SaveSleepAllowance();
         SaveAll();
         smoke?.Dispose();
         gases?.Dispose();

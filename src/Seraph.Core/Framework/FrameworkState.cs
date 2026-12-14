@@ -106,6 +106,8 @@ public sealed record FrameworkState
     public double Fatigue { get; init; }
     public double SleepBlurSeverity { get; init; }
     public double AlertnessReliefUntilBioSeconds { get; init; }
+    public double TeaUntilBioSeconds { get; init; }
+    public double NextTeaBioSeconds { get; init; }
     /// <summary>Short emergency response. The level is derived from the active window and never a permanent buff.</summary>
     public double AdrenalineLevel { get; init; }
     public double AdrenalineFatigueDebt { get; init; }
@@ -204,6 +206,7 @@ public sealed record FrameworkState
         if (!BodyProfile.In(Constitution, 0.8, 1.2) || !BodyProfile.In(Stamina, 0, 1)
             || !BodyProfile.In(ExerciseLoad, 0, 1) || !BodyProfile.In(MuscleSoreness, 0, 1)
             || !BodyProfile.In(SleepBlurSeverity, 0, 1) || !BodyProfile.In(AlertnessReliefUntilBioSeconds, 0, 1e15)
+            || !BodyProfile.In(TeaUntilBioSeconds, 0, 1e15) || !BodyProfile.In(NextTeaBioSeconds, 0, 1e15)
             || !BodyProfile.In(AdrenalineLevel, 0, 1)
             || !BodyProfile.In(AdrenalineFatigueDebt, 0, 1) || !BodyProfile.In(AdrenalineSleepDebt, 0, 1)
             || !BodyProfile.In(AdrenalineRemainingSeconds, 0, 60) || !BodyProfile.In(AdrenalineCooldownRemainingSeconds, 0, 43200)

@@ -1,25 +1,25 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.19** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.20** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.19.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.19.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.20.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.20.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.19 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Seraph 1.0.20 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
 | Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
 | Cottage Industry 1.4.1 | Water treatment | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
-| Herbal Infusions 1.32.4 / 1.34.0 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Other herbs keep their existing effects. |
+| Herbal Infusions 1.32.4 / 1.34.0 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
 | Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
 | Smoke and Scent 2.3.2 | Firepit smoke | Prevents a second saturation penalty when Seraph accounts for firepit smoke. Other fume effects remain active. |
@@ -47,7 +47,9 @@ The standard temperature range for drinking and bathing is -20 to 50°C. Cold dr
 In survival you can sleep day or night, even with zero sleep pressure, fatigue and sleep debt. Claims, bed occupancy and temporal storm rules still apply.
 
 - **Ground sleep** — Stand still and press `K` to lie down. You fall asleep after about 3 real seconds. Press `K` again, move or take damage to get up. Sit with `G` before pressing `K` to rest without joining sleep acceleration.
-- **World acceleration** — Beds and ground sleep work together. Once everyone counted by the game is asleep, time speeds up. Everyone wakes after 8 game hours of shared sleep. Waiting for teammates does not count. If someone gets up, the timer pauses until everyone is asleep again. If everyone gets up, the timer resets.
+- **World acceleration** — Beds and ground sleep work together. Time speeds up when everyone counted by the game is asleep and the world has acceleration time available. Everyone wakes after 8 game hours of shared sleep. Waiting for teammates does not count. If someone gets up, the timer pauses until everyone is asleep again. If everyone gets up, the next round starts with a fresh 8-hour timer.
+- **Shared allowance** The whole world shares 10 hours of sleep acceleration in a rolling 24 game hours. Once spent, sleep and recovery continue at normal speed. Time becomes available as each interval reaches 24 hours of age. Getting up, reconnecting and restarting the server preserve usage.
+- **Tea and alertness** With Herbal Infusions installed, 250 ml of plain, fine or brewed tea provides 20, 30 or 40 game minutes of alertness. Drink at least 50 ml at once. Smaller servings scale proportionally and servings above 250 ml give no extra time. Tea works once every 2 game hours. It offsets up to 10 percentage points of sleep pressure for blur, drooping eyelids and involuntary eye closures. Relief fades over the final 10 minutes and ends on sleep. Sleep pressure and debt still accumulate. Hover over sleep pressure for time remaining. Tea wine gives no relief.
 - **Surfaces** — Beds usually offer better support. Look at a bed to preview sleep quality and hourly recovery. Ground comfort decreases from cloth or carpet to soil, sand, wood, ordinary surfaces, stone and gravel paths. Ice, snow and metal are even less comfortable.
 - **Changing conditions** — Choose a dim, dry, ventilated spot at a comfortable temperature. Heat, cold, bright light, direct sun, dampness and pollution reduce comfort. Sleep quality has a 30% floor in valid sleep conditions. You can fall asleep in rain. Get out of water before lying down. While asleep, rain and immersion trigger warnings without waking you. Hypothermia, overheating and oxygen loss remain possible.
 - **Sleep feedback** — Bed previews show base comfort, environmental and physical factors, and recovery bonuses. Sleep quality below 50% triggers a warning.
