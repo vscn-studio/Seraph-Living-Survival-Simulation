@@ -18,6 +18,7 @@ try
     if (args.Contains("--cottage-water")) { Assembly.Load("VintagestoryLib"); CottageWaterChecks.Run(args[Array.IndexOf(args, "--cottage-water") + 1]); return 0; }
     if (args.Contains("--stone-firepit")) { Assembly.Load("VintagestoryLib"); StoneFirepitChecks.Run(); return 0; }
     if (args.Contains("--water-immersion")) { WaterImmersionChecks.Run(); return 0; }
+    if (args.Contains("--vomit")) { VomitAnimationChecks.Run(gamePath); return 0; }
     if (args.Contains("--bed-rest")) {
         Assembly.Load("VintagestoryLib");
         BedRestChecks.InitializeTranslations();
@@ -204,6 +205,7 @@ try
     FixtureOrientationChecks.Run();
     ClosedEyeRestChecks.Run(gamePath);
     BedRestChecks.Run();
+    VomitAnimationChecks.Run(gamePath);
     CharacterPanelRenderChecks.Run(mod, args.Skip(1).FirstOrDefault(Directory.Exists));
     BodyFunctionPanelChecks.Run(mod, args.Skip(1).FirstOrDefault(Directory.Exists));
     LatrineChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath);

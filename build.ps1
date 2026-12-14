@@ -31,7 +31,7 @@ function Resolve-InputPath([string]$value, [string]$name) {
 
 $VsGamePath = Resolve-InputPath $VsGamePath 'VsGamePath'
 $VsImGuiPath = Resolve-InputPath $VsImGuiPath 'VsImGuiPath'
-$testPack = 'D:\MVL\Modpack\测试服务器'
+$testPack = 'D:\MVL\Modpack\第一轮测试'
 if ([string]::IsNullOrWhiteSpace($RealSmokePath)) {
     $installed = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Real Smoke*/RealSmoke.dll') -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
@@ -94,7 +94,7 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--latrine')) {
+    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }

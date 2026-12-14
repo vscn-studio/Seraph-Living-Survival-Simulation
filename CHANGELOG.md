@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.15 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.16 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.16 — 2026-12-14
+
+**中文**
+- 补齐呕吐动画中下躯干、上躯干和头部关键帧缺失的旋转与位移轴，修复可能导致客户端崩溃或服务端反复报告玩家动画更新失败的空值异常。保留原有姿势与动画时长。
+
+**English**
+- Filled in missing rotation and translation axes in the vomiting animation’s torso and head keyframes. This fixes a null value error that could crash the client or cause repeated player animation errors on the server. The pose and duration are unchanged.
 
 ## 1.0.15 — 2026-12-14
 

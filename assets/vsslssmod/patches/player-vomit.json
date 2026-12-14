@@ -13,9 +13,9 @@
         {
           "frame": 0,
           "elements": {
-            "LowerTorso": { "rotationX": -8, "offsetY": -1 },
-            "UpperTorso": { "rotationX": -24 },
-            "Head": { "rotationX": 18 }
+            "LowerTorso": { "rotationX": -8, "rotationY": 0, "rotationZ": 0, "offsetX": 0, "offsetY": -1, "offsetZ": 0 },
+            "UpperTorso": { "rotationX": -24, "rotationY": 0, "rotationZ": 0 },
+            "Head": { "rotationX": 18, "rotationY": 0, "rotationZ": 0 }
           }
         }
       ]

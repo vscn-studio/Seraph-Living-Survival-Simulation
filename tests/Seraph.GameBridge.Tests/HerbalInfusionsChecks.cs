@@ -44,7 +44,7 @@ internal static class HerbalInfusionsChecks
             "Horsetail poultice must remain a modest, wound-local treatment.");
         Require(definition.Invoke(null, ["mugwort", TreatmentRoute.Oral]) is null,
             "An herb without a disease-treatment rationale received an invented cure.");
-        Console.WriteLine("PASS Herbal Infusions 1.32.4 consumed tincture/poultice hooks and balanced, wound-scoped treatment definitions");
+        Console.WriteLine("PASS installed Herbal Infusions consumed tincture/poultice hooks and balanced, wound-scoped treatment definitions");
     }
 
     private static void Require(bool condition, string message)

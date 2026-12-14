@@ -1,12 +1,13 @@
 [CmdletBinding()]
-param([string]$ModsPath = 'D:\MVL\Modpack\测试服务器\Mods')
+param([string]$ModsPath = 'D:\MVL\Modpack\第一轮测试\Mods')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $allowedPaths = @(
+    'D:\MVL\Modpack\第一轮测试\Mods',
     'C:\Users\29596\AppData\Roaming\MVL\Modpack\测试服务器\Mods',
     'D:\MVL\Modpack\测试服务器\Mods'
 )
-if ([IO.Path]::GetFullPath($ModsPath).TrimEnd('\') -notin $allowedPaths) { throw 'Release deployment is restricted to 测试服务器.' }
+if ([IO.Path]::GetFullPath($ModsPath).TrimEnd('\') -notin $allowedPaths) { throw 'Unknown deployment directory.' }
 $packages = Join-Path $root 'artifacts'
 $manifest = Get-Content -LiteralPath (Join-Path $packages 'build-manifest.json') -Raw | ConvertFrom-Json
 $version = (Get-Content -LiteralPath (Join-Path $root 'modinfo.json') -Raw | ConvertFrom-Json).version
