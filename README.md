@@ -1,21 +1,22 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.20**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.21**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
 
 [English](README_en.md) · [更新日志 / Changelog](CHANGELOG.md) · [API 文档](API.md)
 
 ## 安装
 
-将主包 `vsslssmod-1.0.20.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.20.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
+将主包 `vsslssmod-1.0.21.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.21.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
 
 Seraph 可独立运行，不要求安装其他玩法模组。唯一必需依赖是 Vintage Story 1.22.x。VSImGui 仅供可选调试包使用，不是主模组的依赖。
 
 ## 兼容性
 
-以下模组均为可选项。Seraph 1.0.20 在 Vintage Story 1.22.7 上通过了表中标明版本的 Butchering、Cottage Industry、Herbal Infusions、Real Smoke 和 Smoke and Scent 接口测试。测试只覆盖指定功能，完整整合包仍需游戏内验证。
+以下模组均为可选项。Seraph 1.0.21 在 Vintage Story 1.22.7 上通过了表中标明版本的 Butchering、Cottage Industry、Herbal Infusions、Real Smoke 和 Smoke and Scent 接口测试。测试只覆盖指定功能，完整整合包仍需游戏内验证。
 
 | 模组 | 联动或状态 | 说明 |
 | --- | --- | --- |
+| QP Chisel Tools 1.17.9 | 刨削 | 手刨和高级缩放仪每次刨削只结算一次劳动。 |
 | Comfy Beds 0.4.2 | 床铺舒适度 | 读取床铺的原版睡眠效率。仍需在完整整合包中验证实际入睡与唤醒。 |
 | Butchering 1.14.3 | 食物与污染 | 保留肉钩熏制前的营养信息，识别腐烂动物尸体与残余物。 |
 | Cottage Industry 1.4.1 | 水处理 | 跟踪罐内水量和水质转移。容量、配方、龙头及存档仍由 Cottage Industry 管理。 |

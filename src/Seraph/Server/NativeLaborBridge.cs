@@ -13,8 +13,25 @@ namespace Seraph.Server;
 /// <summary>Observe accepted native work, never UI opens or automated production.</summary>
 internal sealed class NativeLaborBridge : IDisposable
 {
-    private readonly Harmony harmony = new("vsslssmod.labor");
-    internal NativeLaborBridge()
+    private static readonly Harmony harmony = new("vsslssmod.labor");
+    private static int users;
+    private bool disposed;
+    internal NativeLaborBridge() : this(null) { }
+    internal NativeLaborBridge(ICoreAPI? api)
+    {
+        // Both sides of a local world execute the same patched methods.
+        lock (harmony)
+        {
+            if (users == 0)
+            {
+                try { Install(api); }
+                catch { harmony.UnpatchAll(harmony.Id); throw; }
+            }
+            users++;
+        }
+    }
+
+    private static void Install(ICoreAPI? api)
     {
         foreach (var type in new[] { typeof(ItemFirestarter), typeof(BlockPan) })
         {
@@ -37,6 +54,28 @@ internal sealed class NativeLaborBridge : IDisposable
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityChisel), "SetVoxel",
                 [typeof(Vintagestory.API.MathTools.Vec3i), typeof(bool), typeof(IPlayer), typeof(byte)]),
             prefix: new(typeof(NativeLaborBridge), nameof(ChiselGate)), postfix: new(typeof(NativeLaborBridge), nameof(Chiseled)));
+        if (api == null || api.ModLoader.IsModEnabled("chiseltools"))
+        {
+            foreach (string name in new[] { "chisel.src.ItemHandPlaner", "chisel.src.ItemPantograph" })
+            {
+                var type = AccessTools.TypeByName(name);
+                if (type == null && api == null) continue;
+                try
+                {
+                    var method = type?.GetMethod("ModifyChiseledBlock", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                    if (method?.ReturnType != typeof(int) || method.GetParameters() is not
+                        [{ ParameterType: var hit }, _, { ParameterType: var add }, { ParameterType: var player }]
+                        || hit != typeof(BlockSelection) || add != typeof(bool) || player != typeof(IPlayer))
+                        throw new MissingMethodException(name, "ModifyChiseledBlock");
+                    harmony.Patch(method, prefix: new(typeof(NativeLaborBridge), nameof(PlaneStart)),
+                        finalizer: new(typeof(NativeLaborBridge), nameof(ChiselFinish)));
+                }
+                catch (Exception ex)
+                {
+                    api?.Logger.Warning("[vsslssmod] Cannot batch {0} strokes: {1}", name, ex.GetBaseException().Message);
+                }
+            }
+        }
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityQuern), "SetPlayerGrinding"),
             prefix: new(typeof(NativeLaborBridge), nameof(GrindGate)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityQuern), "Every100ms"),
@@ -159,12 +198,23 @@ internal sealed class NativeLaborBridge : IDisposable
         Accepted(byPlayer.Entity,
             __instance is BlockEntityAnvil ? ExertionKind.HeavyTool : ExertionKind.Crafting);
     }
-    private sealed class ChiselTransaction(IPlayer player)
+    private sealed class ChiselTransaction(IPlayer player, bool admitted = false)
     {
         internal IPlayer Player { get; } = player;
+        internal bool Admitted { get; } = admitted;
         internal bool Changed;
     }
     [ThreadStatic] private static Stack<ChiselTransaction>? chiselTransactions;
+    // QP calls SetVoxel directly in a loop. Admit the entire stroke before
+    // the first write and settle it once, even when the loop exits early.
+    private static bool PlaneStart(IPlayer __3, out ChiselTransaction? __state)
+    {
+        __state = null;
+        if (__3?.Entity is not { } entity || !DiscreteAllowed(entity)) return false;
+        __state = new(__3, admitted: true);
+        (chiselTransactions ??= new()).Push(__state);
+        return true;
+    }
     private static bool ChiselStart(IPlayer byPlayer, out ChiselTransaction? __state)
     {
         __state = null;
@@ -181,7 +231,7 @@ internal sealed class NativeLaborBridge : IDisposable
         if (__state is null) return __exception;
         var stack = chiselTransactions!;
         if (stack.Count > 0 && ReferenceEquals(stack.Peek(), __state)) stack.Pop();
-        if (__state.Changed && DiscreteAllowed(__state.Player.Entity))
+        if (__state.Changed && (__state.Admitted || DiscreteAllowed(__state.Player.Entity)))
             Accepted(__state.Player.Entity, ExertionKind.Crafting);
         return __exception;
     }
@@ -296,5 +346,13 @@ internal sealed class NativeLaborBridge : IDisposable
         if (__result && byPlayer?.Entity is { } entity && secondsUsed > 0)
             Held(entity, "rkn-crafting-surface", secondsUsed, ExertionKind.Crafting);
     }
-    public void Dispose() => harmony.UnpatchAll("vsslssmod.labor");
+    public void Dispose()
+    {
+        lock (harmony)
+        {
+            if (disposed) return;
+            disposed = true;
+            if (--users == 0) harmony.UnpatchAll(harmony.Id);
+        }
+    }
 }

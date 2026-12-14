@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.20 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.21 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.21 — 2026-12-15
+
+**中文**
+- 修复低耐力时 QP 手刨和高级缩放仪只改动部分体素的问题。每次刨削开始前检查手部状态和操作间隔，有实际改动才结算一次劳动。
+
+**English**
+- Fixed partial strokes at low stamina with QP hand planers and mega pantographs. Each stroke checks hand function and the work interval once and consumes stamina only if it changes voxels.
 
 ## 1.0.20 — 2026-12-15
 

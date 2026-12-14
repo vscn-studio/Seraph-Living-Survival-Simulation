@@ -36,7 +36,10 @@ internal static class NativeLaborExecutionChecks
         var currentBlock = block;
         var chunkType = typeof(IBlockAccessor).GetMethod("GetChunkAtBlockPos", [typeof(BlockPos)])!.ReturnType;
         var chunk = RoutingProxy.Make(chunkType, (_, _) => null);
+        BlockEntityChisel? planeTarget = null;
         var blocks = Proxy<IBlockAccessor>((m, _) => m.Name switch {
+            "GetBlockEntity" when planeTarget != null => planeTarget,
+            "SetBlock" or "TriggerNeighbourBlockUpdate" when planeTarget != null => null,
             "GetBlock" or "GetBlockRaw" => currentBlock, "GetChunkAtBlockPos" => chunk,
             "MarkBlockDirty" or "MarkBlockEntityDirty" => null, _ => throw new Exception("Labor blocks: " + m.Name)
         });
@@ -45,6 +48,7 @@ internal static class NativeLaborExecutionChecks
         var calendar = Proxy<IGameCalendar>((m, _) => m.Name == "get_TotalHours" ? 10d : throw new Exception(m.Name));
         var logger = Proxy<ILogger>((_, _) => null);
         var world = Proxy<IServerWorldAccessor>((m, _) => m.Name switch {
+            "GetBlock" when planeTarget != null => block,
             "get_Side" => EnumAppSide.Server, "PlayerByUid" => player, "get_ElapsedMilliseconds" => now,
             "get_Calendar" => calendar, "get_BlockAccessor" => blocks, "get_Claims" => claims,
             "get_Rand" => new Random(1), "PlaySoundAt" => null, _ => throw new Exception("Labor world: " + m.Name)
@@ -86,6 +90,15 @@ internal static class NativeLaborExecutionChecks
         double StaminaCapacity() => Exertion.StaminaCapacity(BodyFunctionResolver.Evaluate(Frame(), Get<BodyState>("State"), Get<BodyProfile>("Profile")).LaborEndurance, Frame().Nutrition);
         void Near(double actual, double expected, string error)
         { if (Math.Abs(actual - expected) > 1e-6) throw new Exception($"{error}: {actual} != {expected}"); }
+        Assembly? qp = null;
+        if (Environment.GetEnvironmentVariable("VSCN_CHISELTOOLS_ZIP") is { } package)
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(package);
+            using var stream = zip.GetEntry("chiseltools.dll")!.Open();
+            using var dll = new MemoryStream();
+            stream.CopyTo(dll);
+            qp = Assembly.Load(dll.ToArray());
+        }
         using var actions = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativeInjuryActionBridge", true)!, true)!;
         using var labor = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativeLaborBridge", true)!, true)!;
 
@@ -284,6 +297,42 @@ internal static class NativeLaborExecutionChecks
         chiselArgs = [player, null]; startChisel.Invoke(null, chiselArgs);
         before = Frame().Stamina; finishChisel.Invoke(null, [null, chiselArgs[1]]);
         Near(Frame().Stamina, before, "Unchanged chisel operation charged stamina");
+        if (qp != null)
+        {
+            var saved = Frame();
+            var previous = slot.Itemstack;
+            planeTarget = new BlockEntityChisel { Api = api, Pos = pos, BlockIds = [7] };
+            var hit = new BlockSelection { Position = pos, Face = BlockFacing.UP, HitPosition = new(.4, .5, .4) };
+            foreach (string name in new[] { "ItemHandPlaner", "ItemPantograph" })
+            {
+                var planeTool = (Item)Activator.CreateInstance(qp.GetType("chisel.src." + name, true)!, true)!;
+                typeof(CollectibleObject).GetField("api", All)!.SetValue(planeTool, api);
+                slot.Itemstack = new ItemStack(planeTool);
+                var modify = planeTool.GetType().GetMethod("ModifyChiseledBlock")!;
+                object mode = name == "ItemHandPlaner" ? Enum.ToObject(modify.GetParameters()[1].ParameterType, 0) : "PLANEALL";
+                foreach (bool add in new[] { false, true })
+                {
+                    now += 2000;
+                    Set("LastGoodSampleSeconds", now / 1000d);
+                    Set("Framework", saved with { Stamina = .2, ExertionExhausted = false });
+                    planeTarget.VoxelCuboids = [BlockEntityMicroBlock.ToUint(0, 0, 0, 16, 8, 16, 0)];
+                    int Stroke() => (int)modify.Invoke(planeTool, [hit, mode, add, player])!;
+                    if (Stroke() != 256) throw new Exception(name + " stroke rejected");
+                    planeTarget.ConvertToVoxels(out var voxels, out _);
+                    for (int x = 0; x < 16; x++)
+                    for (int z = 0; z < 16; z++)
+                        if (voxels[x, add ? 8 : 7, z] != add) throw new Exception(name + " partial stroke");
+                    Near(.2 - Frame().Stamina, .0035 * .15 * .8 / StaminaCapacity(), name + " charged per voxel");
+                    var after = planeTarget.VoxelCuboids.ToArray();
+                    if (Stroke() != 0 || !after.SequenceEqual(planeTarget.VoxelCuboids))
+                        throw new Exception(name + " bypassed the discrete work interval");
+                }
+            }
+            planeTarget = null;
+            slot.Itemstack = previous;
+            Set("Framework", saved);
+            Console.WriteLine("PASS QP full strokes at low stamina, single charge and cooldown");
+        }
         Set("Framework", Frame() with { ExertionExhausted = true, Stamina = 0 });
         use.Invoke(knap, [player, new Vec3i(12, 0, 12), BlockFacing.UP, true]);
         if (!knap.Voxels[12, 12]) throw new Exception("Exhaustion allowed native voxel work.");

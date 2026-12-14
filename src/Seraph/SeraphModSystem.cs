@@ -77,7 +77,7 @@ public sealed partial class SeraphModSystem : ModSystem
         waterHeating = new();
         waterDistillation = new();
         injuryActionBridge = new(api);
-        laborBridge = new();
+        laborBridge = new(api);
         vehicleBridge = new(api);
         manureFertilizer = new();
         ashGeneration = new();
