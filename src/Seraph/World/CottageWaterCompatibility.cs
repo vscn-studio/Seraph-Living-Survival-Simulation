@@ -165,7 +165,7 @@ internal sealed class CottageWaterCompatibility : IDisposable
                 || BlockLiquidContainerBase.GetContainableProps(current)?.ItemsPerLitre != BlockLiquidContainerBase.GetContainableProps(source)?.ItemsPerLitre)) return false;
             // Rain is a known fresh input, not another branded liquid. Preserve any
             // unrelated stored attributes when native rain collection dilutes the vat.
-            if (current is not null && incoming.Source != "rain" && !NativeWaterTransfer.WaterIdentityMatches(world, current, source)) return true;
+            if (current is not null && incoming.Source != "rain" && !WaterTransfer.Matches(current, source)) return true;
             if (vat.Api.Side == EnumAppSide.Client) return true;
             state = new Transfer(vat, current?.Clone(), existing, incoming);
             active = state;
@@ -201,7 +201,7 @@ internal sealed class CottageWaterCompatibility : IDisposable
     {
         if ((world.Side == EnumAppSide.Client || world.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig.Mode == "survival")
             && WaterQuality.IsWater(current) && WaterQuality.IsWater(incoming))
-            return NativeWaterTransfer.WaterIdentityMatches(world, current, incoming);
+            return WaterTransfer.Matches(current, incoming);
         return current.Equals(world, incoming, ignored);
     }
 

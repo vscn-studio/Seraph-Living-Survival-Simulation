@@ -78,6 +78,7 @@ outputSlot.MarkDirty();
 | --- | --- |
 | `RegisterWaterV1(liquidCode, defaults)` | 注册其他模组的水份额物品，必须具备有效 `watertightContainerProps.itemsPerLitre`；默认 `WaterBatch.VolumeL` 不决定物品实际水量 |
 | `ReadWaterV1(liquid, ambientC = 15)` | 读取水质与温度，实际水量由物品数量/每升单位数决定；不支持的液体返回 `null` |
+| `TryPrepareWaterTransferV1(stored, source, requestedUnits, capacityUnits, out result, out movedUnits, ambientC = 15)` | 服务端主线程计算可倒入的份数和混合后的新物品堆。两个输入保持不变。空容器传 `null`，容量为容器总容量。数量均用液体物品份数 |
 | `WriteWaterV1(liquid, water)` | 服务端写入水质，水量必须等于物品实际水量；不支持的旧元数据不会被覆盖 |
 | `TryDrinkWaterV1(player, receipt, available, servingL, take, restore)` | 自定义水池/设备饮水事务；先检查容量、温度、盐度和冷却，再调用 `take(实际升数)`，失败时恢复库存与生理状态 |
 | `GetWorldWaterV1(position)` | 查询天然水体当前水质，不取水；无可用水源时返回 `null` |
@@ -88,6 +89,21 @@ outputSlot.MarkDirty();
 | `ReadHerbalWater(liquid)` | 保留已有草药模组兼容入口；新代码可用 `ReadWaterV1` |
 
 `WaterBatch` 的体积单位是升、温度为摄氏度、盐度为克/升，病原与普通肠道风险为每升游戏强度，浑浊度为 0–1。`RegisterWaterV1` 接入使用统一水质识别的功能，但不会自动改写第三方容器自行实现的代码比较或传输规则。
+
+自定义容器可以在通过权限和配方检查后调用下面的接口。调用方应先把升数按液体的 `itemsPerLitre` 换算成整份，传入实际可用的来源物品堆。以下示例适用于两个独立的液体存储字段。
+
+```csharp
+if (seraph.TryPrepareWaterTransferV1(stored, source, requestedUnits, capacityUnits,
+    out var replacement, out var moved, ambientC))
+{
+    source.StackSize -= moved;
+    if (source.StackSize == 0) source = null;
+    stored = replacement;
+    MarkDirty(true);
+}
+```
+
+同一次交互内完成扣量和写回。若来源由上游按返回值扣量，只需写入结果并返回 `moved`。使用原版 `TryPutLiquid` 的容器已有处理，避免重复调用。已满、来源不足一份、水种不兼容或水质数据损坏时返回 `false`、空结果和零份。部分装入时只混合实际接收的水量。
 
 原版容器倒入已注册水时保留其物品代码与每升单位数。同种注册水可以反复倒入并混合水质。不同注册水之间，以及注册水与原版水之间会拒绝混入。原版淡水与盐水继续按混合盐度选择原版水物品。
 

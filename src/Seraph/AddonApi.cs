@@ -248,6 +248,19 @@ public sealed partial class SeraphModSystem
         if (available.Validate() is { } error) throw new ArgumentException(error);
         return server?.AddonDrink(player, receipt, ApiData.Copy(available), servingL, take, restore) ?? new(false, "unavailable");
     }
+    /// <summary>Plan a server-side pour in whole liquid items. Neither input is mutated.
+    /// The owner must debit movedUnits once and install the returned stack together.</summary>
+    public bool TryPrepareWaterTransferV1(ItemStack? stored, ItemStack source, int requestedUnits, int capacityUnits,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ItemStack? result, out int movedUnits, double ambientC = 15)
+    {
+        ApiThread(true);
+        ArgumentNullException.ThrowIfNull(source);
+        if (!ApiData.In(ambientC, -80, 110)) throw new ArgumentOutOfRangeException(nameof(ambientC));
+        result = World.WaterTransfer.Pour(coreApi!.World, InteractionConfig, stored, source, requestedUnits,
+            capacityUnits, ambientC, out movedUnits);
+        return result is not null;
+    }
+
     public void WriteWaterV1(ItemStack liquid, WaterBatch water)
     {
         ApiThread(true);

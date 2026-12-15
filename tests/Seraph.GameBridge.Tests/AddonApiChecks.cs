@@ -196,6 +196,42 @@ internal static class AddonApiChecks
         Near(mod.ReadWaterV1(water)!.PathogensPerL["giardia"], .1, "Water registration alias escaped");
         var waterHalf = water.Clone(); waterHalf.StackSize = 50;
         Near(mod.ReadWaterV1(waterHalf)!.VolumeL, .5, "Split liquid volume");
+        // A custom tank plans in its own whole units and commits the two inventories itself.
+        Check(mod.TryPrepareWaterTransferV1(null, customWater, 100, 120, out var stored, out var moved)
+            && moved == 80 && stored.StackSize == 80 && stored.Collectible == customWater.Collectible,
+            "Custom reservoir first pour did not respect source units.");
+        var clean = customWater.Clone();
+        mod.WriteWaterV1(clean, new WaterBatch { VolumeL = 1, TemperatureC = 45, EntericHazardPerL = 0 });
+        Check(mod.TryPrepareWaterTransferV1(stored, clean, 80, 120, out var mixedWater, out moved)
+            && moved == 40 && mixedWater.StackSize == 120, "Partial custom pour lost capacity.");
+        var mixture = mod.ReadWaterV1(mixedWater!)!;
+        Near(mixture.VolumeL, 1.5, "80-unit water volume");
+        Near(mixture.SaltGramsPerL, 20d / 3, "Partial pour salt");
+        Near(mixture.TemperatureC, 25, "Partial pour temperature");
+        Near(mixture.PathogensPerL["giardia"], .2 / 3, "Partial pour pathogens");
+        Check(stored!.StackSize == 80 && clean.StackSize == 80 && customWater.StackSize == 80
+            && !WaterMetadata.HasTag(customWater), "Transfer planning mutated an input.");
+        Near(mod.ReadWaterV1(stored)!.SaltGramsPerL, 10, "Transfer planning changed existing quality");
+        void Blocked(ItemStack? before, ItemStack input, int request = 80, int capacity = 120)
+        {
+            Check(!mod.TryPrepareWaterTransferV1(before, input, request, capacity, out var result, out var amount)
+                && result is null && amount == 0, "Rejected transfer produced water.");
+        }
+        Blocked(mixedWater, clean);
+        Blocked(stored, stored);
+        Blocked(stored, water);
+        Blocked(water, nativeWater);
+        Blocked(null, flour);
+        Blocked(null, clean, -1);
+        Blocked(null, clean, 80, 0);
+        var invalid = clean.Clone();
+        invalid.Attributes.SetString(WaterMetadata.Key, "broken");
+        Blocked(stored, invalid);
+        Blocked(invalid, clean);
+        var other = clean.Clone();
+        other.Attributes.SetString("other:identity", "separate");
+        Blocked(stored, other);
+        Reject(() => mod.TryPrepareWaterTransferV1(null, clean, 1, 1, out _, out _, double.NaN), "Invalid ambient accepted.");
         using (var transfer = new NativeWaterTransfer(api))
         {
             transfer.RegisterBlocks();

@@ -1,8 +1,6 @@
 using HarmonyLib;
 using Seraph.Core.Framework;
 using Vintagestory.API.Common;
-using Vintagestory.API.Config;
-using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
@@ -67,19 +65,9 @@ internal sealed partial class NativeWaterTransfer : IDisposable
             if (WaterMetadata.HasTag(sourceStack)) _ = WaterMetadata.Read(sourceStack, 0);
         }
         catch (InvalidDataException) { __result = 0; return; }
-        var sink = ComparableWater(sinkStack);
-        var source = ComparableWater(sourceStack);
-        if (!sink.Collectible.Equals(sink, source, GlobalConstants.IgnoredStackAttributes)) { __result = 0; return; }
+        if (!WaterTransfer.Matches(sinkStack, sourceStack, allowBrine: false)) { __result = 0; return; }
         __result = Math.Max(__result, Math.Max(0,
             Math.Min(sinkStack.Collectible.MaxStackSize - sinkStack.StackSize, sourceStack.StackSize)));
-    }
-
-    private static ItemStack ComparableWater(ItemStack stack)
-    {
-        var copy = stack.Clone();
-        foreach (var key in new[] { WaterMetadata.Key, WaterMetadata.TemperatureUpdatedAtKey, "temperature", NativeWaterHeating.RemainderKey })
-            copy.Attributes.RemoveAttribute(key);
-        return copy;
     }
 
     public void RegisterBlocks()
@@ -273,73 +261,13 @@ internal sealed partial class NativeWaterTransfer : IDisposable
         float desiredL, float capacityL, double ambient, out int moved)
     {
         moved = 0;
-        var props = BlockLiquidContainerBase.GetContainableProps(source);
-        if (props is not { Containable: true } || !float.IsFinite(props.ItemsPerLitre) || props.ItemsPerLitre <= 0
-            || !float.IsFinite(desiredL) || desiredL <= 0 || !float.IsFinite(capacityL) || capacityL <= 0
-            || capacityL > 10000 || source.StackSize <= 0
-            || source.Collectible.GetTransitionableProperties(api.World, source, null) is { Length: > 0 }) return null;
-        var units = (double)props.ItemsPerLitre;
-        var currentCount = current?.StackSize ?? 0;
-        if (currentCount < 0 || current is not null && (!WaterQuality.IsWater(current)
-            || BlockLiquidContainerBase.GetContainableProps(current)?.ItemsPerLitre != props.ItemsPerLitre
-            || current.Collectible.GetTransitionableProperties(api.World, current, null) is { Length: > 0 })) return null;
-        if (current is not null)
-        {
-            if (!WaterIdentityMatches(api.World, current, source)) return null;
-        }
-        var requested = Math.Floor(Math.Min(desiredL, capacityL) * units + 1e-5);
-        var room = Math.Floor(capacityL * units + 1e-5) - currentCount;
-        var count = Math.Min(source.StackSize, Math.Min(requested, room));
-        if (count <= 0 || count > int.MaxValue - currentCount) return null;
-        var incoming = source.Clone(); incoming.StackSize = (int)count;
-        var config = api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
-        var batch = fillingSource is not null && !WaterMetadata.HasTag(source)
-            ? fillingSource with { VolumeL = count / units }
-            : WaterQuality.ReadLiquidAt(api.World, incoming, ambient, config);
-        if (batch is null || batch.Validate() is not null) return null;
-        if (current is not null)
-        {
-            var existing = WaterQuality.ReadLiquidAt(api.World, current, ambient, config);
-            if (existing is null) return null;
-            batch = existing.Mix(batch);
-        }
-        var collectible = source.Collectible;
-        if (IsNativeWater(source))
-        {
-            collectible = api.World.GetItem(new AssetLocation(batch.SaltGramsPerL > 5 ? "game:saltwaterportion" : "game:waterportion"));
-            if (collectible is null || BlockLiquidContainerBase.GetContainableProps(new ItemStack(collectible))?.ItemsPerLitre != props.ItemsPerLitre) return null;
-        }
-        var result = new ItemStack(collectible, currentCount + (int)count) { Attributes = (current ?? source).Attributes.Clone() };
-        // Fractional evaporation is a heating accumulator, not water identity or
-        // an extra volume. Do not clone its pending charge into a new reservoir.
-        result.Attributes.RemoveAttribute(NativeWaterHeating.RemainderKey);
-        WaterMetadata.WriteAt(api.World, result, batch);
-        moved = (int)count;
-        return result;
-    }
-
-    private static bool IsNativeWater(ItemStack stack)
-        => stack.Collectible.Code.Domain == "game" && stack.Collectible.Code.Path is "waterportion" or "saltwaterportion";
-
-    internal static bool WaterIdentityMatches(IWorldAccessor world, ItemStack current, ItemStack incoming)
-    {
-        // Native fresh/salt water can change identity with salinity. Addon water
-        // retains its collectible so recipe identity and liquid units survive.
-        if (current.Collectible != incoming.Collectible && !(IsNativeWater(current) && IsNativeWater(incoming))) return false;
-        // Water quality and its temperature-update clock describe stored water;
-        // neither makes otherwise identical water a different liquid for pouring.
-        // Keep all other attributes as a merge barrier for third-party liquids.
-        var left = new ItemStack(incoming.Collectible) { Attributes = current.Attributes.Clone() };
-        var right = incoming.Clone();
-        // The native collectible temperature is a physical state, not liquid
-        // identity. Vanilla writes it whenever water is heated or cools, so it
-        // must not prevent two otherwise compatible water stacks from merging.
-        foreach (var key in new[] { WaterMetadata.Key, WaterMetadata.TemperatureUpdatedAtKey, "temperature", NativeWaterHeating.RemainderKey })
-        {
-            left.Attributes.RemoveAttribute(key);
-            right.Attributes.RemoveAttribute(key);
-        }
-        return left.Equals(world, right, GlobalConstants.IgnoredStackAttributes);
+        var units = WaterTransfer.Units(source);
+        if (units <= 0 || !float.IsFinite(desiredL) || desiredL <= 0 || !float.IsFinite(capacityL)
+            || capacityL <= 0 || capacityL > 10000 || capacityL * units > int.MaxValue) return null;
+        var requested = (int)Math.Floor(Math.Min(desiredL, capacityL) * units + 1e-5);
+        var capacity = (int)Math.Floor(capacityL * units + 1e-5);
+        return WaterTransfer.Pour(api.World, api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig,
+            current, source, requested, capacity, ambient, out moved, fillingSource);
     }
 
     internal static void SetPlacedContent(IWorldAccessor world, BlockLiquidContainerBase container, BlockPos pos, ItemStack? content)

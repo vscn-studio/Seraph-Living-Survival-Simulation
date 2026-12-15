@@ -62,14 +62,12 @@ internal static class WaterCompatibilityBridgeChecks
         incomingWater.Attributes.SetDouble(temperatureStamp, 30000);
         currentWater.Attributes.SetFloat("temperature", 4);
         incomingWater.Attributes.SetFloat("temperature", 31);
-        var identityMatches = (bool)transferType.GetMethod("WaterIdentityMatches",
-            BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [world, currentWater, incomingWater])!;
+        var identityMatches = Seraph.World.WaterTransfer.Matches(currentWater, incomingWater);
         if (!identityMatches || !currentWater.Attributes.HasAttribute(temperatureStamp)
             || !incomingWater.Attributes.HasAttribute(temperatureStamp))
             throw new Exception("Different stored water temperatures prevented a later pour or were mutated.");
         incomingWater.Attributes.SetString("thirdparty:liquid-identity", "different");
-        identityMatches = (bool)transferType.GetMethod("WaterIdentityMatches",
-            BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [world, currentWater, incomingWater])!;
+        identityMatches = Seraph.World.WaterTransfer.Matches(currentWater, incomingWater);
         if (identityMatches)
             throw new Exception("Water merge ignored an unrelated third-party liquid attribute.");
         var mergeQuantity = transferType.GetMethod("WaterStackMergableQuantity",
