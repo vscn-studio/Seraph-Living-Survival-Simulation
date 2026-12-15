@@ -34,8 +34,9 @@ internal static class CottageWaterChecks
         var allow = true;
         var worldCache = new Dictionary<string, object>();
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
+        var recipes = new RecipeRegistrySystem();
         var loader = Proxy<IModLoader>((m, a) => m.Name switch {
-            "GetModSystem" => mod, "GetMod" => (string)a![0]! == "cottageindustry" ? installed : null, _ => null
+            "GetModSystem" => m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(RecipeRegistrySystem) ? recipes : mod, "GetMod" => (string)a![0]! == "cottageindustry" ? installed : null, _ => null
         });
         var logger = Proxy<ILogger>((m, a) => {
             if (a is { Length: > 0 } && a[0] is string format)
@@ -45,7 +46,7 @@ internal static class CottageWaterChecks
             }
             return null;
         });
-        var calendar = Proxy<IGameCalendar>((m, _) => m.Name == "get_TotalHours" ? hours : null);
+        var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch { "get_TotalHours" => hours, "get_HoursPerDay" => 24f, _ => null });
         var water = Liquid("waterportion", 100);
         var saltwater = Liquid("saltwaterportion", 101);
         var juice = Liquid("juice-apple", 102);
@@ -57,7 +58,8 @@ internal static class CottageWaterChecks
         BlockEntity vat = null!;
         var accessor = Proxy<IBlockAccessor>((m, _) => m.Name switch
         {
-            "GetClimateAt" => new ClimateCondition { Temperature = 15 },
+            "GetClimateAt" => new ClimateCondition { Temperature = 15, Rainfall = 1 },
+            "GetRainMapHeightAt" => 0,
             "GetBlockEntity" => vat, _ => null
         });
         ICoreAPI api = null!;
@@ -73,6 +75,7 @@ internal static class CottageWaterChecks
         api = Proxy<ICoreServerAPI>((m, _) => m.Name switch
         {
             "get_World" => world, "get_Side" => side, "get_ModLoader" => loader, "get_ObjectCache" => worldCache,
+            "get_ClassRegistry" => Proxy<IClassRegistryAPI>((_, _) => null),
             "get_Event" => events, "get_Logger" => logger, _ => null
         });
         AccessTools.Field(typeof(SeraphModSystem), "server").SetValue(mod, new Seraph.Server.ServerCoordinator((ICoreServerAPI)api));
@@ -128,6 +131,33 @@ internal static class CottageWaterChecks
         Pour();
         Require(Current()!.StackSize == 1000 && player.IngameErrors.Last().Code == "vat-nomix",
             "Test must reproduce the installed mod's water rejection before compatibility is attached.");
+        var silo = assembly.GetType("CottageIndustry.BESiloBase", true)!;
+        var liquidField = silo.GetField("Liquid")!;
+        var siloInteract = AccessTools.Method(silo, "OnInteract");
+        var siloAccept = AccessTools.Method(silo, "AcceptPoured");
+        ItemStack? Stored() => (ItemStack?)liquidField.GetValue(vat);
+        void NewSilo()
+        {
+            vat = (BlockEntity)Activator.CreateInstance(silo)!;
+            vat.Api = api; vat.Pos = new BlockPos(1, 2, 3, 0);
+            vat.Block = (Block)Activator.CreateInstance(assembly.GetType("CottageIndustry.BlockSilo", true)!)!;
+            vat.Block.Code = new AssetLocation("cottageindustry:fermentationsilo-base-north");
+            AccessTools.Field(silo, "modSys").SetValue(vat, cottage);
+            silo.GetField("Sections")!.SetValue(vat, 1);
+            player.Entity.Pos.Y = 4;
+        }
+        void FillSilo(ItemStack source)
+        {
+            Hold(source);
+            siloInteract.Invoke(vat, [player, new BlockSelection { Position = vat.Pos }, vat.Pos, -1]);
+        }
+        int Flow(ItemStack source, float litres) => (int)siloAccept.Invoke(vat, [source, litres])!;
+        // Same water, different fill time. The unpatched silo silently rejects bucket two.
+        NewSilo();
+        FillSilo(Batch(1000, 15, 0)); hours += .01;
+        FillSilo(Batch(1000, 15, 0));
+        Require(Stored()!.StackSize == 1000 && bucket.GetContent(slot.Itemstack!)!.StackSize == 1000,
+            "Installed silo did not reproduce the timestamp rejection.");
         // Use the production loader path, including the installed version metadata.
         // Directly binding a Type previously hid the 1.3.0 startup rejection.
         using var adapter = new CottageWaterCompatibility(api);
@@ -136,6 +166,69 @@ internal static class CottageWaterChecks
         // Client/server owners may coexist in single player; disposing one must
         // not remove the other's patches.
         using (var secondOwner = new CottageWaterCompatibility(api)) { }
+        Require(messages.Any(message => message.Contains($"Cottage Industry {metadata.Version} silo water compatibility active")),
+            "Silo adapter inactive: " + string.Join("; ", messages));
+        FillSilo(Batch(1000, 15, 0));
+        Require(Stored()!.StackSize == 2000 && bucket.GetContent(slot.Itemstack!) is null, "Second silo bucket rejected.");
+        NewSilo();
+        FillSilo(Batch(1000, 10, 0));
+        silo.GetField("FermentHours")!.SetValue(vat, 6d);
+        FillSilo(Batch(1000, 70, 2, 2));
+        Near((double)silo.GetField("FermentHours")!.GetValue(vat)!, 3, "Native fermentation timer");
+        Near(Read(Stored()).TemperatureC, 40, "Silo temperature");
+        Near(Read(Stored()).PathogensPerL["shigella"], .5, "Silo pathogens");
+        Near(Read(Stored()).Turbidity, .1, "Silo turbidity");
+        var tree = new TreeAttribute(); vat.ToTreeAttributes(tree);
+        var loaded = new TreeAttribute(); loaded.FromBytes(tree.ToBytes());
+        NewSilo(); vat.FromTreeAttributes(loaded, world);
+        Near(Read(Stored()).SaltGramsPerL, 1, "Silo save/load");
+        var stream = Batch(100, 15, 0);
+        Require(Flow(stream, 10) == 100 && Flow(stream, .5f) == 50 && stream.StackSize == 100
+            && Stored()!.StackSize == 2150, "Silo stream debit or throttle.");
+        Near(Read(Stored()).SaltGramsPerL, 20 / 21.5, "Silo stream salt");
+        Require(Flow(stream, float.NaN) == 0 && Flow(stream, -1) == 0, "Invalid stream accepted.");
+        var broken = Batch(100, 15, 2); broken.Attributes.SetString(WaterMetadata.Key, "broken");
+        FillSilo(broken);
+        Require(Stored()!.StackSize == 2150 && bucket.GetContent(slot.Itemstack!)!.StackSize == 100
+            && Flow(broken, 1) == 0, "Damaged silo input consumed.");
+        var distinct = Batch(100, 15, 0); distinct.Attributes.SetString("other:identity", "different");
+        Require(Flow(distinct, 1) == 0 && Flow(new ItemStack(juice, 100), 1) == 0, "Silo merged unrelated liquid.");
+        allow = false; FillSilo(Batch(100, 15, 0)); allow = true;
+        side = EnumAppSide.Client; FillSilo(Batch(100, 15, 0));
+        Require(Stored()!.StackSize == 2150 && Flow(stream, 1) == 0, "Silo client or claim bypass.");
+        side = EnumAppSide.Server;
+        NewSilo();
+        liquidField.SetValue(vat, new ItemStack(water, 1000));
+        FillSilo(Batch(1000, 15, 0, 35));
+        Require(Stored()!.Collectible == saltwater && Stored()!.StackSize == 2000, "Legacy silo water or salt identity lost.");
+        Near(Read(Stored()).SaltGramsPerL, 17.5, "Silo salt conversion");
+        Near(Read(Stored()).EntericHazardPerL, mod.InteractionConfig.FreshWaterHazardPerL / 2, "Legacy silo baseline");
+        NewSilo();
+        liquidField.SetValue(vat, Batch(24800, 15, 0));
+        FillSilo(Batch(1000, 15, 2, 2));
+        Require(Stored()!.StackSize == 25000 && bucket.GetContent(slot.Itemstack!)!.StackSize == 800
+            && Flow(stream, 1) == 0, "Partial silo transfer failed.");
+        Near(Read(Stored()).EntericHazardPerL, 4d / 250, "Silo partial contamination");
+        NewSilo();
+        hours = 2;
+        FillSilo(Batch(1000, 15, 2, 2));
+        silo.GetField("LastRainHours")!.SetValue(vat, 1d);
+        cfg.GetType().GetField("SiloRainLitresPerHour")!.SetValue(cfg, 10d);
+        AccessTools.Method(silo, "CatchRain").Invoke(vat, null);
+        Require(Stored()!.StackSize == 2000, "Silo rain collection volume.");
+        Near(Read(Stored()).SaltGramsPerL, 1, "Silo rain salt");
+        Near(Read(Stored()).EntericHazardPerL, (2 + mod.InteractionConfig.RainWaterHazardPerL) / 2, "Silo rain quality");
+        NewSilo();
+        FillSilo(new ItemStack(juice, 100)); FillSilo(new ItemStack(juice, 100));
+        Require(Stored()!.Collectible == juice && Stored()!.StackSize == 200, "Native silo juice transfer changed.");
+        foreach (var mode in new[] { "observe", "shadow" })
+        {
+            AccessTools.Property(mod.InteractionConfig.GetType(), "Mode").SetValue(mod.InteractionConfig, mode);
+            NewSilo(); FillSilo(Batch(100, 15, 0)); FillSilo(Batch(100, 15, 2));
+            Require(Stored()!.StackSize == 100, "Silo changed in " + mode);
+        }
+        AccessTools.Property(mod.InteractionConfig.GetType(), "Mode").SetValue(mod.InteractionConfig, "survival");
+        Console.WriteLine("PASS fermentation silo: timestamp regression, native interactions, streams, rain, partial capacity, quality, save/load and ownership");
         foreach (var stone in new[] { false, true })
         {
             NewVat(stone);
@@ -228,6 +321,9 @@ internal static class CottageWaterChecks
             }
             AccessTools.Property(mod.InteractionConfig.GetType(), "Mode").SetValue(mod.InteractionConfig, "survival");
         }
+        adapter.Dispose();
+        NewSilo(); FillSilo(Batch(100, 15, 0)); FillSilo(Batch(100, 15, 2));
+        Require(Stored()!.StackSize == 100, "Silo patches survived disposal.");
         Require(AccessTools.Field(typeof(CottageWaterCompatibility), "active").GetValue(null) is null, "Transfer context leaked.");
         Console.WriteLine($"PASS installed Cottage Industry {metadata.Version} production activation and wood/stone vats: repeated pours, draws, partial stacked vessels, streams, rain, metadata persistence, salt/pathogens/heat conservation, malformed data, claims and client ownership");
     }

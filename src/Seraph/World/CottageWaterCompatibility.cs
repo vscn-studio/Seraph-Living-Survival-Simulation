@@ -7,171 +7,182 @@ using Vintagestory.GameContent;
 
 namespace Seraph.World;
 
-/// <summary>Water accounting at Cottage Industry's custom vat boundaries.
-/// Native code still owns capacity, vessel splitting, recipes, taps and persistence.</summary>
+/// <summary>Cottage controls capacity, vessel splitting, recipes, taps and persistence.
+/// Each binding identifies the liquid field and the operations that bypass vanilla transfers.</summary>
 internal sealed class CottageWaterCompatibility : IDisposable
 {
-    private const string PatchId = "vsslssmod.cottagewater";
-    private static Harmony? harmony;
-    private static Binding? binding;
-    private static int owners;
+    private static readonly Dictionary<Type, Binding> bindings = [];
+    private readonly List<Binding> attached = [];
     [ThreadStatic] private static Transfer? active;
-    private readonly bool attached;
 
-    private sealed class Binding(Type vat)
+    private sealed class Binding(Type type, FieldInfo? parent, FieldInfo liquid, Harmony harmony)
     {
-        internal readonly FieldInfo Contents = AccessTools.Field(vat, "C") ?? throw new MissingFieldException("vat.C");
-        internal readonly FieldInfo Juice = AccessTools.Field(vat.Assembly.GetType("CottageIndustry.FruitContents", true), "Juice")
-            ?? throw new MissingFieldException("FruitContents.Juice");
-        internal readonly MethodInfo Changed = AccessTools.Method(vat, "SoakChanged", []) ?? throw new MissingMethodException("SoakChanged");
-        internal ItemStack? Get(BlockEntity entity) => (ItemStack?)Juice.GetValue(Contents.GetValue(entity));
-        internal void Set(BlockEntity entity, ItemStack stack) => Juice.SetValue(Contents.GetValue(entity), stack);
+        internal readonly Type Type = type;
+        internal readonly Harmony Harmony = harmony;
+        internal int Owners;
+        private object Holder(BlockEntity entity) => parent is null ? entity : parent.GetValue(entity)!;
+        internal ItemStack? Get(BlockEntity entity) => (ItemStack?)liquid.GetValue(Holder(entity));
+        internal void Set(BlockEntity entity, ItemStack stack) => liquid.SetValue(Holder(entity), stack);
     }
 
-    private sealed class Transfer(BlockEntity vat, ItemStack? before, WaterBatch? existing, WaterBatch incoming)
+    private sealed class Transfer(BlockEntity entity, Binding binding, WaterTransfer plan, ItemStack? stored)
     {
         internal readonly Transfer? Previous = active;
-        internal readonly BlockEntity Vat = vat;
-        internal readonly ItemStack? Before = before;
-        internal readonly WaterBatch? Existing = existing;
-        internal readonly WaterBatch Incoming = incoming;
-        internal bool Committed;
+        internal readonly BlockEntity Entity = entity;
+        private bool committed;
+        internal bool Accepts(ItemStack current) => !committed && ReferenceEquals(current, stored);
+
+        internal void Commit()
+        {
+            if (committed) return;
+            var current = binding.Get(Entity);
+            if (!WaterQuality.IsWater(current)) return;
+            var added = current!.StackSize - plan.BeforeCount;
+            // CatchRain can notify a roof change before any water actually enters.
+            if (added <= 0) return;
+            var result = plan.Result(added) ?? throw new InvalidOperationException("Unexpected Cottage water quantity.");
+            binding.Set(Entity, result);
+            committed = true;
+        }
     }
 
     internal CottageWaterCompatibility(ICoreAPI api)
     {
         var mod = api.ModLoader.GetMod("cottageindustry");
         if (mod is null) return;
-        // Bind the installed mod, not a version label or an unrelated assembly
-        // with a matching type name. The required API and IL are checked below.
-        var vat = mod.Systems.Select(system => system.GetType().Assembly.GetType("CottageIndustry.BETreadingVat"))
-            .FirstOrDefault(type => type is not null);
-        if (vat is null)
+        // Bind independently so a changed silo API cannot disable vats (or vice versa).
+        Attach("vat", "BETreadingVat", "C", "Juice", "SoakChanged", "SoakInteract",
+            [typeof(IPlayer), typeof(ItemSlot)], "AddRain", [typeof(double)]);
+        Attach("silo", "BESiloBase", null, "Liquid", "Changed", "TryPourIn",
+            [typeof(IPlayer), typeof(ItemSlot), typeof(BlockLiquidContainerBase), typeof(ItemStack)], "CatchRain", []);
+
+        void Attach(string name, string entity, string? parentName, string field, string changed,
+            string held, Type[] heldArgs, string rain, Type[] rainArgs)
         {
-            api.Logger.Warning("[vsslssmod] Cottage Industry {0} vat water compatibility inactive: vat type not found.", mod.Info.Version);
-            return;
-        }
-        try
-        {
-            Attach(vat);
-            attached = true;
-            api.Logger.Notification("[vsslssmod] Cottage Industry {0} vat water compatibility active.", mod.Info.Version);
-        }
-        catch (Exception ex)
-        {
-            // Attach rolls back all adapter patches before reporting an API change.
-            api.Logger.Warning("[vsslssmod] Cottage Industry {0} vat water compatibility inactive: {1}", mod.Info.Version, ex.Message);
+            try
+            {
+                var type = mod.Systems.Select(system => system.GetType().Assembly.GetType("CottageIndustry." + entity))
+                    .FirstOrDefault(t => t is not null) ?? throw new TypeLoadException(entity);
+                if (!bindings.TryGetValue(type, out var binding))
+                {
+                    var parent = parentName is null ? null : Field(type, parentName);
+                    var liquid = Field(parent?.FieldType ?? type, field);
+                    if (!typeof(BlockEntity).IsAssignableFrom(type) || parent?.FieldType.IsValueType == true
+                        || liquid.FieldType != typeof(ItemStack) || liquid.IsInitOnly)
+                        throw new InvalidOperationException("Unsupported storage field.");
+                    var harmony = new Harmony("vsslssmod.cottagewater." + name);
+                    binding = new Binding(type, parent, liquid, harmony);
+                    bindings.Add(type, binding);
+                    try
+                    {
+                        Patch(changed, [], typeof(void), nameof(BeforeChanged), notify: true);
+                        Patch(held, heldArgs, typeof(bool), nameof(BeginHeld), compare: true);
+                        Patch("AcceptPoured", [typeof(ItemStack), typeof(float)], typeof(int), nameof(BeginPoured), compare: true);
+                        Patch(rain, rainArgs, typeof(void), rainArgs.Length == 0 ? nameof(BeginRain) : nameof(BeginMeasuredRain));
+                    }
+                    catch
+                    {
+                        harmony.UnpatchAll(harmony.Id);
+                        bindings.Remove(type);
+                        throw;
+                    }
+
+                    void Patch(string methodName, Type[] args, Type result, string prefix, bool compare = false, bool notify = false)
+                    {
+                        var method = AccessTools.DeclaredMethod(type, methodName, args);
+                        if (method is null || method.IsStatic || method.ReturnType != result)
+                            throw new MissingMethodException(type.FullName, methodName);
+                        harmony.Patch(method, prefix: Hook(prefix),
+                            transpiler: compare ? Hook(nameof(CompareWater)) : null,
+                            finalizer: notify ? null : Hook(nameof(EndTransfer)));
+                    }
+                }
+                binding.Owners++;
+                attached.Add(binding);
+                api.Logger.Notification("[vsslssmod] Cottage Industry {0} {1} water compatibility active.", mod.Info.Version, name);
+            }
+            catch (Exception ex)
+            {
+                api.Logger.Warning("[vsslssmod] Cottage Industry {0} {1} water compatibility inactive: {2}", mod.Info.Version, name, ex.Message);
+            }
         }
     }
 
-    private static void Attach(Type vat)
-    {
-        if (!typeof(BlockEntity).IsAssignableFrom(vat)) throw new InvalidOperationException("Unsupported vat entity type.");
-        if (owners > 0 && binding?.Contents.DeclaringType != vat) throw new InvalidOperationException("Cottage vat assembly changed while attached.");
-        if (owners++ > 0) return;
-        harmony = new Harmony(PatchId);
-        try
-        {
-            binding = new Binding(vat);
-            if (binding.Juice.FieldType != typeof(ItemStack) || binding.Juice.IsStatic || binding.Contents.IsStatic
-                || !binding.Juice.DeclaringType!.IsAssignableFrom(binding.Contents.FieldType))
-                throw new InvalidOperationException("Unsupported vat liquid field.");
-            if (binding.Changed.ReturnType != typeof(void) || binding.Changed.IsStatic)
-                throw new InvalidOperationException("Unsupported vat change callback.");
-            Patch("SoakInteract", [typeof(IPlayer), typeof(ItemSlot)], nameof(BeginHeld), true);
-            Patch("AcceptPoured", [typeof(ItemStack), typeof(float)], nameof(BeginPoured), true);
-            Patch("AddRain", [typeof(double)], nameof(BeginRain), false);
-            harmony.Patch(binding.Changed, prefix: new HarmonyMethod(typeof(CottageWaterCompatibility), nameof(BeforeChanged)));
-        }
-        catch { harmony.UnpatchAll(PatchId); harmony = null; binding = null; owners = 0; throw; }
+    private static HarmonyMethod Hook(string name) => new(typeof(CottageWaterCompatibility), name);
+    private static FieldInfo Field(Type type, string name) => AccessTools.Field(type, name) is { IsStatic: false } field
+        ? field : throw new MissingFieldException(type.FullName, name);
 
-        void Patch(string name, Type[] parameters, string prefix, bool compare)
-        {
-            var method = AccessTools.DeclaredMethod(vat, name, parameters) ?? throw new MissingMethodException(vat.FullName, name);
-            var resultType = name == "SoakInteract" ? typeof(bool) : name == "AcceptPoured" ? typeof(int) : typeof(void);
-            if (method.IsStatic || method.ReturnType != resultType) throw new InvalidOperationException("Unsupported vat method: " + name);
-            harmony!.Patch(method, prefix: new HarmonyMethod(typeof(CottageWaterCompatibility), prefix),
-                transpiler: compare ? new HarmonyMethod(typeof(CottageWaterCompatibility), nameof(CompareWater)) : null,
-                finalizer: new HarmonyMethod(typeof(CottageWaterCompatibility), nameof(EndTransfer)));
-        }
-    }
-
-    private static bool Enabled(BlockEntity vat) => vat.Api is { } api && (api.Side == EnumAppSide.Client
+    private static bool Enabled(BlockEntity entity) => entity.Api is { } api && (api.Side == EnumAppSide.Client
         || api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig.Mode == "survival");
 
-    private static bool BeginHeld(BlockEntity __instance, IPlayer player, ItemSlot slot, ref bool __result, out Transfer? __state)
+    private static bool BeginHeld(BlockEntity __instance, IPlayer __0, ItemSlot __1, ref bool __result, out Transfer? __state)
     {
         __state = null;
-        if (!Enabled(__instance) || slot?.Itemstack?.Collectible is not BlockLiquidContainerBase container) return true;
-        var source = container.GetContent(slot.Itemstack);
-        if (!WaterQuality.IsWater(source) && !(source is null && WaterQuality.IsWater(binding!.Get(__instance)))) return true;
-        if (!__instance.Api.World.Claims.TryAccess(player, __instance.Pos, EnumBlockAccessFlags.Use))
+        if (!Enabled(__instance) || __1?.Itemstack?.Collectible is not BlockLiquidContainerBase container) return true;
+        var source = container.GetContent(__1.Itemstack);
+        if (!WaterQuality.IsWater(source) && !(source is null && WaterQuality.IsWater(Storage(__instance).Get(__instance)))) return true;
+        if (!__instance.Api.World.Claims.TryAccess(__0, __instance.Pos, EnumBlockAccessFlags.Use))
         { __result = false; return false; }
-        if (source is null) return true; // Empty vessels retain the native extraction path.
-        if (Begin(__instance, source!, out __state)) return true;
-        __result = true; // Reject invalid metadata before native code can consume the vessel.
+        if (source is null || Begin(__instance, source, false, out __state)) return true;
+        __result = true;
         return false;
     }
 
-    private static bool BeginPoured(BlockEntity __instance, ItemStack liquid, ref float litres, ref int __result, out Transfer? __state)
+    private static bool BeginPoured(BlockEntity __instance, ItemStack __0, ref float __1, ref int __result, out Transfer? __state)
     {
         __state = null;
-        if (!Enabled(__instance) || !WaterQuality.IsWater(liquid)) return true;
+        if (!Enabled(__instance) || !WaterQuality.IsWater(__0)) return true;
         __result = 0;
-        var units = BlockLiquidContainerBase.GetContainableProps(liquid)?.ItemsPerLitre ?? 0;
-        if (__instance.Api.Side != EnumAppSide.Server || !float.IsFinite(litres) || litres <= 0
-            || !float.IsFinite(units) || units <= 0 || liquid.StackSize <= 0) return false;
-        // Cottage's public stream endpoint trusts the requested litres. Bound it by
-        // the actual source stack so a partial upstream reservoir cannot duplicate water.
-        litres = Math.Min(litres, liquid.StackSize / units);
-        return Begin(__instance, liquid, out __state);
+        var units = WaterTransfer.Units(__0);
+        if (__instance.Api.Side != EnumAppSide.Server || !float.IsFinite(__1) || __1 <= 0
+            || units <= 0 || __0.StackSize <= 0) return false;
+        // The caller debits the returned units. Cottage trusts the requested litres.
+        __1 = Math.Min(__1, (float)(__0.StackSize / units));
+        if (Math.Floor(__1 * units) > __0.StackSize) __1 = MathF.BitDecrement(__1);
+        return Begin(__instance, __0, false, out __state);
     }
 
-    private static bool BeginRain(BlockEntity __instance, double litres, out Transfer? __state)
+    private static bool BeginMeasuredRain(BlockEntity __instance, double __0, out Transfer? __state)
+    {
+        __state = null;
+        if (!double.IsFinite(__0) || __0 <= 0 || __0 > WaterBatch.MaximumVolumeL) return false;
+        return BeginRain(__instance, out __state);
+    }
+
+    private static bool BeginRain(BlockEntity __instance, out Transfer? __state)
     {
         __state = null;
         if (!Enabled(__instance)) return true;
-        var current = binding!.Get(__instance);
+        if (__instance.Api.Side != EnumAppSide.Server) return false;
+        var current = Storage(__instance).Get(__instance);
         if (current is not null && !WaterQuality.IsWater(current)) return true; // Native dye/tannin dilution.
-        if (__instance.Api.Side != EnumAppSide.Server || !double.IsFinite(litres) || litres <= 0) return false;
         var item = __instance.Api.World.GetItem(new AssetLocation("game:waterportion"));
-        if (item is null) return false;
-        var source = new ItemStack(item);
-        var units = BlockLiquidContainerBase.GetContainableProps(source)?.ItemsPerLitre ?? 0;
-        var count = Math.Round(litres * units);
-        if (!float.IsFinite(units) || units <= 0 || count <= 0 || count > int.MaxValue) return false;
-        source.StackSize = (int)count;
-        var config = __instance.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
-        WaterMetadata.Write(source, new WaterBatch { Source = "rain", VolumeL = count / units,
-            TemperatureC = WaterQuality.Ambient(__instance.Api.World, __instance.Pos),
-            EntericHazardPerL = config.RainWaterHazardPerL });
-        return Begin(__instance, source, out __state);
+        return item is not null && Begin(__instance, new ItemStack(item), true, out __state);
     }
 
-    private static bool Begin(BlockEntity vat, ItemStack source, out Transfer? state)
+    private static Binding Storage(BlockEntity entity)
+    {
+        for (var type = entity.GetType(); type is not null; type = type.BaseType)
+            if (bindings.TryGetValue(type, out var binding)) return binding;
+        throw new InvalidOperationException("Missing Cottage water binding.");
+    }
+
+    private static bool Begin(BlockEntity entity, ItemStack source, bool rain, out Transfer? state)
     {
         state = null;
-        var current = binding!.Get(vat);
+        var binding = Storage(entity);
+        var current = binding.Get(entity);
         if (current is not null && !WaterQuality.IsWater(current)) return true;
-        try
-        {
-            var world = vat.Api.World;
-            var config = vat.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
-            var ambient = WaterQuality.Ambient(world, vat.Pos);
-            var incoming = WaterQuality.ReadLiquidAt(world, source, ambient, config);
-            var existing = current is null ? null : WaterQuality.ReadLiquidAt(world, current, ambient, config);
-            if (incoming is null || incoming.Validate() is not null || current is not null && (existing is null
-                || existing.Validate() is not null
-                || BlockLiquidContainerBase.GetContainableProps(current)?.ItemsPerLitre != BlockLiquidContainerBase.GetContainableProps(source)?.ItemsPerLitre)) return false;
-            // Rain is a known fresh input, not another branded liquid. Preserve any
-            // unrelated stored attributes when native rain collection dilutes the vat.
-            if (current is not null && incoming.Source != "rain" && !WaterTransfer.Matches(current, source)) return true;
-            if (vat.Api.Side == EnumAppSide.Client) return true;
-            state = new Transfer(vat, current?.Clone(), existing, incoming);
-            active = state;
-            return true;
-        }
-        catch (InvalidDataException) { return false; }
+        if (entity.Api.Side == EnumAppSide.Client) return true;
+        var world = entity.Api.World;
+        var config = entity.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
+        var ambient = WaterQuality.Ambient(world, entity.Pos);
+        var supply = rain ? new WaterBatch { Source = "rain", TemperatureC = ambient,
+            EntericHazardPerL = config.RainWaterHazardPerL } : null;
+        var plan = WaterTransfer.Prepare(world, config, current, source, ambient, supply, rain);
+        if (plan is null) return false;
+        state = active = new Transfer(entity, binding, plan, current);
+        return true;
     }
 
     private static IEnumerable<CodeInstruction> CompareWater(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
@@ -199,51 +210,36 @@ internal sealed class CottageWaterCompatibility : IDisposable
 
     private static bool LiquidEquals(ItemStack current, IWorldAccessor world, ItemStack incoming, string[] ignored)
     {
-        if ((world.Side == EnumAppSide.Client || world.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig.Mode == "survival")
-            && WaterQuality.IsWater(current) && WaterQuality.IsWater(incoming))
-            return WaterTransfer.Matches(current, incoming);
+        if (WaterQuality.IsWater(current) && WaterQuality.IsWater(incoming))
+        {
+            if (world.Side == EnumAppSide.Client) return WaterTransfer.Matches(current, incoming);
+            if (active?.Accepts(current) == true)
+                return true; // Already validated by Prepare. No other stack comparisons are relaxed.
+        }
         return current.Equals(world, incoming, ignored);
     }
 
     private static void BeforeChanged(BlockEntity __instance)
     {
-        if (active is { } state && ReferenceEquals(state.Vat, __instance)) Commit(state);
-    }
-
-    private static void Commit(Transfer state)
-    {
-        if (state.Committed) return;
-        state.Committed = true;
-        var current = binding!.Get(state.Vat);
-        var added = (current?.StackSize ?? 0) - (state.Before?.StackSize ?? 0);
-        if (added <= 0 || !WaterQuality.IsWater(current)) return;
-        var units = BlockLiquidContainerBase.GetContainableProps(current!)!.ItemsPerLitre;
-        var incoming = state.Incoming with { VolumeL = added / (double)units };
-        var mixed = state.Existing?.Mix(incoming) ?? incoming;
-        var water = state.Vat.Api.World.GetItem(new AssetLocation(mixed.SaltGramsPerL > 5 ? "game:saltwaterportion" : "game:waterportion"))
-            ?? throw new InvalidOperationException("Missing native water item.");
-        var result = new ItemStack(water, current!.StackSize) { Attributes = current.Attributes.Clone() };
-        result.Attributes.RemoveAttribute(NativeWaterHeating.RemainderKey);
-        WaterMetadata.WriteAt(state.Vat.Api.World, result, mixed);
-        binding.Set(state.Vat, result);
+        if (active is { } state && ReferenceEquals(state.Entity, __instance)) state.Commit();
     }
 
     private static Exception? EndTransfer(Exception? __exception, Transfer? __state)
     {
         if (__state is null) return __exception;
-        try
-        {
-            // Update even when native stream synchronization is throttled. A later
-            // call must read the previous pour's mixture, not its original concentration.
-            Commit(__state);
-            return __exception;
-        }
+        // Stream notifications are throttled. Commit even if Changed was skipped.
+        try { __state.Commit(); return __exception; }
         finally { active = __state.Previous; }
     }
 
     public void Dispose()
     {
-        if (!attached || --owners != 0) return;
-        harmony?.UnpatchAll(PatchId); harmony = null; binding = null;
+        foreach (var binding in attached)
+        {
+            if (--binding.Owners != 0) continue;
+            binding.Harmony.UnpatchAll(binding.Harmony.Id);
+            bindings.Remove(binding.Type);
+        }
+        attached.Clear();
     }
 }
