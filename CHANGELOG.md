@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.22 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.23 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.23 — 2026-12-16
+
+**中文**
+- 修复家庭工坊发酵筒仓无法连续加水的问题。木槽、石制踩果池和发酵筒仓按实际入水量混合水质，支持手动倒水、自动注水和接雨。
+- 原版容器和自定义储水设备共用水质转移逻辑。附属模组可调用 `TryPrepareWaterTransferV1` 计算接收量和混合结果。
+
+**English**
+- Fixed repeated pours into Cottage Industry fermentation silos. Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain.
+- Native containers and custom reservoirs share water transfer logic. Addons can use `TryPrepareWaterTransferV1` to calculate the accepted amount and resulting mixture.
 
 ## 1.0.22 — 2026-12-15
 

@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.22** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.23** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.22.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.22.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.23.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.23.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -14,14 +14,14 @@ Install the optional `seraphstatushud-1.0.0.zip` (Seraph Status HUD) on the clie
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.22 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Seraph 1.0.23 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
 | QP Chisel Tools 1.17.9 | Planing | Each hand planer or mega pantograph stroke counts as one work action. |
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
 | Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
-| Cottage Industry 1.4.1 | Water treatment | Tracks water quantity and quality transfers in vats. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
+| Cottage Industry 1.4.1 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Herbal Infusions 1.32.4 / 1.34.0 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
 | Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
