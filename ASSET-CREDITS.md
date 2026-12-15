@@ -2,12 +2,6 @@
 
 Project code and project-created assets are copyright HansJack under the MIT License in LICENSE, except where stated below. Project MIT does not relicense third-party assets. Mod authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2 and KitamuraEri.
 
-## Status icons
-
-- icons/status/ch4Ver/: artwork by ch4Ver, MIT licensed. Packaged copies are in assets/vsslssmod/textures/gui/status/ch4ver/. Full terms: THIRD-PARTY-NOTICES/Status-Icons-MIT.txt.
-- icons/status/HansJack/: artwork by HansJack, including anemia, bone weakness, ketosis and dark adaptation, CC0. Packaged copies and derivatives are in assets/vsslssmod/textures/gui/status/hansjack/. Full terms: THIRD-PARTY-NOTICES/CC0-1.0.txt.
-- Each packaged author directory contains COPYRIGHT.txt and attribution.json with per-file author, source, license, dimensions and hashes. Original source artwork remains in the corresponding author directory under icons/status in the repository.
-
 ## Models
 
 - Hand pump Blockbench model geometry, construction stages and component item shapes are by KitamuraEri (喜多村樱璃Eri). The handle and piston animation is by HansJack. The in-game materials reference Vintage Story textures from the installed game.

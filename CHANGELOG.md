@@ -1,6 +1,20 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.21 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.22 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.22 — 2026-12-15
+
+**中文**
+- 修复失血时血液废物未同步减少的问题。部分失血会按失去的血液比例带走乳酸和血液废物，完全失血后不会在同一结算周期重新生成血液废物。
+- 右上角的状态图标移至可选客户端模组 Seraph Status HUD 1.0.0（`seraphstatushud`），移除旧图标的红色外框，保留图标自带的警示标记、悬停提示和小地图避让。图标较多时，HUD 会调整列数、位置和尺寸，尽量同时显示全部生效状态。未安装时，生命条、人体图和角色面板仍可正常使用。
+- 新增茶饮提神图标。悬停可查看茶饮对困倦视效的缓解幅度，入睡或效果结束后图标消失。
+- 搭配 Herbal Infusions 1.47.0 时，Seraph Status HUD 还会显示 26 种原料、陈酿和聚饮效果，以及醉酒和深度醉酒两种状态。
+
+**English**
+- Fixed blood waste failing to follow blood loss. Lactate and blood waste now leave in proportion to lost blood, and complete blood loss cannot recreate waste during the same settlement step.
+- Moved the upper-right status icons to Seraph Status HUD 1.0.0 (`seraphstatushud`), an optional client mod. Removed the red frames from existing icons. Warning symbols, tooltips and minimap avoidance remain. The HUD adjusts the columns, position and icon size to fit all active effects when space is limited. Gauges, the body diagram and the character panel still work without it.
+- Added a tea alertness icon. Hover to see how much tea reduces the visual effects of drowsiness. The icon disappears when you fall asleep or the effect wears off.
+- With Herbal Infusions 1.47.0 installed, Seraph Status HUD also displays 26 ingredient, barrel-aging and shared drinking effects, plus two stages of intoxication.
 
 ## 1.0.21 — 2026-12-15
 

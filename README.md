@@ -1,18 +1,20 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.21**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.22**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
 
 [English](README_en.md) · [更新日志 / Changelog](CHANGELOG.md) · [API 文档](API.md)
 
 ## 安装
 
-将主包 `vsslssmod-1.0.21.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.21.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
+将主包 `vsslssmod-1.0.22.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.22.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
 
 Seraph 可独立运行，不要求安装其他玩法模组。唯一必需依赖是 Vintage Story 1.22.x。VSImGui 仅供可选调试包使用，不是主模组的依赖。
 
+客户端安装可选的 `seraphstatushud-1.0.0.zip`（Seraph Status HUD）后，右上角会显示出血、困倦、暗适应、茶饮提神等状态图标。未安装时，生命条、人体图和角色面板仍可正常使用。
+
 ## 兼容性
 
-以下模组均为可选项。Seraph 1.0.21 在 Vintage Story 1.22.7 上通过了表中标明版本的 Butchering、Cottage Industry、Herbal Infusions、Real Smoke 和 Smoke and Scent 接口测试。测试只覆盖指定功能，完整整合包仍需游戏内验证。
+以下模组均为可选项。Seraph 1.0.22 在 Vintage Story 1.22.7 上通过了表中标明版本的 Butchering、Cottage Industry、Herbal Infusions、Real Smoke 和 Smoke and Scent 接口测试。测试只覆盖指定功能，完整整合包仍需游戏内验证。
 
 | 模组 | 联动或状态 | 说明 |
 | --- | --- | --- |

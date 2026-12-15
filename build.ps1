@@ -94,7 +94,7 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine')) {
+    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
@@ -217,7 +217,7 @@ try {
     # Credits are legal notices, not player documentation. Ship a text copy;
     # README and Markdown documentation remain in the source repository.
     Copy-RequiredFile (Join-Path $root 'ASSET-CREDITS.md') $mainStage 'THIRD-PARTY-NOTICES/ASSET-CREDITS.txt'
-    $legalNotices = @('ProspectTogether-MIT.txt', 'Authorized-Models.txt', 'Status-Icons-MIT.txt', 'CC0-1.0.txt')
+    $legalNotices = @('ProspectTogether-MIT.txt', 'Authorized-Models.txt')
     foreach ($notice in $legalNotices) {
         Copy-RequiredFile (Join-Path $root "THIRD-PARTY-NOTICES/$notice") $mainStage "THIRD-PARTY-NOTICES/$notice"
     }
@@ -308,28 +308,6 @@ try {
         'assets/game/lang/en.json',
         'assets/game/lang/zh-cn.json',
         'assets/vsslssmod/config/foods.json',
-        'assets/vsslssmod/textures/gui/status/ch4ver/blood-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/sleep-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/defecation-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/bcomplex-deficiency-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/vitamina-deficiency-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/vitaminc-deficiency-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/bloodtoxicity-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/bug-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/soiled-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/cold.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/dehydration-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/dysentery-icon.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/hot.png',
-        'assets/vsslssmod/textures/gui/status/hansjack/ketosis.png',
-        'assets/vsslssmod/textures/gui/status/hansjack/bone-weakness.png',
-        'assets/vsslssmod/textures/gui/status/hansjack/anemia.png',
-        'assets/vsslssmod/textures/gui/status/ch4ver/COPYRIGHT.txt',
-        'assets/vsslssmod/textures/gui/status/ch4ver/attribution.json',
-        'assets/vsslssmod/textures/gui/status/hansjack/dark-adaptation-close.png',
-        'assets/vsslssmod/textures/gui/status/hansjack/dark-adaptation-open.png',
-        'assets/vsslssmod/textures/gui/status/hansjack/COPYRIGHT.txt',
-        'assets/vsslssmod/textures/gui/status/hansjack/attribution.json',
 
         'assets/vsslssmod/itemtypes/manure.json',
         'assets/vsslssmod/itemtypes/manureslurryportion.json',

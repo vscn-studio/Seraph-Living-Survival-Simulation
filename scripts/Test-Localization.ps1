@@ -75,7 +75,7 @@ foreach ($domain in @('vsslssmod', 'vsslssmoddebug', 'game')) {
             $key = 'recovery-stage-' + $stage.Trim().ToLowerInvariant()
             if (-not $english.ContainsKey($key)) { throw "Missing dynamic recovery key: $key" }
         }
-        $statusSource = [IO.File]::ReadAllText((Join-Path $workspacePath 'src/Seraph/Client/StatusIconsHud.cs'))
+        $statusSource = [IO.File]::ReadAllText((Join-Path $workspacePath 'src/Seraph/Client/StatusIconPublisher.cs'))
         $statusKeys = [regex]::Match($statusSource, '(?s)string\[\]\s+IconKeys\s*=\s*\[(.*?)\];')
         if (-not $statusKeys.Success) { throw 'Status icon keys could not be enumerated.' }
         foreach ($member in [regex]::Matches($statusKeys.Groups[1].Value, '"([a-z-]+)"')) {

@@ -1,4 +1,3 @@
-using Cairo;
 using Seraph.Network;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -6,8 +5,9 @@ using Vintagestory.API.Config;
 namespace Seraph.Client;
 
 /// <summary>Read-only server projection, available without the optional ImGui integration.</summary>
-internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, Func<int>? darkStage = null) : HudElement(api)
+internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, Func<int>? darkStage = null) : HudElement(api)
 {
+    private readonly StatusIconPublisher statusIcons = new(api);
     private BodyStatusHud? bodyHud;
     private BodyStatusHud BodyHud => bodyHud ??= new(capi);
     private readonly SlowCallbackProbe updateProbe = new("client.survival-hud.update", 50);
@@ -42,11 +42,11 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
     {
         using var timing = updateProbe?.Measure(capi);
         current = snapshot; isStale = stale;
+        statusIcons.Update(stale ? null : snapshot, darkStage?.Invoke() ?? 0);
         BodyHud.Update(snapshot, stale);
         if (snapshot is null) { NativeHudReplacement.Active = false; actionView.Reset(); actionRing.ClearText(); TryClose(); return; }
         if (SingleComposer is null)
         {
-            ComposeStatusIcons();
             var bars = capi.Gui.CreateCompo("vsslssmod-life-bars",
                 ElementBounds.Fixed(EnumDialogArea.CenterBottom, 0, 0, 850, 140).WithFixedAlignmentOffset(0, 5));
             double[][] colors = [GuiStyle.HealthBarColor, [0.15, 0.6, 0.95], GuiStyle.OxygenBarColor,
@@ -58,7 +58,7 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
                 if (i % 2 == 0) bars.AddStatbar(barBounds, colors[i], "bar" + i);
                 else bars.AddInvStatbar(barBounds, colors[i], "bar" + i);
             }
-            Composers["bars"] = bars.Compose();
+            SingleComposer = bars.Compose();
             for (var i = 0; i < GaugeKeys.Length; i++)
             {
                 var n = i;
@@ -68,7 +68,6 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
                 bar.SetLineInterval(GaugeKeys[i] switch { "health" => 1, "oxygen" => 1000, "bowel" => 1000, "hydration" => 1000, _ => 0.1f });
             }
         }
-        RefreshStatusIcons();
         for (var i = 0; i < 6; i++)
         {
             var key = GaugeKeys[i];
@@ -89,21 +88,21 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
             var next = (value, maximum, tooltip);
             if (barValues[i] == next) continue;
             barValues[i] = next;
-            Composers["bars"].GetStatbar("bar" + i).SetValues(value, 0, maximum);
+            SingleComposer.GetStatbar("bar" + i).SetValues(value, 0, maximum);
         }
         if (!IsOpened()) TryOpen();
         NativeHudReplacement.Active = NativeHudReplacement.Available && IsOpened() && !stale
             && new[] { "health", "oxygen" }.All(key => snapshot.Gauges.Any(g => g.Key == key && g.Available
                 && double.IsFinite(g.Value) && double.IsFinite(g.Maximum) && g.Maximum > 0 && g.Maximum <= float.MaxValue));
-        Composers["bars"].Enabled = NativeHudReplacement.Active;
+        SingleComposer.Enabled = NativeHudReplacement.Active;
     }
 
     public override void OnRenderGUI(float deltaTime)
     {
-        PositionStatusIcons(deltaTime);
+        var valid = !isStale && (fresh?.Invoke() ?? true);
+        statusIcons.Update(valid ? current : null, darkStage?.Invoke() ?? 0);
         base.OnRenderGUI(deltaTime);
-        RenderDarkAdaptationSparkles(deltaTime);
-        actionView.Update(current, pressure, deltaTime, capi.World.Player?.Entity.Alive == true && !isStale && (fresh?.Invoke() ?? true), capi.IsGamePaused);
+        actionView.Update(current, pressure, deltaTime, capi.World.Player?.Entity.Alive == true && valid, capi.IsGamePaused);
         if (!actionView.Visible) { actionRing.ClearText(); return; }
         var key = actionView.Action switch {
             "drink" or "defecate" or "clean" or "clean-body" or "clean-wound" or "bathe" or "bathe-wound" or "well-bucket-raise" or "pressure" => actionView.Action,
@@ -116,5 +115,11 @@ internal sealed partial class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh 
         actionRing.Render(actionView, label);
     }
 
-    public override void Dispose() { ReleaseStatusArt(); bodyHud?.Dispose(); actionRing.Dispose(); base.Dispose(); }
+    public override void OnGuiClosed()
+    {
+        statusIcons.Update(null, 0);
+        base.OnGuiClosed();
+    }
+
+    public override void Dispose() { statusIcons.Update(null, 0); bodyHud?.Dispose(); actionRing.Dispose(); base.Dispose(); }
 }

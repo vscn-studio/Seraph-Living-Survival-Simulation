@@ -157,6 +157,14 @@ public static class BloodCirculation
         var glycogen = Math.Min(body.GlycogenEnergyKJ, energy);
         var reserves = (double[])state.Nutrition.Reserve.Clone();
         waste += regen * .17 * 3.5 * .5 * 1.3 + (glycogen * .1 + (energy - glycogen) * .3) / 4.184 * 1.3;
+        // A completely emptied circulation cannot retain newly produced solutes.
+        // Without this guard, metabolism and wound repair could recreate blood
+        // waste after the same step had removed the entire blood volume.
+        if (body.BloodVolumeL(profile) <= 1e-9)
+        {
+            lactate = 0;
+            waste = 0;
+        }
         var next = state with { Nutrition = DietaryMetabolism.SpendProtein(state.Nutrition with { Reserve = reserves }, regen * .17), Blood = new() {
             LactateG = lactate, WasteMl = Math.Min(1e9, waste),
             Toxicity = Math.Clamp((waste / WasteCapacityMl(body, profile) - .4) / .45, 0, 1),

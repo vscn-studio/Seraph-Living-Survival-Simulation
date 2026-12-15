@@ -21,6 +21,13 @@ internal static class CirculationChecks
         var loss = BloodCirculation.Settle(charged with { Blood = new() { LactateG = 10, WasteMl = 100 } }, body, body, p,
             new() { WholeBloodLossL = p.ReferenceBloodVolumeL / 2 }, 0, 8, 0, false);
         Near(5, loss.State.Blood.LactateG); Near(50, loss.State.Blood.WasteMl);
+        var emptyBody = body with { BodyWaterL = 0, PlasmaWaterL = 0, RbcVolumeL = 0 };
+        var empty = BloodCirculation.Settle(frame with { Blood = new() { LactateG = 10, WasteMl = 100 } }, body, emptyBody, p,
+            new() { WholeBloodLossL = p.ReferenceBloodVolumeL }, 0, 8, 0, false);
+        Near(0, empty.State.Blood.LactateG); Near(0, empty.State.Blood.WasteMl);
+        var emptyWithProduction = BloodCirculation.Settle(frame with { Blood = new() { WasteMl = 100 } }, body, emptyBody, p,
+            new() { WholeBloodLossL = p.ReferenceBloodVolumeL, GlycogenConsumedKJ = 4.184 }, 0, 8, 0, false);
+        Near(0, emptyWithProduction.State.Blood.WasteMl);
         if (full.State.Blood.Toxicity <= 0 || ImmuneSystem.Effective(full.State) >= ImmuneSystem.Effective(frame)) throw new Exception("Blood toxins have no immune effect.");
         var loaded = frame with { Blood = new() { WasteMl = BloodCirculation.WasteCapacityMl(body, p) * .6 } };
         CirculationResult Rest(bool asleep, double quality, double room = 400) =>
