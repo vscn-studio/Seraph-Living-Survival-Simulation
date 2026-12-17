@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.23**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.24**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
 
 [English](README_en.md) · [更新日志 / Changelog](CHANGELOG.md) · [API 文档](API.md)
 
 ## 安装
 
-将主包 `vsslssmod-1.0.23.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.23.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
+将主包 `vsslssmod-1.0.24.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.24.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
 
 Seraph 可独立运行，不要求安装其他玩法模组。唯一必需依赖是 Vintage Story 1.22.x。VSImGui 仅供可选调试包使用，不是主模组的依赖。
 

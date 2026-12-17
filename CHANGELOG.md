@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.23 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.24 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.24 — 2026-12-17
+
+**中文**
+- 优化 Real Smoke 烟气和水污染共用的植被缓存。缓存满时按调查顺序淘汰旧记录，减少主线程开销，保留原有吸收率和刷新间隔。
+
+**English**
+- The vegetation cache shared by Real Smoke gas transport and water pollution now evicts the oldest survey in constant time. Absorption rates and refresh intervals are unchanged.
 
 ## 1.0.23 — 2026-12-16
 

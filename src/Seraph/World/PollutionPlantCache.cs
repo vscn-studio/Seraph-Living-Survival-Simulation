@@ -12,7 +12,8 @@ internal sealed class PollutionPlantCache(System.Func<BlockPos, Block?> read)
     { internal BlockPos Pos => new(X, Y, Z, D); }
     private sealed class Job(Key origin, long at)
     {
-        internal readonly Key Origin = origin;
+        internal readonly LinkedListNode<Key> Entry = new(origin);
+        internal Key Origin => Entry.Value;
         internal readonly long At = at;
         internal readonly Queue<Key> Pending = new([origin]);
         internal readonly HashSet<Key> Seen = [origin];
@@ -21,6 +22,9 @@ internal sealed class PollutionPlantCache(System.Func<BlockPos, Block?> read)
         internal Contact Previous;
     }
     private readonly Dictionary<Key, Job> cache = [];
+    // Surveys use the world's elapsed clock. Refresh moves an entry to the back,
+    // while cache hits keep the original survey age. No stale nodes accumulate.
+    private readonly LinkedList<Key> byAge = new();
     private readonly Dictionary<Block, PollutionPlant> types = [];
     private readonly Queue<Job> jobs = [];
     internal Contact At(BlockPos pos, long now, bool water = false)
@@ -31,8 +35,15 @@ internal sealed class PollutionPlantCache(System.Func<BlockPos, Block?> read)
         if (job is null || job.Complete && now - job.At > 10000)
         {
             if (jobs.Count >= 128) return result;
-            if (cache.Count >= 2048 && job is null) cache.Remove(cache.MinBy(p => p.Value.At).Key);
-            cache[key] = job = new(key, now) { Previous = result }; jobs.Enqueue(job);
+            if (job is not null) byAge.Remove(job.Entry);
+            else if (cache.Count >= 2048)
+            {
+                cache.Remove(byAge.First!.Value);
+                byAge.RemoveFirst();
+            }
+            cache[key] = job = new(key, now) { Previous = result };
+            byAge.AddLast(job.Entry);
+            jobs.Enqueue(job);
         }
         return result;
     }
@@ -67,7 +78,13 @@ internal sealed class PollutionPlantCache(System.Func<BlockPos, Block?> read)
     }
     internal void Invalidate(BlockPos pos)
     {
-        foreach (var key in cache.Keys.Where(p => p.D == pos.dimension && Math.Abs(p.X - pos.X) <= 4
-            && Math.Abs(p.Y - pos.Y) <= 2 && Math.Abs(p.Z - pos.Z) <= 4).ToArray()) cache.Remove(key);
+        // Dictionary.Remove is safe during enumeration on .NET 10.
+        foreach (var (key, job) in cache)
+        {
+            if (key.D != pos.dimension || Math.Abs(key.X - pos.X) > 4
+                || Math.Abs(key.Y - pos.Y) > 2 || Math.Abs(key.Z - pos.Z) > 4) continue;
+            cache.Remove(key);
+            byAge.Remove(job.Entry);
+        }
     }
 }

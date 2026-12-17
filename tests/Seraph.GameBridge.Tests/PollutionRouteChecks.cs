@@ -91,6 +91,45 @@ internal static class PollutionRouteChecks
         Check(reads == beforePlantQueries, "Gas queries scanned plants synchronously.");
         plants.At(origin, 20000);
         Check(plants.At(origin, 20001).Active > 0, "Refreshing a survey discarded its last complete result.");
+        // One null block read per survey makes hits and evictions observable.
+        int surveys = 0;
+        var full = new PollutionPlantCache(_ => { surveys++; return null; });
+        var clock = new Stopwatch();
+        bool Survey(int index, long now)
+        {
+            int before = surveys;
+            full.At(new BlockPos(index * 10, 8, 0, 0), now);
+            full.Advance(now, 4, clock);
+            return surveys != before;
+        }
+        for (int i = 0; i < 2048; i++) Check(Survey(i, i), "New plant survey was skipped.");
+        Check(!Survey(0, 2048) && Survey(2048, 2049) && Survey(0, 2050),
+            "Cache hits changed the eviction order or capacity exceeded 2048.");
+        Check(Survey(2, 10003) && !Survey(3, 10003), "Plant refresh must respect the ten-second boundary.");
+        Check(Survey(2049, 10003) && Survey(3, 10003) && !Survey(2, 10003),
+            "A refreshed plant survey retained its old eviction position.");
+        int invalidatedReads = 0;
+        var invalidated = new PollutionPlantCache(_ => { invalidatedReads++; return null; });
+        for (int i = 0; i < 2048; i++) SurveyFor(invalidated, i, i, clock);
+        invalidated.Invalidate(new BlockPos(0, 8, 0, 0));
+        Check(CacheCount(invalidated) == 2047
+            && SurveyFor(invalidated, 2048, 2048, clock) && CacheCount(invalidated) == 2048
+            && SurveyFor(invalidated, 2049, 2049, clock) && CacheCount(invalidated) == 2048
+            && SurveyFor(invalidated, 0, 2050, clock) && CacheCount(invalidated) == 2048
+            && SurveyFor(invalidated, 1, 2051, clock),
+            "Invalidation and FIFO eviction must stay bounded without stale nodes.");
+
+        bool SurveyFor(PollutionPlantCache cache, int index, long now, Stopwatch watch)
+        {
+            int before = invalidatedReads;
+            cache.At(new BlockPos(index * 10, 8, 0, 0), now);
+            cache.Advance(now, 4, watch);
+            return invalidatedReads > before;
+        }
+        static int CacheCount(PollutionPlantCache cache) =>
+            ((System.Collections.IDictionary)typeof(PollutionPlantCache)
+                .GetField("cache", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .GetValue(cache)!).Count;
         var aquatic = new PollutionPlantCache(p => p.X == 2 ? reed : p.X == 1 ? stone : water);
         aquatic.At(origin, 0, true); PlantsSettle(aquatic);
         Check(aquatic.At(origin, 1, true).Aquatic == 0, "Water plants filtered through a stone divider.");
