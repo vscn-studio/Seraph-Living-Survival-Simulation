@@ -226,11 +226,11 @@ public sealed class FoodCatalog
         dose.SaltG = addedSalt;
         dose.Known[4] = true;
         // Normalize rounded/custom compositions to physical dry mass before splitting indigestible matter.
-        var dry = Math.Max(0, mass - dose.WaterL * 1000);
-        var macro = dose.Nutrients.Take(4).Sum();
+        var dry = Math.Max(0, mass - dose.WaterL * 1000 - dose.AlcoholG);
+        var macro = NutritionState.QueuedFoodMassG(dose.Nutrients);
         var macroScale = macro > dry && macro > 0 ? dry / macro : 1;
         for (var i = 0; i < 4; i++) dose.Nutrients[i] *= macroScale;
-        var indigestible = Math.Max(0, dry - dose.Nutrients.Take(3).Sum() - dose.AlcoholG);
+        var indigestible = Math.Max(0, dry - dose.Nutrients.Take(3).Sum());
         dose.Nutrients[3] = Math.Min(indigestible, dose.Nutrients[3]);
         dose.WasteG = indigestible - dose.Nutrients[3];
         dose.EnergyKJ = dose.Nutrients[0] * DietaryMetabolism.CarbKJPerG + dose.Nutrients[1] * DietaryMetabolism.ProteinKJPerG
@@ -354,6 +354,8 @@ public sealed class FoodCatalog
         // TransitionLevel is the spoiled fraction: retain the remaining freshness
         // share of modeled nutrients and energy while preserving physical mass/water.
         var retention = 1 - dose.Spoilage;
+        // Spoiled solids still occupy space until they pass as residue.
+        dose.WasteG += NutritionState.QueuedFoodMassG(dose.Nutrients) * dose.Spoilage;
         dose.EnergyKJ *= retention;
         for (var i = 0; i < dose.Nutrients.Length; i++) dose.Nutrients[i] *= retention;
     }
@@ -478,9 +480,11 @@ internal sealed partial class ServerCoordinator
             actual.Nutrients[Nutrients.IndexOf("electrolytes")]);
         var pending = (double[])old.Pending.Clone(); var known = (bool[])old.Known.Clone();
         for (var i = 0; i < pending.Length; i++) { pending[i] += actual.Nutrients[i]; known[i] |= actual.Known[i]; }
-        var nutrition = old with { Pending = pending, Known = known, GutMassG = old.GutMassG + actual.MassG,
-            StomachWasteG = old.StomachWasteG + actual.WasteG,
-            GutFoodWaterG = old.GutFoodWaterG + Math.Min(actual.MassG, actual.WaterL * 1000),
+        var waste = old.StomachWasteG + actual.WasteG;
+        var foodWater = old.GutFoodWaterG + Math.Min(actual.MassG, actual.WaterL * 1000);
+        var nutrition = old with { Pending = pending, Known = known,
+            GutMassG = NutritionState.QueuedFoodMassG(pending, waste, foodWater),
+            StomachWasteG = waste, GutFoodWaterG = foodWater,
             TotalFoodG = old.TotalFoodG + actual.MassG, LastFood = dose.Code,
             UnmappedPortions = old.UnmappedPortions + (dose.HasUnmapped ? 1 : 0) };
         if (nutrition.Validate() is { } error) { SetFault(s, SessionFaultKind.PhysiologyStepRejected, error); return; }

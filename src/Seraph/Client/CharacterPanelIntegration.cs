@@ -189,6 +189,7 @@ internal sealed partial class CharacterPanelIntegration : IDisposable
             composer.BeginChildElements(background);
             compose(composer, background, width, innerHeight);
             ((GuiDialog)dialog).Composers[key] = composer.EndChildElements().Compose();
+            if (key == DetailsKey(Panel.DiseaseRecovery)) InitializeImmuneScroll(composer);
         }
 
         void CreateMetricPanel(Panel panel, string title, double left, double y, double width, double panelHeight)

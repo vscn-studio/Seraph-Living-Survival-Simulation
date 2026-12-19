@@ -58,7 +58,7 @@ foreach ($domain in @('vsslssmod', 'vsslssmoddebug', 'game')) {
         $panel = [IO.File]::ReadAllText((Join-Path $workspacePath 'src/Seraph/Client/CharacterMetricsPanel.cs'))
         foreach ($array in [regex]::Matches($panel, '(?s)string\[\]\s+\w+Keys\s*=\s*\[(.*?)\];')) {
             foreach ($member in [regex]::Matches($array.Groups[1].Value, '"([a-z]+)"')) {
-                foreach ($prefix in @('metric-', 'metric-help-')) {
+                foreach ($prefix in @('metric-', 'metric-help-', 'panel-tip-')) {
                     $key = $prefix + $member.Groups[1].Value
                     if (-not $english.ContainsKey($key)) { throw "Missing dynamic panel key: $key" }
                 }

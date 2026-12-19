@@ -8,7 +8,6 @@ internal sealed partial class CharacterPanelIntegration
 {
     private const int MaximumImmuneRows = 80;
     private int diseaseVisibleRows = 1;
-    private int immuneContentRows = -1;
     private int composedImmuneRows;
     private double immuneScrollOffset;
     private ElementBounds? immuneContent;
@@ -43,18 +42,23 @@ internal sealed partial class CharacterPanelIntegration
     private void ComposeImmuneSystem(GuiComposer composer, double width, double height)
     {
         var visibleHeight = height - DetailsTop - DetailsBottom;
-        var contentWidth = width - 22;
+        // A row count or GUI scale change rebuilds this composer. Omit the
+        // scrollbar entirely when it would only paint an empty native track.
+        composedImmuneRows = Math.Max(1, DiseaseRows().Length);
+        var diseaseTop = ImmuneSummaryHeight(EnvironmentLineHeight());
+        var total = diseaseTop + (1 + composedImmuneRows) * MetricRowHeight();
+        var overflow = total - visibleHeight;
+        var scale = Math.Max(.1f, RuntimeEnv.GUIScale);
+        var scrollable = overflow * scale > .5;
+        var contentWidth = scrollable ? width - 22 : width;
         immuneClip = ElementBounds.Fixed(0, DetailsTop, contentWidth, visibleHeight);
-        immuneContent = ElementBounds.Fixed(0, 0, contentWidth, visibleHeight);
-        immuneContentRows = -1;
+        immuneContent = ElementBounds.Fixed(0, 0, contentWidth, total);
         composer.BeginClip(immuneClip).BeginChildElements(immuneContent);
         ComposeMetricGrid(composer, contentWidth, Panel.DiseaseRecovery, 0);
-        var diseaseTop = ImmuneSummaryHeight(EnvironmentLineHeight());
         composer.AddDynamicText(Lang.Get("vsslssmod:immune-disease-list"), AddedPanelFont(),
             ElementBounds.Fixed(0, diseaseTop, contentWidth, MetricRowHeight()), "immune-disease-title");
         // Row-count changes already trigger composition; do not allocate eighty
         // Cairo text/hover elements when the player has only one visible row.
-        composedImmuneRows = Math.Max(1, DiseaseRows().Length);
         for (var i = 0; i < composedImmuneRows; i++)
         {
             var id = "immune-disease-" + i;
@@ -64,11 +68,14 @@ internal sealed partial class CharacterPanelIntegration
             composer.AddCharacterPanelHoverText("", AddedPanelFont(), TooltipText.PanelWidth, bounds.FlatCopy(), id + "-help");
         }
         composer.EndChildElements().EndClip();
+        if (!scrollable) { immuneScrollOffset = 0; return; }
         var content = immuneContent;
+        var offset = Math.Clamp(immuneScrollOffset, 0, overflow);
         composer.AddVerticalScrollbar(value => {
-            immuneScrollOffset = value / Math.Max(.1, RuntimeEnv.GUIScale);
+            immuneScrollOffset = value / scale;
             PositionImmuneContent(content, immuneScrollOffset);
         }, ElementBounds.Fixed(width - 16, DetailsTop, 16, visibleHeight), "immune-scroll");
+        immuneScrollOffset = offset;
     }
 
     internal static void PositionImmuneContent(ElementBounds content, double unscaledOffset)
@@ -91,17 +98,15 @@ internal sealed partial class CharacterPanelIntegration
             SetFittedValue(composer, id, text);
             SetPanelHoverText(composer, id + "-help", disease?.Detail ?? "");
         }
-        var count = Math.Max(1, diseases.Length);
-        if (count == immuneContentRows || immuneContent is null || immuneClip is null) return;
-        immuneContentRows = count;
-        var total = ImmuneSummaryHeight(EnvironmentLineHeight()) + (1 + count) * MetricRowHeight();
-        immuneContent.fixedHeight = total;
-        var visible = immuneClip.fixedHeight;
-        immuneScrollOffset = Math.Clamp(immuneScrollOffset, 0, Math.Max(0, total - visible));
-        var scrollbar = composer.GetScrollbar("immune-scroll");
+    }
+
+    private void InitializeImmuneScroll(GuiComposer composer)
+    {
+        if (composer.GetElement("immune-scroll") is not GuiElementScrollbar scrollbar
+            || immuneContent is null || immuneClip is null) return;
         var scale = RuntimeEnv.GUIScale;
         var offset = immuneScrollOffset;
-        scrollbar.SetHeights((float)(visible * scale), (float)(total * scale));
+        scrollbar.SetHeights((float)(immuneClip.fixedHeight * scale), (float)(immuneContent.fixedHeight * scale));
         scrollbar.CurrentYPosition = (float)(offset * scale);
         immuneScrollOffset = offset;
         PositionImmuneContent(immuneContent, offset);

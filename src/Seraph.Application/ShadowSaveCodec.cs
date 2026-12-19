@@ -94,6 +94,14 @@ public static class ShadowSaveCodec
     private static ShadowSave MigrateNutrition(ShadowSave save)
     {
         var diet = save.Framework.Nutrition;
+        // Older saves retained absorbed alcohol and lost nutrients as undigestible excess.
+        // Trim only that excess, even when the rest of the meal is still digesting.
+        var queued = NutritionState.QueuedFoodMassG(diet.Pending, diet.StomachWasteG, diet.GutFoodWaterG);
+        if (diet.GutMassG > queued)
+        {
+            diet = diet with { GutMassG = queued };
+            save = save with { Framework = save.Framework with { Nutrition = diet } };
+        }
         if (diet.CalibrationVersion >= 2) return save;
         var reserve = (double[])diet.Reserve.Clone();
         var pending = (double[])diet.Pending.Clone();

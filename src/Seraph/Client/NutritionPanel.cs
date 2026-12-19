@@ -12,6 +12,7 @@ internal sealed partial class CharacterPanelIntegration
     private readonly Dictionary<int, (string Text, double Value, double Maximum)> nutritionCache = [];
     private readonly Dictionary<int, string> nutrientHoverCache = [];
     private string? lastGutVisual;
+    private static readonly string[] EnergyStoreKeys = ["glycogen", "fatenergy", "gutenergy"];
     private static readonly NutrientDefinition[] DisplayNutrients = Nutrients.All
         .Where(n => n.Id is not ("carbohydrate" or "protein" or "fat" or "fiber" or "d" or "k" or "zinc"))
         .Select(n => n.Id == "iron" ? new NutrientDefinition("ironzinc", "%", n.DailyBudget, n.Color) : n).ToArray();
@@ -32,22 +33,20 @@ internal sealed partial class CharacterPanelIntegration
     }
     private void ComposeNutritionDetails(GuiComposer composer, double width, double nutrientTop)
     {
-        string[] energyKeys = ["glycogen", "fatenergy", "gutenergy"];
         var rowHeight = MetricRowHeight();
         var fontSize = (float)AddedPanelFont().UnscaledFontsize;
-        for (var i = 0; i < energyKeys.Length; i++)
+        for (var i = 0; i < EnergyStoreKeys.Length; i++)
         {
-            var position = i;
-            AddMetricRow(composer, "energy-" + i, LocalizedText.Get("vsslssmod:metric-" + energyKeys[i]),
-                LocalizedText.Get("vsslssmod:metric-help-" + energyKeys[i]), 0, nutrientTop + position * rowHeight,
+            AddMetricRow(composer, "energy-" + i, LocalizedText.Get("vsslssmod:metric-" + EnergyStoreKeys[i]),
+                "", 0, nutrientTop + i * rowHeight,
                 width, Math.Min(126, width * .5), rowHeight, fontSize,
                 Color(i == 0 ? "#e4b744" : "#80ac56"), true);
         }
         for (var i = 0; i < DisplayNutrients.Length; i++)
         {
             var n = DisplayNutrients[i];
-            var position = energyKeys.Length + i;
-            AddMetricRow(composer, "nutrient-" + i, LocalizedText.Get("vsslssmod:nutrient-short-" + n.Id), NutrientHelp(i),
+            var position = EnergyStoreKeys.Length + i;
+            AddMetricRow(composer, "nutrient-" + i, LocalizedText.Get("vsslssmod:nutrient-short-" + n.Id), "",
                 0, nutrientTop + position * rowHeight, width,
                 Math.Min(116, width * .48), rowHeight, fontSize, Color(n.Color), true);
         }
@@ -72,14 +71,14 @@ internal sealed partial class CharacterPanelIntegration
         return minerals.Length == 2 && minerals.All(n => n.Available)
             ? minerals.MinBy(n => n.Value / Math.Max(1, n.Maximum)) : null;
     }
-    private string NutrientHelp(int index)
+    private string NutrientHelp(int index, NutrientGauge? gauge, string text)
     {
         var def = DisplayNutrients[index];
-        var gauge = DisplayNutrient(index);
         if (!bridge.HasFreshSnapshot) return bridge.PanelSnapshot is null ? bridge.ConnectionMessage : Lang.Get("vsslssmod:client-panel-last");
         return gauge is { Available: true }
-            ? LocalizedText.Get("vsslssmod:nutrition-stage-" + ((NutrientStage)gauge.Stage).ToString().ToLowerInvariant())
-                + "\n" + LocalizedText.Get("vsslssmod:nutrition-effect-" + def.Id)
+            ? LocalizedText.Get("vsslssmod:nutrient-short-" + def.Id) + " " + text + " · "
+                + LocalizedText.Get("vsslssmod:nutrition-stage-" + ((NutrientStage)gauge.Stage).ToString().ToLowerInvariant())
+                + "\n" + LocalizedText.Get("vsslssmod:panel-tip-" + def.Id)
             : Lang.Get("vsslssmod:metric-unavailable");
     }
     private void RefreshNutrition(GuiComposer model, GuiComposer composer)
@@ -93,7 +92,7 @@ internal sealed partial class CharacterPanelIntegration
             : string.Join("\n", StomachContents(snapshot).Select(c => Lang.Get("vsslssmod:gut-content-line",
                 LocalizedText.Get("vsslssmod:" + (c.Key == "water" ? "gut-water" : c.Key == "residue" ? "gut-residue" : "nutrient-short-" + c.Key)),
                 N(c.Grams), "g"))));
-        for (var i = 0; i < 3; i++)
+        for (var i = 0; i < EnergyStoreKeys.Length; i++)
         {
             var value = snapshot is null ? 0 : i switch { 0 => snapshot.GlycogenEnergyKJ, 1 => snapshot.FatEnergyKJ, _ => snapshot.GutEnergyKJ };
             var max = snapshot is null ? 1 : i switch { 0 => snapshot.GlycogenCapacityKJ, 1 => snapshot.FatCapacityKJ, _ => snapshot.GutEnergyMaximumKJ };
@@ -105,6 +104,9 @@ internal sealed partial class CharacterPanelIntegration
             if (!nutritionCache.TryGetValue(-i - 1, out var previous) || previous != (text, value, max))
             {
                 SetFittedValue(composer, "energy-" + i + "-value", text);
+                var key = EnergyStoreKeys[i];
+                SetPanelHoverText(composer, "energy-" + i + "-help", LocalizedText.Get("vsslssmod:metric-" + key)
+                    + " " + text + "\n" + LocalizedText.Get("vsslssmod:panel-tip-" + key));
                 SetBarRange(composer.GetStatbar("energy-" + i + "-bar"), value, 0, max);
                 nutritionCache[-i - 1] = (text, value, max);
             }
@@ -121,7 +123,7 @@ internal sealed partial class CharacterPanelIntegration
                 SetBarRange(composer.GetStatbar("nutrient-" + i + "-bar"), value, 0, maximum);
                 nutritionCache[i] = (text, value, maximum);
             }
-            var hover = NutrientHelp(i);
+            var hover = NutrientHelp(i, gauge, text);
             if (!nutrientHoverCache.TryGetValue(i, out var oldHover) || oldHover != hover)
             {
                 SetPanelHoverText(composer, "nutrient-" + i + "-help", hover);

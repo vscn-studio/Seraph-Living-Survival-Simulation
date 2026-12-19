@@ -50,7 +50,7 @@ public static class DietaryMetabolism
         var p = diet.Pending;
         var r = diet.Reserve;
         var burden = diet.DeficiencyBurden;
-        var dry = p[0] + p[1] + p[2] + p[3] + diet.StomachWasteG;
+        var dry = NutritionState.QueuedFoodMassG(p, diet.StomachWasteG);
         var water = body.GutWaterL * 1000;
         var hours = seconds / 3600;
         double Empty(double amount, double halfLife) => DigestionOptions.Empty(amount, hours, halfLife, efficiency);
@@ -125,11 +125,13 @@ public static class DietaryMetabolism
             else r[i] = Math.Clamp(r[i] + taken, 0, def.Maximum);
         }
         var removedFoodWater = water > 0 ? diet.GutFoodWaterG * Math.Clamp(waterProcessed / water, 0, 1) : 0;
+        var remainingFoodWater = Math.Max(0, diet.GutFoodWaterG - removedFoodWater);
+        var remainingWaste = Math.Max(0, diet.StomachWasteG - waste);
         var waterWaste = 0d;
         var next = diet with { Pending = p, Reserve = r, DeficiencyBurden = burden,
-            GutMassG = Math.Max(0, diet.GutMassG - carbs - protein - fat - fiber - waste - removedFoodWater),
-            GutFoodWaterG = Math.Max(0, diet.GutFoodWaterG - removedFoodWater),
-            StomachWasteG = Math.Max(0, diet.StomachWasteG - waste), BowelProducedG = diet.BowelProducedG + residue,
+            GutMassG = NutritionState.QueuedFoodMassG(p, remainingWaste, remainingFoodWater),
+            GutFoodWaterG = remainingFoodWater,
+            StomachWasteG = remainingWaste, BowelProducedG = diet.BowelProducedG + residue,
             RepairEnergyKJ = diet.RepairEnergyKJ + proteinEnergy,
             FilteredMicroPoints = diet.FilteredMicroPoints,
             PendingWaterWasteMl = Math.Max(0, diet.PendingWaterWasteMl - waterWaste),

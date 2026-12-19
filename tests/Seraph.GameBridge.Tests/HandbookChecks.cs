@@ -59,6 +59,7 @@ internal static class HandbookChecks
                 Lang.ChangeLanguage(locale);
                 if (Lang.Get("handbook-category-vsslssmod") == "handbook-category-vsslssmod") throw new Exception("Native category untranslated.");
                 CheckMetricCoverage(paths, locale);
+                CheckPanelTips(client, entries, locale);
                 foreach (var scale in new[] { 1f, 1.5f, 2f })
                 foreach (var width in new[] { 360d, 550d })
                 foreach (var path in paths)
@@ -110,6 +111,32 @@ internal static class HandbookChecks
         Console.WriteLine($"PASS {paths.Length} native handbook chapters: localization/search text, native VTML links, {layouts} Cairo layouts (2 languages × 3 scales × 2 widths); {previews} rendered previews.");
     }
 
+    private static void CheckPanelTips(ICoreClientAPI client, Dictionary<string, string> entries, string locale)
+    {
+        foreach (var page in new[] { "body", "environment", "blood-circulation", "disease-recovery",
+            "energy-balance", "functions", "thermoregulation" })
+        {
+            var title = entries["vsslssmod:character-page-" + page];
+            if (locale == "zh-cn" ? title.Length != 4 : title.Length > 12)
+                throw new Exception("Long or inconsistent C-panel title: " + title);
+        }
+        var font = CairoFont.WhiteSmallText();
+        foreach (var scale in new[] { 1f, 1.5f, 2f })
+        {
+            RuntimeEnv.GUIScale = scale;
+            foreach (var tip in entries.Where(p => p.Key.StartsWith("vsslssmod:panel-tip-")))
+            {
+                var text = Seraph.Client.TooltipText.Panel("−2.5°C · 50% · 12/20 g\n" + tip.Value, font);
+                var parts = VtmlUtil.Richtextify(client, text, font);
+                using var rich = new GuiElementRichtext(null!, parts, ElementBounds.Fixed(0, 0, 300, 200).WithEmptyParent());
+                rich.CalcHeightAndPositions();
+                if (rich.MaxLineWidth > 300 * scale + 1 || !parts.OfType<RichTextComponent>().Any(p =>
+                    p.DisplayText.Contains("−2.5°C") && p.Font.Color[1] > p.Font.Color[0] + .2))
+                    throw new Exception($"Uncolored or clipped panel value: {locale}/{scale}/{tip.Key}");
+            }
+        }
+    }
+
     private static void CheckMetricCoverage(string[] paths, string locale)
     {
         // Read the actual panel definitions so a newly displayed row cannot silently
@@ -136,6 +163,9 @@ internal static class HandbookChecks
         }
         foreach (var key in keys) Require("metric-" + key, "metric-help-" + key);
         foreach (var nutrient in nutrients) Require("nutrient-short-" + nutrient.Id, "nutrition-effect-" + nutrient.Id);
-        Console.WriteLine($"PASS {locale}: handbook covers {keys.Length} panel/HUD metrics and {nutrients.Length} nutrient rows with matching hover guidance.");
+        foreach (var key in keys.Except(["health", "oxygen", "bowel", "ketosis"]).Concat(nutrients.Select(n => n.Id)))
+            if (Lang.Get("vsslssmod:panel-tip-" + key).StartsWith("vsslssmod:"))
+                throw new Exception($"Missing compact panel tip: {locale}/{key}");
+        Console.WriteLine($"PASS {locale}: handbook covers {keys.Length} panel/HUD metrics and {nutrients.Length} nutrient rows with compact C-panel tips.");
     }
 }

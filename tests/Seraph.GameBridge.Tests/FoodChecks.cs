@@ -169,6 +169,9 @@ internal static class FoodChecks
             NutritionProps = new() { FoodCategory = EnumFoodCategory.Protein, Satiety = 100 } });
         var rottenCooked = mealComposition.Invoke(catalog, [world, meal, new[] { spoiled }, false])!;
         Require(Number(rottenCooked, "EntericHazard") > 0, "Cooking cleared existing spoilage hazard.");
+        Require(Math.Abs(Number(rottenCooked, "MassG") - Number(rottenCooked, "WaterL") * 1000
+            - new[] { "carbohydrate", "protein", "fat", "fiber" }.Sum(id => Nutrient(rottenCooked, id))
+            - Number(rottenCooked, "WasteG")) < 1e-7, "Spoilage left mass without a digestion path.");
         Require(Number(composition.Invoke(catalog, [spoiled, 1d, false, world, null, false, false, false])!, "EntericHazard") > 0,
             "Solid spoiled food lost its verified spoilage source.");
         ((SpoiledFood)spoiled.Item).Spoilage = .2f;

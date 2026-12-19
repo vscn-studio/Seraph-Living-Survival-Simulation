@@ -90,6 +90,11 @@ public sealed record NutritionState
     /// <summary>Water already included in the food-mass queue, decaying with that queue.
     /// This is a mass reference only; actual unabsorbed water lives in BodyState.GutWaterL.</summary>
     public double GutFoodWaterG { get; init; }
+    // Only the four bulk nutrients, residue and food water have mass left to empty.
+    // Alcohol transfers to blood at intake. Trace nutrients are part of the food already.
+    public static double QueuedFoodMassG(double[] pending, double wasteG = 0, double foodWaterG = 0)
+        => pending[0] + pending[1] + pending[2] + pending[3] + wasteG + foodWaterG;
+
     // Fiber occupies real stomach space; it passes to the bowel rather than becoming a body reserve.
     public double StomachFiberG => Math.Min(Pending[Nutrients.IndexOf("fiber")], Math.Max(0, GutMassG - GutFoodWaterG));
     public double ContentsMassG(double gutWaterL) => Math.Max(0, GutMassG - GutFoodWaterG) + gutWaterL * 1000;

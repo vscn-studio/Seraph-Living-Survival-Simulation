@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.24 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.25 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.25 — 2026-12-19
+
+**中文**
+- 修复饮酒和食用腐败食物后胃容量持续被占用的问题。加载旧存档时自动释放多余占用，保留胃里剩余的食物和水。
+- C 键窗口统一中文标题长度，缩短指标提示并用颜色突出数值。免疫系统窗口仅在伤病列表超出可见区域时显示滚动条。
+
+**English**
+- Fixed stomach space remaining occupied after drinking alcohol or eating spoiled food. Loading an existing save frees the excess space and preserves the food and water still in the stomach.
+- The C panels now have shorter titles, concise tooltips and highlighted values. The Immunity scrollbar appears only when the list overflows.
 
 ## 1.0.24 — 2026-12-17
 

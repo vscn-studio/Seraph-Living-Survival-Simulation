@@ -192,6 +192,27 @@ Check("Network burst is bounded and cleanup allows new connection", () =>
     gate.Remove("p");
     Require(gate.TryAccept("p"));
 });
+Check("Remove stale stomach weight on load without discarding food, drinks or blood waste", () =>
+{
+    ShadowSave Reload(ShadowSave input) =>
+        ShadowSaveCodec.Decode(ShadowSaveCodec.Encode(input), input.WorldId, input.PlayerUid).Save!;
+    var frame = save.Framework;
+    var empty = save with { Framework = frame with {
+        Nutrition = frame.Nutrition with { GutMassG = 3000 }, Blood = frame.Blood with { WasteMl = 42 } } };
+    var cleared = Reload(empty);
+    Require(cleared.Framework.Nutrition.GutMassG == 0 && cleared.Framework.Blood == empty.Framework.Blood);
+
+    var diet = NutritionState.Starting() with { GutMassG = 3200, GutFoodWaterG = 140, StomachWasteG = 10 };
+    diet.Pending[0] = 20; diet.Pending[1] = 15; diet.Pending[2] = 10; diet.Pending[3] = 5;
+    diet.Pending[Nutrients.IndexOf("iron")] = 17;
+    var mixed = empty with { Framework = empty.Framework with { Nutrition = diet },
+        State = save.State with { GutWaterL = .4, GutEnergyKJ = 500 } };
+    var restored = Reload(mixed);
+    Require(restored.State == mixed.State && restored.Framework.Nutrition.GutMassG == 200
+        && restored.Framework.Nutrition.ContentsMassG(restored.State.GutWaterL) == 460
+        && restored.Framework.Nutrition.Pending.SequenceEqual(diet.Pending));
+    Require(Reload(restored).Framework.Nutrition.GutMassG == 200);
+});
 Check("Nutrition and energy compartments survive save without storing derived buffs", () =>
 {
     var frame = new FrameworkState { OxygenKnown = true, Nutrition = new() { IndependentZinc = true, CalibrationVersion = 2,

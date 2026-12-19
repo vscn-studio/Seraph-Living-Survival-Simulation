@@ -126,6 +126,8 @@ internal static class PanelRefreshChecks
             var firstOpen = timer.Elapsed.TotalMilliseconds;
             Require((int)type.GetField("composedImmuneRows", All)!.GetValue(panel)! == 1, "Single disease allocated unused rows.");
             var immune = dialog.Composers["vsslssmod-character-diseaserecovery"]!;
+            Require(immune.GetElement("immune-scroll") is null, "An exact-fit immune list still has a scrollbar.");
+            var fullWidth = immune.GetDynamicText("immune-disease-0").Bounds.fixedWidth;
             Require(immune.GetDynamicText("immune-disease-0") is not null && immune.GetDynamicText("immune-disease-1") is null,
                 "Native composer contains invisible disease rows.");
             var before = uploads; var beforeCompositions = compositions;
@@ -156,7 +158,11 @@ internal static class PanelRefreshChecks
             mouseX = (int)(hoverBounds.absX + hoverBounds.OuterWidth / 2);
             mouseY = (int)(hoverBounds.absY + hoverBounds.OuterHeight / 2);
             hover.RenderInteractiveElements(0);
-            Require(uploads > before && hover.GetText().Contains("Live energy detail 29"), "Hover did not compose the latest detail.");
+            var tip = hover.GetText();
+            Require(uploads > before && tip.StartsWith("Stamina <font color=\"#8DE5E1\">50%</font>")
+                && tip.Contains("Live energy detail <font color=\"#8DE5E1\">29</font>")
+                && tip.IndexOf("Live energy", StringComparison.Ordinal) < tip.IndexOf("Recovery starts", StringComparison.Ordinal),
+                "Hover lost its current value, live detail or compact guidance: " + tip);
             before = uploads;
             for (var i = 0; i < 60; i++) hover.RenderInteractiveElements(.016f);
             Require(uploads == before, "Stationary tooltip rebuilt every frame.");
@@ -193,6 +199,12 @@ internal static class PanelRefreshChecks
             var content = (ElementBounds)type.GetField("immuneContent", All)!.GetValue(panel)!;
             var clip = (ElementBounds)type.GetField("immuneClip", All)!.GetValue(panel)!;
             Require(content.fixedHeight > clip.fixedHeight, "Long disease list lost scrollable content.");
+            var scroll = immune.GetScrollbar("immune-scroll");
+            Require(scroll is not null && immune.GetDynamicText("immune-disease-0").Bounds.fixedWidth < fullWidth,
+                "Overflowing list has no space for its scrollbar.");
+            scroll!.CurrentYPosition = 30;
+            scroll.TriggerChanged();
+            Require(Math.Abs(content.fixedY + 30) < .01, "Disease rows did not follow the scrollbar.");
 
             void Age(int seconds) => typeof(SeraphClientBridge).GetProperty("LastReceivedUtc")!.SetValue(bridge, DateTime.UtcNow.AddSeconds(-seconds));
             Age(10);
@@ -207,6 +219,10 @@ internal static class PanelRefreshChecks
             refresh.Invoke(panel, null);
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);
             Require((int)type.GetField("composedImmuneRows", All)!.GetValue(panel)! == 1, "Expired snapshot retained disease rows.");
+            immune = dialog.Composers["vsslssmod-character-diseaserecovery"]!;
+            Require(immune.GetElement("immune-scroll") is null && immune.GetDynamicText("immune-disease-0").Bounds.fixedWidth == fullWidth
+                && ((ElementBounds)type.GetField("immuneContent", All)!.GetValue(panel)!).fixedY == 0,
+                "Shortened list retained its scrollbar, gutter or scroll offset.");
             Require(bridge.PanelSnapshot is null && dialog.Composers["vsslssmod-character-body"]!
                 .GetDynamicText("energy-0-value").GetText() == "Syncing", "Waiting panel was left blank.");
             Snapshot(Data()); refresh.Invoke(panel, null);
@@ -216,6 +232,8 @@ internal static class PanelRefreshChecks
             RuntimeEnv.GUIScale = 1.5f; beforeCompositions = compositions; refresh.Invoke(panel, null);
             Drain(((IDictionary)type.GetField("barValues", All)!.GetValue(panel)!).Count * 2);
             Require(compositions > beforeCompositions, "GUI scale change skipped composition.");
+            Require(dialog.Composers["vsslssmod-character-diseaserecovery"]!.GetElement("immune-scroll") is null,
+                "GUI scaling created an unnecessary scrollbar.");
             dialog.TryClose(); before = uploads;
             Require(requests.Count == 2 && !requests[^1].RequestPanelDetails, "Closing unpinned C retained panel details.");
             Require(dialog.Composers["vsslssmod-character-body"] is null

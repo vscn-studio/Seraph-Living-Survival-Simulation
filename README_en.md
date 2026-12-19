@@ -1,12 +1,14 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.24** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.25** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.24.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.24.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.25.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.25.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+
+When players first join after the update, the server automatically frees stomach space left occupied by absorbed alcohol or spoiled food. Undigested food and water stay intact. No command or respawn is needed.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -40,7 +42,7 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Injuries and first aid** — Wounds, bleeding, bandages, pressure to stop bleeding, immunity, and disease. In combat, ordinary clothing can absorb up to 10% of remaining physical damage based on coverage and condition. Successful dodges notify both players.
 - **Hygiene and pollution** — Defecation, bathing, decay pollution, and Real Smoke gas integration. Smoke grime and air pollution on the character panel use the same reading, with tooltips showing sources and changes. Soil pathogens come from manure, animals, and decaying matter, and gradually decline after the source is removed.
 - **Survival fixtures** — Rope-bucket wells, hand pumps, wooden and copper bathtubs, water-treatment pots, chimneys, soap, compost, and stone-ring firepits. Copper bathtubs heat based on game time, heat-source temperature, and water volume.
-- **Status interface** — The native character panel, body-part diagram, status tooltips, and a 22-chapter in-game handbook in Chinese and English. The handbook covers controls, fixtures, metric meanings, changes, and treatment.
+- **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Scroll through longer lists of illnesses and wounds in Immunity. The 22-chapter in-game handbook provides details in English and Chinese.
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.
 
 The standard temperature range for drinking and bathing is -20 to 50°C. Cold drinks may cause stomach injury, water above 60°C causes heat injury, and burns should be cooled promptly with water between -5 and 26°C.

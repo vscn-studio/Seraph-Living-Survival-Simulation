@@ -246,10 +246,13 @@ internal sealed partial class CharacterPanelIntegration
 
     private string MetricHover(string key, PanelMetric? metric)
     {
-        var source = TooltipText.Help("metric-help-" + key, "metric-" + key)
-            + (metric is { Available: true, Detail.Length: > 0 } ? "\n" + metric.Detail : "")
-            + (!bridge.HasFreshSnapshot ? "\n" + (bridge.PanelSnapshot is null ? bridge.ConnectionMessage : Lang.Get("vsslssmod:client-panel-last"))
-                : metric is not { Available: true } ? "\n" + LocalizedText.Get("vsslssmod:metric-unavailable") : "");
+        var status = !bridge.HasFreshSnapshot
+            ? bridge.PanelSnapshot is null ? bridge.ConnectionMessage : Lang.Get("vsslssmod:client-panel-last")
+            : metric is not { Available: true } ? LocalizedText.Get("vsslssmod:metric-unavailable") : "";
+        var source = metric is { Available: true } ? InlineMetricText(key, metric) : LocalizedText.Get("vsslssmod:metric-" + key);
+        if (status.Length > 0) source += "\n" + status;
+        if (metric is { Available: true, Detail.Length: > 0 }) source += "\n" + metric.Detail;
+        source += "\n" + TooltipText.Help("panel-tip-" + key, "metric-" + key);
         if (metricHoverCache.TryGetValue(key, out var previous) && previous == source) return previous;
         metricHoverCache[key] = source;
         return source;
@@ -291,7 +294,9 @@ internal sealed partial class CharacterPanelIntegration
 
     internal static string InlineMetricText(string key, PanelMetric? metric)
     {
-        var unit = metric is null || metric.Unit.Length == 0 ? "" : key switch {
+        var unit = metric is null ? "" : key switch {
+            "stamina" or "fatigue" or "sleeppressure" or "bloodtoxicity" or "bloodfiltration" or "pain" => "%",
+            _ when metric.Unit.Length == 0 => "",
             "heatproduction" or "heatloss" or "heatbalance" or "shivering" or "energyactivity" or "energybasal"
                 or "energycold" or "energyrecovery" or "energyhealing" or "energybloodregen" or "energytotal" => "kcal/h",
             "sweat" => "L/h",

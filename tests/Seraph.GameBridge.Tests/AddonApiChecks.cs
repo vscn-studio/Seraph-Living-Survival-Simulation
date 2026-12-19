@@ -356,7 +356,9 @@ internal static class AddonApiChecks
         typeof(SeraphModSystem).GetField("coreApi", Fields)!.SetValue(mod, api);
         typeof(SeraphModSystem).GetField("apiThread", Fields)!.SetValue(mod, Environment.CurrentManagedThreadId);
         typeof(SeraphModSystem).GetField("server", Fields)!.SetValue(mod, coordinator);
-        typeof(ServerCoordinator).GetField("foods", Fields)!.SetValue(coordinator, new FoodCatalog());
+        var foodsPath = Path.Combine(AppContext.BaseDirectory, "../../../../../assets/vsslssmod/config/foods.json");
+        var catalog = System.Text.Json.JsonSerializer.Deserialize<FoodCatalog>(File.ReadAllText(foodsPath))!;
+        typeof(ServerCoordinator).GetField("foods", Fields)!.SetValue(coordinator, catalog);
         mod.RegisterFoodV1(new() { Codes = ["addon:bread"], PortionG = 50, WaterGPer100G = 30,
             Per100G = new() { ["carbohydrate"] = 50 }, Preparation = "cooked" });
         var food = new ItemStack(breadItem);
@@ -389,6 +391,33 @@ internal static class AddonApiChecks
         Check(mod.RecordFoodIntakeV1(player, new("addon:meal", 2), meal, .5, meal: true).Success
             && State<FrameworkState>("Framework").Nutrition.LastFood == "addon:breadmeal"
             && State<FrameworkState>("Framework").Nutrition.GutMassG == beforeMealMass + 50, "Scaled meal intake identity/mass incorrect.");
+        var beforeDrinks = State<FrameworkState>("Framework");
+        var bodyBefore = State<BodyState>("State");
+        var sequence = 0;
+        foreach (var code in new[] { "game:spiritportion-apple", "game:ciderportion-apple", "game:ciderportion-rye",
+            "game:ciderportion-rice", "pemmican:medbrew-fine" })
+        {
+            var drink = new ItemStack(new Item { Code = new(code), ItemId = 903,
+                Attributes = JsonObject.FromJson("""{"waterTightContainerProps":{"itemsPerLitre":100}}""") });
+            var litre = catalog.Composition(drink, 1, litres: true);
+            for (var i = 0; i < 4; i++)
+                Check(mod.RecordFoodIntakeV1(player, new("addon:drink", ++sequence), drink, .25, litres: true).Success,
+                    "Drink intake failed: " + code);
+            var after = State<FrameworkState>("Framework");
+            var water = State<BodyState>("State").GutWaterL;
+            Check(litre.AlcoholG > 0 && Math.Abs(after.Blood.WasteMl - beforeDrinks.Blood.WasteMl - litre.AlcoholG) < 1e-8
+                && Math.Abs(after.Nutrition.TotalFoodG - beforeDrinks.Nutrition.TotalFoodG - litre.MassG) < 1e-8,
+                "Alcohol load or consumed drink mass changed: " + code);
+            var added = after.Nutrition.ContentsMassG(water) - beforeDrinks.Nutrition.ContentsMassG(bodyBefore.GutWaterL);
+            Check(Math.Abs(water - bodyBefore.GutWaterL - litre.WaterL) < 1e-8
+                && Math.Abs(added - (litre.MassG - litre.AlcoholG)) < 1e-8, "Incorrect stomach occupancy: " + code);
+            var profile = BodyProfile.Default;
+            var body = State<BodyState>("State") with { BodyWaterL = profile.ReferenceBodyWaterL - 2 };
+            var digested = DietaryMetabolism.Digest(after.Nutrition, body, profile, 36 * 3600, 1, 5000);
+            Check(digested.Nutrition.ContentsMassG(water - digested.WaterL) < .1, "Stomach failed to empty: " + code);
+            Set("Framework", beforeDrinks);
+            Set("State", bodyBefore);
+        }
         Set("State", State<BodyState>("State") with { GutWaterL = BodyProfile.Default.MaximumGutWaterL });
         Check(mod.GetFoodCapacityV1(player, food) == 0 && !mod.RecordFoodIntakeV1(player, new("addon:food", 2), food).Success,
             "Full player accepted custom intake.");
