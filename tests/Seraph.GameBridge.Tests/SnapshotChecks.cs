@@ -208,6 +208,26 @@ internal static class SnapshotChecks
             Require(report.Metrics.TryGetValue("vsslssmod:server.snapshot." + scope, out var metric)
                 && metric.Count == 1 && metric.TotalMs >= 0 && metric.AllocatedBytes >= 0,
                 "Snapshot stage missing from the performance capture: " + scope);
+        // Fill the last fraction of a gram, then publish a fresh window while still full.
+        Set("Interactions", new InteractionState { BowelUnits = 4999.997 });
+        Set("Framework", frame with { Blood = new() { WasteMl = 10 } });
+        var settle = type.GetMethod("SettleCalendarPeriod", All)!;
+        for (var window = 0; window < 2; window++)
+        {
+            Set("ResetFlowWindow", true);
+            type.GetMethod("BeginFlowWindow", All)!.Invoke(null, [session, true]);
+            Require((bool)settle.Invoke(server, [session, new CalendarSleepPeriod(1d / 3600, false, 1)])!,
+                "Full bowel interrupted server physiology.");
+            var full = Snapshot();
+            Require(full.BowelUnits == BowelSettlement.CapacityG
+                && (bool)type.GetMethod("ReadyForAction", All)!.Invoke(server, [player, null])!,
+                "Filling the bowel blocked player actions.");
+            foreach (var key in new[] { "heatproduction", "heatloss", "heatbalance", "sweat", "shivering" })
+                Require(full.TemperatureMetrics.Single(m => m.Key == key).Available,
+                    "Full bowel interrupted thermal readings: " + key);
+        }
+        Console.WriteLine("PASS full bowel preserves action readiness and live thermal readings across snapshots");
+
         // A new world may finish loading well before selection or a modded spawn.
         var sessions = (IDictionary)type.GetField("sessions", All)!.GetValue(server)!;
         sessions.Clear();

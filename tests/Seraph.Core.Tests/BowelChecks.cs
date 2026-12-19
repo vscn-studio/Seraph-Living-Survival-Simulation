@@ -1,7 +1,39 @@
 using Seraph.Core.Framework;
+using Seraph.Core.State;
 
 internal static class BowelChecks
 {
+    internal static void FiltrationAtCapacity()
+    {
+        var profile = BodyProfile.Default;
+        var body = BodyState.Create(profile);
+        var frame = FrameworkState.Create("bowel-limit") with { Blood = new() { WasteMl = 10 } };
+        // The remaining grams round up when converted to mL and back at this boundary.
+        var before = new InteractionState { BowelUnits = 4999.997 };
+        var room = BowelSettlement.CapacityG - before.BowelUnits;
+        var result = BloodCirculation.Settle(frame, body, body, profile, new(), 0, 1, room, true);
+        var full = BowelSettlement.Advance(before, 1, result.BowelG, 1);
+        if (result.BowelG != room || full.BowelUnits != BowelSettlement.CapacityG || full.PendingBowelUnits != 1
+            || Math.Abs(frame.Blood.WasteMl - result.State.Blood.WasteMl - room / 1.2) > 1e-12)
+            throw new Exception("Filling the bowel lost waste or consumed queued residue.");
+
+        try
+        {
+            BowelSettlement.Advance(full, 0, .001, 1);
+            throw new Exception("A full bowel accepted excess clinical waste.");
+        }
+        catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "clinicalG") { }
+
+        var plan = BowelSettlement.PlanDefecation(full.BowelUnits, 5);
+        var emptied = full with { BowelUnits = full.AfterDefecation(plan.MassG) };
+        var resumed = BloodCirculation.Settle(result.State, result.Body, result.Body, profile, new(), 0, 1,
+            BowelSettlement.CapacityG - emptied.BowelUnits, true);
+        var next = BowelSettlement.Advance(emptied, 0, resumed.BowelG, 1);
+        if (plan.Items != 5 || emptied.BowelUnits != 0 || resumed.BowelG <= 0 || next.PendingBowelUnits >= 1
+            || next.Validate() is not null)
+            throw new Exception("Defecation failed to restore filtration and residue transit.");
+    }
+
     internal static void Conservation()
     {
         static void Near(double a, double b) { if (Math.Abs(a - b) > 1e-7) throw new Exception($"{a} != {b}"); }

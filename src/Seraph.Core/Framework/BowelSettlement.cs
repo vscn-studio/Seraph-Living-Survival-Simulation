@@ -13,10 +13,10 @@ public static class BowelSettlement
     public const double MaximumPendingG = 1e12;
     public static InteractionState Advance(InteractionState before, double dietaryResidueG, double clinicalG, double seconds)
     {
-        if (before.Validate() is not null || !BodyProfile.In(seconds, 0, 8)
-            || !BodyProfile.In(dietaryResidueG, 0, 5000)
-            || !BodyProfile.In(clinicalG, 0, CapacityG - before.BowelUnits))
-            throw new ArgumentOutOfRangeException(nameof(dietaryResidueG));
+        if (before.Validate() is not null) throw new ArgumentOutOfRangeException(nameof(before));
+        if (!BodyProfile.In(seconds, 0, 8)) throw new ArgumentOutOfRangeException(nameof(seconds));
+        if (!BodyProfile.In(dietaryResidueG, 0, 5000)) throw new ArgumentOutOfRangeException(nameof(dietaryResidueG));
+        if (!BodyProfile.In(clinicalG, 0, CapacityG - before.BowelUnits)) throw new ArgumentOutOfRangeException(nameof(clinicalG));
         var pending = before.PendingBowelUnits + dietaryResidueG;
         if (pending > MaximumPendingG) throw new InvalidOperationException("Bowel transit ledger is full.");
         var bowel = before.BowelUnits + clinicalG;

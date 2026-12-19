@@ -134,12 +134,13 @@ public static class BloodCirculation
         if (!BodyProfile.In(sleepQuality, 0, 1)) throw new ArgumentOutOfRangeException(nameof(sleepQuality));
         // Add to baseline filtration only. Preserve renal limits and the existing bowel mass balance.
         var bonus = sleeping ? SleepBenefits.FromQuality(sleepQuality).Filtration : 0;
-        var capacity = Math.Min(bowelSpaceG / 1.2, 30000 * hours);
-        var filtered = Math.Min(waste, Math.Min(filtration * (1 + bonus), capacity));
-        var extra = Math.Min(Math.Min(Math.Max(0, waste - filtered), Math.Max(0, capacity - filtered)),
-            filtration * (options.RenalClearanceMultiplier - 1) * renalSupport);
+        const double gramsPerMl = 1.2;
+        var capacity = Math.Min(bowelSpaceG / gramsPerMl, 30000 * hours);
+        var extra = filtration * (options.RenalClearanceMultiplier - 1) * renalSupport;
+        var filtered = Math.Min(waste, Math.Min(capacity, filtration * (1 + bonus) + extra));
         var electrolytesUsed = 0d;
-        filtered += extra;
+        // Converting the last available grams to mL and back can round one ULP above the ledger limit.
+        var bowelG = Math.Min(bowelSpaceG, filtered * gramsPerMl);
         waste -= filtered;
         var proteinIndex = Nutrients.IndexOf("protein");
         var protein = state.Nutrition.Get("protein");
@@ -174,6 +175,6 @@ public static class BloodCirculation
             PlasmaWaterL = body.PlasmaWaterL + regen / 1000 * (1 - hct) * profile.PlasmaWaterFraction,
             RenalFiltrationMlPerGameHour = filtered / hours,
             GlycogenEnergyKJ = Math.Max(0, body.GlycogenEnergyKJ - glycogen),
-            FatEnergyKJ = Math.Max(0, body.FatEnergyKJ - (energy - glycogen)) }, energy, filtered * 1.2);
+            FatEnergyKJ = Math.Max(0, body.FatEnergyKJ - (energy - glycogen)) }, energy, bowelG);
     }
 }

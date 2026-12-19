@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.25 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.26 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.26 — 2026-12-19
+
+**中文**
+- 修复肠内容物达到 5000 g 时，部分玩家无法排便、C 键窗口温度调节数据持续显示“未知”的问题。
+
+**English**
+- Fixed an issue that could prevent defecation and leave heat regulation readings stuck on “Unknown” in the C panel when bowel contents reached 5000 g.
 
 ## 1.0.25 — 2026-12-19
 

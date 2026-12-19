@@ -246,7 +246,7 @@ internal sealed partial class ServerCoordinator
                 settings.Config.Circulation, inputs.RenalSupport, inputs.IsSleeping ? 1 : s.RestFraction,
                 realTimeExercise: true, sleeping: inputs.IsSleeping, sleepQuality: inputs.SleepQuality);
             recovery = recovery with { State = circulation.State, Body = circulation.Body,
-                EnergyKJ = recovery.EnergyKJ + circulation.EnergyKJ, BowelG = circulation.BowelG + syndromeTransit };
+                EnergyKJ = recovery.EnergyKJ + circulation.EnergyKJ, BowelG = Math.Min(bowelSpaceG, circulation.BowelG + syndromeTransit) };
         }
         var materials = DietaryMetabolism.FinishMaterials(recovery.State.Nutrition, recovery.Body, s.Profile,
             seconds, inputs.IsSleeping ? inputs.SleepQuality : inputs.IsResting ? .35 : 0,

@@ -54,6 +54,7 @@ internal static class Program
             ("Hydration stages, baseline loss and absorption preserve one account", HydrationChecks.Settlement),
             ("Legacy bladder water migrates safely and urine production stays disabled", HydrationChecks.UrineProduction),
             ("Bowel conserves dry residue, queues and full/partial defecation", BowelChecks.Conservation),
+            ("Filtration can fill the bowel exactly and resume after defecation", BowelChecks.FiltrationAtCapacity),
             ("Sanitation requires actual sources and protects without partition drift", SanitationChecks.Sources),
             ("Nutrition stages and usable hydration projections preserve physical reserves", NutritionBalanceChecks.BandsAndDisplay),
             ("Meals digest over game hours with conserved, partition-independent flux", NutritionBalanceChecks.DigestionPace),
