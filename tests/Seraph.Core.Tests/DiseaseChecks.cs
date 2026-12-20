@@ -45,6 +45,24 @@ internal static class DiseaseChecks
         Check(!Pathogens.Fecal("trichinosis") && Pathogens.Fecal("shigella"), "Trichinella incorrectly shed as fecal disease.");
         var saved = JsonSerializer.Deserialize<FrameworkState>(JsonSerializer.Serialize(state))!;
         Check(saved.Validate() is null && saved.Diseases.Length == 20, "Disease catalog failed persistence.");
+
+        var susceptible = FrameworkState.Create("repeat-contact") with {
+            InfectionThresholdHistory = new Dictionary<string, double> { ["salmonella"] = 1 } };
+        var agent = Pathogens.Definitions["salmonella"];
+        var exposed = kernel.Expose(susceptible, agent, .01, 1, "water/pond").State;
+        var recent = kernel.Expose(exposed, agent, .01, 1, "water/lake").State;
+        Check(recent.Diseases.Single() is { Phase: DiseasePhase.Exposed, Source: "water/lake" },
+            "Pre-infection record lost the latest contact.");
+        var infected = kernel.Expose(recent, agent, 10, 1, "food/game:item-redmeat-raw").State;
+        infected = JsonSerializer.Deserialize<FrameworkState>(JsonSerializer.Serialize(infected))!;
+        Check(infected.Diseases.Single().Phase == DiseasePhase.Incubating, "Expected an established infection.");
+        foreach (var phase in new[] { DiseasePhase.Incubating, DiseasePhase.Symptomatic, DiseasePhase.Recovering })
+        {
+            var later = infected with { Diseases = [infected.Diseases.Single() with { Phase = phase, SecondsSinceExposure = 8 }] };
+            var repeat = kernel.Expose(later, agent, 1, 1, "water/river");
+            Check(repeat.Accepted && repeat.State.Diseases.Single() is { Source: "food/game:item-redmeat-raw", SecondsSinceExposure: 0 },
+                "A later exposure replaced the infection source or failed to reset the contact clock.");
+        }
     }
 
     public static void FoodAndWater()
@@ -108,8 +126,10 @@ internal static class DiseaseChecks
         Check(!DiseaseSyndromes.Settle(interrupted, dehydrated, p, 0, 3600).State.Syndromes.Sepsis,
             "Interrupted danger counted as continuous onset.");
         var recovering = DiseaseSyndromes.Settle(septic with { Diseases = [] }, body, p, 0, 3600).State;
-        Check(recovering.Syndromes.Sepsis, "Sepsis cleared without its recovery duration.");
-        Check(!DiseaseSyndromes.Settle(recovering, body, p, 0, 3600).State.Syndromes.Sepsis, "Resolved sepsis did not clear.");
+        Check(recovering.Syndromes is { Sepsis: true, SepsisOrigin.Pathogen: "wound-staph" },
+            "Sepsis or its source cleared before recovery.");
+        Check(DiseaseSyndromes.Settle(recovering, body, p, 0, 3600).State.Syndromes is { Sepsis: false, SepsisOrigin: null },
+            "Resolved sepsis did not clear.");
         var masked = severe with { Treatments = [new(new() { Id = "test-relief", Group = "relief", Symptoms = ["wound-staph"], Relief = .6 }, "test", 0, 0, 10000)] };
         Check(DiseaseSyndromes.HasSepsisInfection(masked), "Symptom relief hid the underlying septic infection.");
     }

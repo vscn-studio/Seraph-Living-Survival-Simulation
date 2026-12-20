@@ -85,6 +85,8 @@ internal static class GroundDrinkChecks
         Tick();
         var completed = Get<BodyState>("State");
         var completedFrame = Get<FrameworkState>("Framework");
+        Require(completedFrame.Diseases.Single().Source == "water/" + Get<InteractionState>("Interactions").LastWater!.Source,
+            "Drinking did not preserve the ingested water source.");
         Require(Math.Abs(completedFrame.Barriers.Ingested.GetValueOrDefault("water-enteric")
                 - 2 * (1 - ExposureBarriers.IngestionPassThrough)) < 1e-9
             && completedFrame.Diseases.Length == 1 && completedFrame.Diseases[0].Pathogen == "water-enteric"

@@ -62,6 +62,7 @@ internal static class NativeStatInputs
 
     internal static string SourceLabel(string source) => source switch {
         "sitWalkingBonus" => "native-source-leveling",
+        "herbalmedicinals" => "native-source-medicinals",
         "jaunt:walkspeed" => "native-source-jaunt",
         _ when source.StartsWith("carry", StringComparison.OrdinalIgnoreCase) => "native-source-carry",
         _ => "native-source-other"

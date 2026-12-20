@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.26** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.27** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.26.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.26.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.27.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.27.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 When players first join after the update, the server automatically frees stomach space left occupied by absorbed alcohol or spoiled food. Undigested food and water stay intact. No command or respawn is needed.
 
@@ -16,7 +16,7 @@ Install the optional `seraphstatushud-1.0.0.zip` (Seraph Status HUD) on the clie
 
 ## Compatibility
 
-All mods below are optional. Seraph 1.0.23 passed interface tests on Vintage Story 1.22.7 with the listed versions of Butchering, Cottage Industry, Herbal Infusions, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Interface tests on Vintage Story 1.22.7 cover Potter's Wheel 1227.0.8, Herbal Infusions 1.48.2, Herbal Medicinals 1.3.0 and the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
@@ -24,7 +24,9 @@ All mods below are optional. Seraph 1.0.23 passed interface tests on Vintage Sto
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
 | Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
 | Cottage Industry 1.4.1 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
-| Herbal Infusions 1.32.4 / 1.34.0 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
+| Potter's Wheel 1227.0.8 | Pottery | Only newly filled clay voxels count as light crafting. Mechanical power halves the cost per voxel. |
+| Herbal Infusions 1.32.4 / 1.34.0 / 1.48.2 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Use the strong poultice in 1.48.2. Hover over healing rate to check the remaining duration. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
+| Herbal Medicinals 1.3.0 | Medication | Requires Herbal Infusions 1.48.2. Pain follows relief and withdrawal. Medicinals handles healing and overdose damage once. In Immunity, hover over poisoning, withdrawal, dependence or tolerance entries to see the drug family and symptoms. Internal poisoning causes no open wounds. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
 | Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
 | Smoke and Scent 2.3.2 | Firepit smoke | Prevents a second saturation penalty when Seraph accounts for firepit smoke. Other fume effects remain active. |
@@ -42,7 +44,7 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Injuries and first aid** — Wounds, bleeding, bandages, pressure to stop bleeding, immunity, and disease. In combat, ordinary clothing can absorb up to 10% of remaining physical damage based on coverage and condition. Successful dodges notify both players.
 - **Hygiene and pollution** — Defecation, bathing, decay pollution, and Real Smoke gas integration. Smoke grime and air pollution on the character panel use the same reading, with tooltips showing sources and changes. Soil pathogens come from manure, animals, and decaying matter, and gradually decline after the source is removed.
 - **Survival fixtures** — Rope-bucket wells, hand pumps, wooden and copper bathtubs, water-treatment pots, chimneys, soap, compost, and stone-ring firepits. Copper bathtubs heat based on game time, heat-source temperature, and water volume.
-- **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Scroll through longer lists of illnesses and wounds in Immunity. The 22-chapter in-game handbook provides details in English and Chinese.
+- **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Scroll through illnesses and wounds in Immunity. Hover over an illness or symptom to trace its source. Food poisoning lists the infections involved and the food or water linked to each one. The 22-chapter in-game handbook provides details in English and Chinese.
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.
 
 The standard temperature range for drinking and bathing is -20 to 50°C. Cold drinks may cause stomach injury, water above 60°C causes heat injury, and burns should be cooled promptly with water between -5 and 26°C.

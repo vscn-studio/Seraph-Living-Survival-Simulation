@@ -14,6 +14,7 @@ internal sealed class NativeBandageBridge : IDisposable
         bool Antiseptic, bool Poultice, double Strength, Entity? Previous, Entity Healer)
     {
         internal ItemStack Original { get; } = Slot.Itemstack!.Clone();
+        internal bool StrongPoultice { get; init; }
         internal bool Completed { get; set; }
         internal bool Committed { get; set; }
     }
@@ -51,11 +52,14 @@ internal sealed class NativeBandageBridge : IDisposable
         var supportedCare = item.Code.Domain == "game" && item.Code.Path is ("bandage-clean" or "bandage-alcoholed"
             or "poultice-reed-horsetail" or "poultice-linen-horsetail" or "poultice-reed-honey-sulfur" or "poultice-linen-honey-sulfur");
         var wound = supportedCare ? poultice ? owner.SelectPoulticeWound(target) : owner.SelectBandageWound(target) : 0;
-        if (wound <= 0 && !owner.IsOwnedDowned(target)) return;
+        var strong = item.Code is { Domain: "herbalinfusions", Path: "strongpoultice" } && !owner.IsOwnedDowned(target);
+        if (!strong && wound <= 0 && !owner.IsOwnedDowned(target)) return;
         __state = new(target, slot, item, slot.StackSize, wound,
             item.Code.Path == "bandage-alcoholed" || item.Code.Path.EndsWith("honey-sulfur", StringComparison.Ordinal),
-            poultice, __instance.Health, healingTarget, byEntity);
-        healingTarget = target;
+            poultice, __instance.Health, healingTarget, byEntity) { StrongPoultice = strong };
+        // Strong horsetail poultices use HealingItem directly. Observe the item
+        // debit without taking over their native healing or inventory transaction.
+        if (!strong) healingTarget = target;
     }
     private static void Complete(Use? __state)
     {
@@ -70,6 +74,12 @@ internal sealed class NativeBandageBridge : IDisposable
         if (!consumedExactlyOne) return;
         use.Completed = true;
         var owner = Owner(use.Target);
+        if (use.StrongPoultice)
+        {
+            if (use.Target is EntityAgent patient)
+                owner?.ApplyHerbalInfusion(patient, "horsetail", Seraph.Core.Framework.TreatmentRoute.Topical, use.Item.Code.ToString());
+            return;
+        }
         if (owner is null) { Restore(use); return; }
         var applied = use.Wound <= 0 && owner.IsOwnedDowned(use.Target) && owner.CommitConsumedRescue(use.Target);
         if (use.Wound > 0) applied = use.Poultice
@@ -84,7 +94,7 @@ internal sealed class NativeBandageBridge : IDisposable
         if (__state is { } use)
         {
             healingTarget = use.Previous;
-            if (__exception is not null && !use.Committed) Restore(use);
+            if (__exception is not null && !use.Committed && !use.StrongPoultice) Restore(use);
         }
         return __exception;
     }

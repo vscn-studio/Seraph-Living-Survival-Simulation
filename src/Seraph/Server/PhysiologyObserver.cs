@@ -5,7 +5,7 @@ namespace Seraph.Server;
 
 /// <summary>Additive passthrough. Does not replace vanilla behaviors or change damage/saturation.</summary>
 internal sealed class PhysiologyObserver(Entity entity, Action<float, EnumFoodCategory> saturation,
-    Action<EnumDamageType> damage) : EntityBehavior(entity)
+    Action<DamageSource> damage) : EntityBehavior(entity)
 {
     public override string PropertyName() => "vsslssmod-observer";
     public override void OnEntityReceiveSaturation(float value, EnumFoodCategory foodCat = EnumFoodCategory.Unknown,
@@ -15,6 +15,6 @@ internal sealed class PhysiologyObserver(Entity entity, Action<float, EnumFoodCa
     }
     public override void OnEntityReceiveDamage(DamageSource source, ref float value)
     {
-        if (float.IsFinite(value) && value > 0 && source is not null) damage(source.Type);
+        if (float.IsFinite(value) && value > 0 && source is not null) damage(source);
     }
 }

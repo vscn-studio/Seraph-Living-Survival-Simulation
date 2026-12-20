@@ -56,6 +56,13 @@ internal static class StatusHudChecks
             snapshot.IsClosedEyeResting = true;
             provider.Update(snapshot, 2);
             Require(icons.Length == 2, "Resting retains eye");
+            provider.Update(new ServerSnapshot { StatusIcons = [
+                new() { Key = "dysentery", Available = true, Active = true, Detail = "Source: Shigella (pond water)" }] }, 0);
+            Require(icons.Single().Tooltip.Contains("Source: Shigella (pond water)"), "Dysentery hover lost the infection source");
+            provider.Update(new ServerSnapshot { StatusIcons = [
+                new() { Key = "med-poison", Available = true, Active = true, Detail = "Opiates · Load 120%" }] }, 0);
+            Require(icons.Single().Tooltip.Contains("Overdose") && icons.Single().Tooltip.Contains("120%")
+                && icons.Single().Border && icons.Single().Texture.EndsWith("badge-warning.png"), "Overdose HUD warning missing.");
             provider.Update(new ServerSnapshot { TeaPressureOffset = .075 }, 0);
             Require(icons.Length == 1 && icons[0].Id == "tea-alert" && !icons[0].Border
                 && icons[0].Texture == "seraphstatushud:textures/gui/status/herbalinfusions/tea-alert.png"

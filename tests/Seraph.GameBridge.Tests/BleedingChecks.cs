@@ -56,6 +56,25 @@ internal static class BleedingChecks
         if (bandageOnly)
         {
             NativeCareChecks.Run(mod, server, session, entity, player);
+            serverType.GetMethod("AttachObserver", flags)!.Invoke(server, [session]);
+            var observer = (EntityBehavior)sessionType.GetProperty("Observer")!.GetValue(session)!;
+            var poison = new DamageSource { Type = EnumDamageType.Poison, Source = EnumDamageSource.Internal };
+            sessionType.GetProperty("Framework")!.SetValue(session, FrameworkState.Create(player.PlayerUID));
+            var owner = (Seraph.Server.ServerCoordinator)server;
+            var loss = 3f;
+            var hp = owner.OwnHealth(entity);
+            owner.ChangeOwnHealth(entity, hp - loss, poison);
+            observer.OnEntityReceiveDamage(poison, ref loss);
+            entity.WatchedAttributes.SetFloat("onHurt", loss);
+            entity.WatchedAttributes.SetInt("onHurtCounter", 1);
+            serverType.GetMethod("ObserveConfirmedHurt", flags)!.Invoke(server, [session]);
+            var result = (FrameworkState)sessionType.GetProperty("Framework")!.GetValue(session)!;
+            if (result.Wounds.Length > 0 || result.AdrenalineLevel != 0 || owner.OwnHealth(entity) != hp - loss)
+                throw new Exception("Internal poison created a wound, triggered trauma or changed HP twice.");
+            foreach (var kind in new[] { EnumDamageType.Poison, EnumDamageType.Acid })
+                if (Seraph.Server.ServerCoordinator.ClassifyWound(new() { Type = kind, Source = EnumDamageSource.Entity })
+                    is not (WoundKind.PoisonWound, false)) throw new Exception("Contact damage lost its wound.");
+            Console.WriteLine("PASS internal poison health loss without skin damage, external poison and acid wounds");
             Console.WriteLine("PASS isolated native bandage/hemostasis checks");
             return;
         }

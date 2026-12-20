@@ -11,7 +11,7 @@ using Seraph.World;
 namespace Seraph.Server;
 
 /// <summary>Observe accepted native work, never UI opens or automated production.</summary>
-internal sealed class NativeLaborBridge : IDisposable
+internal sealed partial class NativeLaborBridge : IDisposable
 {
     private static readonly Harmony harmony = new("vsslssmod.labor");
     private static int users;
@@ -33,6 +33,7 @@ internal sealed class NativeLaborBridge : IDisposable
 
     private static void Install(ICoreAPI? api)
     {
+        InstallPottersWheel(api);
         foreach (var type in new[] { typeof(ItemFirestarter), typeof(BlockPan) })
         {
             harmony.Patch(AccessTools.DeclaredMethod(type, "OnHeldInteractStep"),

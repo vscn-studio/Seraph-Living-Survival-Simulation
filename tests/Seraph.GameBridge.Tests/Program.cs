@@ -51,9 +51,17 @@ try
     if (args.Contains("--treatment")) { TreatmentChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath); return 0; }
     if (args.Contains("--butchering-food")) { PreservedFoodChecks.NativeButchering(args[Array.IndexOf(args, "--butchering-food") + 1]); return 0; }
     if (args.Contains("--herbal-infusions")) { HerbalInfusionsChecks.Run(mod, args[Array.IndexOf(args, "--herbal-infusions") + 1]); return 0; }
+    if (args.Contains("--herbal-medicinals")) {
+        var index = Array.IndexOf(args, "--herbal-medicinals");
+        HerbalMedicinalsChecks.Run(args[index + 1], args[index + 2]); return 0;
+    }
     if (args.Contains("--food")) { FoodChecks.Run(mod); TroughFoodChecks.Run(gamePath); SleepNutritionChecks.Run(mod); MedicineUseChecks.Run(); return 0; }
     if (args.Contains("--flow-sampling")) { BedRestChecks.Run(samplingOnly: true); return 0; }
     if (args.Contains("--labor")) { LocalizedTextChecks.Run(mod); NativeLaborExecutionChecks.Run(mod); return 0; }
+    if (args.Contains("--potters-wheel")) {
+        var wheel = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(args[Array.IndexOf(args, "--potters-wheel") + 1]));
+        NativeLaborExecutionChecks.Run(mod, wheel); return 0;
+    }
     if (args.Contains("--fixture-help")) { FixtureHelpChecks.Run(); return 0; }
     if (args.Contains("--hot-water")) {
         var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));

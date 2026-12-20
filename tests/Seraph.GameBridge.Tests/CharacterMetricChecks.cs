@@ -19,8 +19,10 @@ internal static class CharacterMetricChecks
             var entries = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
                 File.ReadAllText(Path.Combine(root, "assets/vsslssmod/lang", locale + ".json")))!;
             var service = new Vintagestory.API.Config.TranslationService(locale, null!);
-            service.GetType().GetField("entryCache", flags)!.SetValue(service,
-                entries.ToDictionary(p => "vsslssmod:" + p.Key, p => p.Value));
+            var translations = entries.ToDictionary(p => "vsslssmod:" + p.Key, p => p.Value);
+            translations["game:item-redmeat-raw"] = locale == "zh-cn" ? "生红肉" : "Raw redmeat";
+            translations["game:mealrecipe-name-soup"] = locale == "zh-cn" ? "汤" : "Soup";
+            service.GetType().GetField("entryCache", flags)!.SetValue(service, translations);
             service.GetType().GetField("loaded", flags)!.SetValue(service, true);
             Vintagestory.API.Config.Lang.AvailableLanguages[locale] = service;
         }
@@ -181,6 +183,47 @@ internal static class CharacterMetricChecks
             && recovery.All(m => !m.Bar) && recovery.Length == 6, "Immune data still includes bars or retired placeholders.");
         Check(recovery.Skip(4).Select(m => m.Key).SequenceEqual(new[] { "disease-norovirus", "disease-giardia" }),
             "Exposed and infected diseases are not separate rows.");
+        Check(recovery[4].Detail.Contains("最近暴露来源：未记录") && recovery[4].Detail.Contains("尚未感染")
+            && recovery[5].Detail.Contains("来源：未记录") && recovery[5].Detail.Contains("康复"),
+            "Legacy records fabricated a source or lost the original exposure/recovery detail.");
+        Set("Framework", frame with { Diseases = [
+            new() { Pathogen = "salmonella", Phase = DiseasePhase.Symptomatic, Burden = .5, Source = "food/game:item-redmeat-raw" },
+            new() { Pathogen = "water-enteric", Phase = DiseasePhase.Recovering, Burden = .2, Source = "spoiled/game:mealrecipe-name-soup" },
+            new() { Pathogen = "norovirus", Phase = DiseasePhase.Incubating, Source = "water/pond" },
+            new() { Pathogen = "shigella", Phase = DiseasePhase.Symptomatic, Burden = .3, Source = "water/lake" },
+            new() { Pathogen = "malaria", Phase = DiseasePhase.Symptomatic, Burden = .3, Source = "insect-bite" },
+            new() { Pathogen = "common-cold", Phase = DiseasePhase.Exposed, Source = "nearby-respiratory-carrier" },
+            new() { Pathogen = "ecoli", Phase = DiseasePhase.Exposed, Source = "verified-ingestion" }] });
+        var records = Read("RecoveryMetrics").ToDictionary(m => m.Key, m => m.Detail);
+        var poisoning = records["syndrome-food-poisoning"];
+        Check(poisoning.Contains("沙门氏菌感染（食用生红肉）") && poisoning.Contains("肠道感染（食用变质的汤）")
+            && poisoning.Contains("85%") && !poisoning.Contains("饮用") && !poisoning.Contains("虫咬"),
+            "Food poisoning did not isolate active contributors or lost symptom advice: " + poisoning);
+        Check(records["disease-norovirus"].Contains("饮用池塘水") && records["disease-salmonella"].Contains("食用生红肉")
+            && records["disease-common-cold"].Contains("近距离") && records["disease-ecoli"].Contains("食物或饮水")
+            && records["syndrome-fever"].Contains("虫咬") && records["syndrome-dysentery"].Contains("饮用湖水")
+            && Icons().Single(i => i.Key == "dysentery").Detail.Contains("饮用湖水"),
+            "Exposure, infection and syndrome source labels disagree.");
+        player.LanguageCode = "en";
+        var english = Read("RecoveryMetrics").Single(m => m.Key == "syndrome-food-poisoning").Detail;
+        Check(english.Contains("Source: Salmonella infection (Consumed Raw redmeat)") && english.Contains("spoiled Soup"),
+            "Food sources did not follow the player's language: " + english);
+        player.LanguageCode = "zh-cn";
+        Set("Framework", frame with {
+            Syndromes = new() { Sepsis = true, SepsisOrigin = new("pasteurella", "animal-bite"), VectorAttached = true },
+            Diseases = [
+                new() { Pathogen = "qfever", Source = "environment-qfever" },
+                new() { Pathogen = "tetanus", Source = "environment-tetanus" },
+                new() { Pathogen = "wound-local", Source = "contaminated-wound" },
+                new() { Pathogen = "skin-fungal", Source = "washing-water-contact" },
+                new() { Pathogen = "ecoli", Source = "spoiled/missing:item-unknown" }] });
+        records = Read("RecoveryMetrics").ToDictionary(m => m.Key, m => m.Detail);
+        Check(records["syndrome-sepsis"].Contains("动物咬伤") && records["syndrome-insect-carrier"].Contains("来源")
+            && records["disease-qfever"].Contains("吸入") && records["disease-tetanus"].Contains("皮肤接触")
+            && records["disease-wound-local"].Contains("伤口污染") && records["disease-skin-fungal"].Contains("清洗用水")
+            && records["disease-ecoli"].Contains("变质的食物"),
+            "Source labels lost the recorded route, persistent sepsis origin or fallback for missing food names.");
+        Set("Framework", frame);
         Check(Math.Abs(recovery.Single(m => m.Key == "immunesystem").Value
             - ImmuneSystem.Effective(frame) * 100) < 1e-9,
             "Immunity display differs from actual effective immunity.");

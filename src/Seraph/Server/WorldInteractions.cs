@@ -600,7 +600,8 @@ internal sealed partial class ServerCoordinator
                 PendingWaterWasteMl = s.Framework.Nutrition.PendingWaterWasteMl + source.Batch.PotentialBloodWasteMl(amount) } };
             if (settings.Config.EnableClinicalEffects)
             {
-                s.Framework = ExposeIngestion(s.Framework, source.Batch.PathogensPerL, source.Batch.EntericHazardPerL, amount);
+                s.Framework = ExposeIngestion(s.Framework, source.Batch.PathogensPerL, source.Batch.EntericHazardPerL, amount,
+                    "water/" + source.Batch.Source);
                 s.Framework = DrinkingTemperature.Drink(s.Framework, source.Batch.TemperatureC, ColdWaterResistance(), amount, s.State.ElapsedBioSeconds);
             }
             s.Interactions = s.Interactions with { LastWater = source.Batch with { VolumeL = amount } };

@@ -16,7 +16,7 @@ internal static class SnapshotChecks
 {
     private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-    internal static void Run()
+    internal static void Run((HerbalMedicinalsCompatibility Bridge, EntityPlayer Patient)? medication = null)
     {
         foreach (var requested in new[] { false, true })
         {
@@ -29,7 +29,7 @@ internal static class SnapshotChecks
                 "A legacy hello without the new field disabled panel details.");
 
         BedRestChecks.InitializeTranslations();
-        var entity = new EntityPlayer { Alive = true };
+        var entity = medication?.Patient ?? new EntityPlayer { Alive = true };
         var inventory = (IPlayerInventoryManager)RoutingProxy.Make(typeof(IPlayerInventoryManager), (m, _) =>
             m.Name == "get_ActiveHotbarSlot" ? new DummySlot() : throw new Exception(m.Name));
         var player = FixturePlayer.Make(entity, inventory);
@@ -88,6 +88,25 @@ internal static class SnapshotChecks
         Set("Environment", EnvironmentSample.Neutral);
         Set("LastGoodSampleSeconds", 1d);
         Set("FoodCatalogSent", true);
+
+        if (medication is { } test)
+        {
+            type.GetField("medicinals", All)!.SetValue(server, test.Bridge);
+            var snapshot = RoundTrip(Snapshot());
+            var rows = snapshot.RecoveryMetrics.Where(r => r.Key.StartsWith("syndrome-med-")).ToArray();
+            Require(rows.Length == 21 && rows[0].Text.Contains("过量中毒") && rows[0].Detail.Contains("来源：")
+                && snapshot.StatusIcons.Count(icon => icon.Key == "med-poison") == 1
+                && snapshot.StatusMetrics.Single(r => r.Key == "pain").Detail.Contains("毛地黄")
+                && !snapshot.ClinicalEffects.Any(e => e.Key.StartsWith("med-")), "Medication missing or duplicated in snapshot.");
+            entity.Attributes.RemoveAttribute("herbalmedicinals");
+            var cleared = RoundTrip(Snapshot());
+            Require(!cleared.RecoveryMetrics.Any(r => r.Key.StartsWith("syndrome-med-"))
+                && !cleared.StatusIcons.Any(icon => icon.Key.StartsWith("med-"))
+                && !cleared.StatusMetrics.Single(r => r.Key == "pain").Detail.Contains("毛地黄"),
+                "Stale medication rows, pain or icon after clearing.");
+            Console.WriteLine("PASS medication rows, sources, pain, HUD and removal in server snapshots");
+            return;
+        }
 
         Hello(new() { RequestPanelDetails = false });
         var closed = sent.Single();

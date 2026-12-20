@@ -4,11 +4,15 @@ namespace Seraph.Core.Framework;
 
 public enum SymptomKit { None, Fever, FoodPoisoning, Dysentery, CommonCold }
 
+public sealed record InfectionOrigin(string Pathogen, string Source);
+
 public sealed record SyndromeState
 {
     /// <summary>Diverted stomach contents and enteric water awaiting bowel transit; grams, not extra body water.</summary>
     public double BowelContentsG { get; init; }
     public bool Sepsis { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InfectionOrigin? SepsisOrigin { get; init; }
     public double SepsisDangerHours { get; init; }
     public double SepsisRecoveryHours { get; init; }
     public bool VectorAttached { get; init; }
@@ -19,6 +23,7 @@ public sealed record SyndromeState
     public string? Validate() => !BodyProfile.In(BowelContentsG, 0, 1e12) || !BodyProfile.In(VectorHours, 0, 1e9)
         || !BodyProfile.In(VectorHazard, 0, 1e9) || !BodyProfile.In(VectorThreshold, 0, 100)
         || !BodyProfile.In(SepsisDangerHours, 0, 1000) || !BodyProfile.In(SepsisRecoveryHours, 0, 1000)
+        || SepsisOrigin is { } origin && (!DiseaseSyndromes.SepsisAgent(origin.Pathogen) || !TreatmentDefinition.Key(origin.Source))
         || VectorPathogen is not (null or "malaria" or "murinetyphus")
         ? "Invalid syndrome or vector state." : null;
 }
@@ -82,8 +87,9 @@ public static class DiseaseSyndromes
     }
 
     public static bool SepsisAgent(string id) => id is "wound-staph" or "wound-local" or "pasteurella" or "anthrax";
-    public static bool HasSepsisInfection(FrameworkState state) => state.Diseases.Any(d => SepsisAgent(d.Pathogen)
-        && d.Phase == DiseasePhase.Symptomatic && d.Burden >= .8 * Pathogens.Definitions[d.Pathogen].MaximumBurden);
+    private static bool SevereInfection(DiseaseState d) => SepsisAgent(d.Pathogen)
+        && d.Phase == DiseasePhase.Symptomatic && d.Burden >= .8 * Pathogens.Definitions[d.Pathogen].MaximumBurden;
+    public static bool HasSepsisInfection(FrameworkState state) => state.Diseases.Any(SevereInfection);
 
     public static SyndromeResult Settle(FrameworkState state, BodyState body, BodyProfile profile, double entericWaterLossL,
         double seconds = 0, DiseaseExposureOptions? options = null)
@@ -112,8 +118,13 @@ public static class DiseaseSyndromes
             .All(d => d.Burden < .3 * Pathogens.Definitions[d.Pathogen].MaximumBurden);
         var recoveryHours = syndrome.Sepsis && resolving
             ? Math.Min(options.SepsisRecoveryHours, syndrome.SepsisRecoveryHours + seconds / 3600) : 0;
+        var sepsis = syndrome.Sepsis ? recoveryHours < options.SepsisRecoveryHours : dangerHours >= options.SepsisOnsetHours;
+        // Sepsis can outlast the triggering infection. Keep the strongest qualifying cause at onset.
+        var origin = syndrome.SepsisOrigin;
+        if (sepsis && !syndrome.Sepsis && state.Diseases.Where(SevereInfection).MaxBy(d => d.Burden) is { } cause)
+            origin = new(cause.Pathogen, cause.Source);
         syndrome = syndrome with { SepsisDangerHours = dangerHours, SepsisRecoveryHours = recoveryHours,
-            Sepsis = syndrome.Sepsis ? recoveryHours < options.SepsisRecoveryHours : dangerHours >= options.SepsisOnsetHours };
+            Sepsis = sepsis, SepsisOrigin = sepsis ? origin : null };
         return new(state with { Syndromes = syndrome }, body);
     }
 

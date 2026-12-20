@@ -17,30 +17,31 @@ internal sealed class HerbalInfusionsCompatibility : IDisposable
     {
         if (!api.ModLoader.IsModEnabled("herbalinfusions")) return;
 
-        try
-        {
-            var type = AccessTools.TypeByName("HerbalInfusions.BuffManager");
-            var tincture = type is null ? null : AccessTools.Method(type, "ApplyTincture", [typeof(EntityAgent), typeof(string)]);
-            var poultice = type is null ? null : AccessTools.Method(type, "ApplyPoultice", [typeof(EntityAgent), typeof(string)]);
-            if (tincture is null || poultice is null || tincture.ReturnType != typeof(void) || poultice.ReturnType != typeof(void))
-            {
-                api.Logger.Warning("[vsslssmod] Herbal Infusions was detected, but its treatment hooks do not match the supported API. Integration disabled.");
-                return;
-            }
+        Install(AccessTools.TypeByName("HerbalInfusions.BuffManager"), api.Logger);
+    }
 
-            harmony.Patch(tincture, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(TinctureApplied)));
-            harmony.Patch(poultice, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(PoulticeApplied)));
-            installed = true;
-            var drink = AccessTools.Method(type!, "ApplyDrink", [typeof(EntityAgent), typeof(ItemStack), typeof(float), typeof(float)]);
-            if (drink?.ReturnType == typeof(void))
-                harmony.Patch(drink, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), nameof(DrinkApplied)));
-            else api.Logger.Warning("[vsslssmod] Herbal Infusions drink callback unavailable. Tea integration disabled.");
-            api.Logger.Notification("[vsslssmod] Herbal Infusions treatment integration enabled.");
-        }
-        catch (Exception ex)
+    internal void Install(Type? type, ILogger logger)
+    {
+        Bind("ApplyTincture", nameof(TinctureApplied), [typeof(EntityAgent), typeof(string), typeof(ItemStack)],
+            [typeof(EntityAgent), typeof(string)]);
+        Bind("ApplyPoultice", nameof(PoulticeApplied), [typeof(EntityAgent), typeof(string)]);
+        Bind("ApplyDrink", nameof(DrinkApplied), [typeof(EntityAgent), typeof(ItemStack), typeof(float), typeof(float)]);
+
+        void Bind(string name, string postfix, params Type[][] signatures)
         {
-            harmony.UnpatchAll(HarmonyId);
-            api.Logger.Warning("[vsslssmod] Herbal Infusions treatment integration disabled: {0}", ex.Message);
+            try
+            {
+                var target = signatures.Select(args => type?.GetMethod(name, args))
+                    .FirstOrDefault(m => m is { IsStatic: false } && m.ReturnType == typeof(void));
+                if (target is null) throw new MissingMethodException("HerbalInfusions.BuffManager", name);
+                harmony.Patch(target, postfix: new HarmonyMethod(typeof(HerbalInfusionsCompatibility), postfix));
+                installed = true;
+                logger.Notification("[vsslssmod] Herbal Infusions {0} enabled.", name);
+            }
+            catch (Exception ex)
+            {
+                logger.Warning("[vsslssmod] Herbal Infusions {0} unavailable: {1}", name, ex.GetBaseException().Message);
+            }
         }
     }
 
@@ -66,13 +67,14 @@ internal sealed class HerbalInfusionsCompatibility : IDisposable
             or "cornflower" or "edelweiss" or "licorice" or "fennel" or "resin" or "mushroom",
             ("plain" or "fine" or "mulled") and var quality] ? quality : null;
 
-    private static void TinctureApplied(object[] __args) => Apply(__args, TreatmentRoute.Oral);
-    private static void PoulticeApplied(object[] __args) => Apply(__args, TreatmentRoute.Topical);
+    // Both tincture versions have the same first two arguments. The optional
+    // aged stack belongs to Herbal Infusions and must never be consumed again.
+    private static void TinctureApplied(EntityAgent __0, string __1) => Apply(__0, __1, TreatmentRoute.Oral);
+    private static void PoulticeApplied(EntityAgent __0, string __1) => Apply(__0, __1, TreatmentRoute.Topical);
 
-    private static void Apply(object[] args, TreatmentRoute route)
+    private static void Apply(EntityAgent entity, string herb, TreatmentRoute route)
     {
-        if (args.Length != 2 || args[0] is not EntityAgent { World.Side: EnumAppSide.Server } entity
-            || args[1] is not string herb) return;
+        if (entity is not EntityPlayer { World.Side: EnumAppSide.Server } || herb != "horsetail") return;
         try
         {
             entity.Api.ModLoader.GetModSystem<SeraphModSystem>()?.Server?.ApplyHerbalInfusion(entity, herb, route);

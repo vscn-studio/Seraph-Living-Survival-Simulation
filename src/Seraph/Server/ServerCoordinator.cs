@@ -92,7 +92,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         public PendingWellBucketRaise? WellBucketRaise { get; set; }
         public PhysiologyObserver? Observer { get; set; }
         public Vintagestory.API.Common.Entities.Entity? ObservedEntity { get; set; }
-        public EnumDamageType? LastDamageKind { get; set; }
+        public (EnumDamageType Kind, WoundKind Wound)? LastDamageCue { get; set; }
         public string LastHitPosition { get; set; } = "";
         public string LastResolvedRegion { get; set; } = "general";
         public string LastHitQuality { get; set; } = "unavailable";
@@ -247,6 +247,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         public DebugValueResponse? LastDebugResponse { get; set; }
     }
 
+    private HerbalMedicinalsCompatibility? medicinals;
     public ServerCoordinator(ICoreServerAPI api) => this.api = api;
 
     internal void LogProspectingWarning(string message) => api.Logger.Warning("[vsslssmod] {0}", message);
@@ -402,6 +403,8 @@ internal sealed partial class ServerCoordinator : IDisposable
             }
         }
         StartFramework();
+        if (api.ModLoader.IsModEnabled("herbalmedicinals"))
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, () => medicinals = HerbalMedicinalsCompatibility.Connect(api));
         waterClassifier = new(api);
         WaterQuality.BindClassifier(api.World, waterClassifier);
         groundwater = new GroundwaterWorldStore(api);
@@ -660,7 +663,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         RemoveEffects(session);
         if (session.Player.Entity.GetBehavior<Vintagestory.GameContent.EntityBehaviorHealth>() is { } health) health.ActiveDoTEffects.Clear();
         session.LastHurtCounter = session.Player.Entity.WatchedAttributes.GetInt("onHurtCounter");
-        session.LastDamageKind = null;
+        session.LastDamageCue = null;
         session.Scheduler = CreateScheduler();
         ResetSleepTimeline(session);
         session.ActionEnergy = new();
@@ -818,6 +821,13 @@ internal sealed partial class ServerCoordinator : IDisposable
         AttachObserver(session);
         ObserveConfirmedHurt(session);
         ConfirmRespawn(session);
+        if (medicinals is not null)
+        {
+            var relief = settings.Config.EnableClinicalEffects && settings.Config.EnableMedicalActions && OwnsPhysiology(entity)
+                && !session.Deceased && entity.Alive ? medicinals.Relief(entity) : 0;
+            if (relief != session.Framework.ExternalPainRelief)
+                session.Framework = session.Framework with { ExternalPainRelief = relief };
+        }
         SyncDowned(entity);
         ObservePosition(session);
         ValidateClosedEyeRest(session);
@@ -1123,6 +1133,15 @@ internal sealed partial class ServerCoordinator : IDisposable
             clinicalEffects = ClinicalProjection(session);
             recoveryMetrics = RecoveryMetrics(session);
             statusIcons = BuildStatusIcons(session, clinicalEffects);
+            if (medicinals is not null && settings.Config.EnableClinicalEffects && settings.Config.EnableMedicalActions
+                && !session.Deceased && OwnsPhysiology(session.Player.Entity) && session.Player.Entity.Alive
+                && medicinals.Status(session.Player) is { } medicine)
+            {
+                statusIcons = [.. statusIcons, medicine.Icon];
+                statusMetrics.First(m => m.Key == "pain").Detail += "\n" + medicine.Icon.Detail;
+                if (medicine.Conditions.Length > 0)
+                    recoveryMetrics = [.. recoveryMetrics, .. medicine.Conditions];
+            }
             functionMetrics = BuildFunctionMetrics(session, recoveryMetrics);
             functions = ActionFunctions(session.Player.Entity);
             exertion = BuildExertionProjection(session, functions);

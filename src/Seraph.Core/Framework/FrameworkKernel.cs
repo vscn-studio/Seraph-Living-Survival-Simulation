@@ -321,12 +321,14 @@ public sealed class FrameworkKernel
             list.Add(new() { Pathogen = definition.Id, InfectionThreshold = threshold });
         }
         thresholds.TryAdd(definition.Id, list[index].InfectionThreshold);
-        var entry = list[index] with { SecondsSinceExposure = 0, Source = source };
+        var entry = list[index] with { SecondsSinceExposure = 0 };
         list[index] = entry;
         if (entry.Phase == DiseasePhase.Exposed)
         {
             var hazard = Math.Min(1e12, entry.CumulativeHazard + hazardPerSecond * dt * ImmuneSystem.Susceptibility(old) * (1 - old.ImmuneMemory.GetValueOrDefault(definition.Id)));
-            list[index] = entry with { CumulativeHazard = hazard,
+            // Track the latest contact up to the infection threshold. Later contacts
+            // still reset the clock, but cannot change the origin of this episode.
+            list[index] = entry with { CumulativeHazard = hazard, Source = source,
                 Phase = hazard >= entry.InfectionThreshold ? DiseasePhase.Incubating : DiseasePhase.Exposed };
         }
         return Commit(old, old with { EventSequence = checked(old.EventSequence + 1), RandomState = random.State, Diseases = list.ToArray(), InfectionThresholdHistory = thresholds });

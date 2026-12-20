@@ -1,6 +1,24 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.26 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.27 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.27 — 2026-12-20
+
+**中文**
+- 在免疫系统中悬停查看疾病来源。食物中毒、痢疾和发热会列出相关感染及各自的来源。进入潜伏期后，再次接触同一病原不会覆盖本次感染的来源。
+- 修复 Herbal Infusions 1.48.2 的酊剂联动，保留旧版支持。酊剂、药膏和茶饮分别加载，强效药膏可护理受污染的伤口。
+- 接入 Herbal Medicinals 1.3.0 的镇痛与戒断效果。在免疫系统的疼痛提示和可选状态图标中查看用药、耐受、依赖和中毒情况。治疗与过量伤害只结算一次。
+- Potter's Wheel 1227.0.8 按实际新增的陶土体素计算劳动。动力运转时，每个体素的劳动消耗减半。
+- 在免疫系统的伤病记录中按药物家族显示 Herbal Medicinals 的过量中毒、戒断、依赖和耐受。悬停查看来源、毒伤、戒断症状、依赖消退进度或下次用药的药效损失。
+- 修复内部中毒被记为开放性毒蚀伤的问题。保留中毒造成的生命值损失和外部毒物造成的伤口。
+
+**English**
+- Hover over an illness in Immunity to see its source. Food poisoning, dysentery and fever list each contributing infection and its source. Further exposure after incubation begins preserves the original source.
+- Restored tincture support for Herbal Infusions 1.48.2 and retained the older signature. Tincture, poultice and tea hooks load independently. Strong poultices can treat contaminated wounds.
+- Linked pain to Herbal Medicinals 1.3.0 relief and withdrawal. Hover over pain in Immunity or the optional status icon to see medication, tolerance, dependence and poisoning. Healing and overdose damage apply once.
+- Potter's Wheel 1227.0.8 charges labor only for newly added clay voxels. Powered operation halves the cost per voxel.
+- Immunity now lists Herbal Medicinals overdoses, withdrawal, dependence and tolerance by drug family. Hover for the source, poison damage, withdrawal symptoms, dependence recovery or reduced potency of the next dose.
+- Internal poisoning still reduces health but no longer creates an open wound. Contact poisons can still injure skin.
 
 ## 1.0.26 — 2026-12-19
 

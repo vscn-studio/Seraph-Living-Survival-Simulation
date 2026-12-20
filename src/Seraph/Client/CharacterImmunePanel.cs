@@ -6,7 +6,7 @@ namespace Seraph.Client;
 
 internal sealed partial class CharacterPanelIntegration
 {
-    private const int MaximumImmuneRows = 80;
+    private const int MaximumImmuneRows = 80 + 10 * 4; // Up to four conditions per medicinal family.
     private int diseaseVisibleRows = 1;
     private int composedImmuneRows;
     private double immuneScrollOffset;
@@ -57,7 +57,7 @@ internal sealed partial class CharacterPanelIntegration
         ComposeMetricGrid(composer, contentWidth, Panel.DiseaseRecovery, 0);
         composer.AddDynamicText(Lang.Get("vsslssmod:immune-disease-list"), AddedPanelFont(),
             ElementBounds.Fixed(0, diseaseTop, contentWidth, MetricRowHeight()), "immune-disease-title");
-        // Row-count changes already trigger composition; do not allocate eighty
+        // Row-count changes already trigger composition; do not allocate all
         // Cairo text/hover elements when the player has only one visible row.
         for (var i = 0; i < composedImmuneRows; i++)
         {

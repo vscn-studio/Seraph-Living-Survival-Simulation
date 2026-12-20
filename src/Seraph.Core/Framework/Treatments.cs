@@ -60,8 +60,14 @@ public static class Treatments
     public static double Burden(FrameworkState s, DiseaseState d) => d.Burden * (1 - Relief(s, d.Pathogen));
     public static double SleepQuality(FrameworkState s, double observed) => Math.Clamp(observed
         + Active(s).Select(t => t.Definition.SleepSupport).DefaultIfEmpty().Max(), 0, 1);
-    public static double Pain(FrameworkState s, double lactateCapacity = 100) => Math.Max(WoundPain.Resolve(s.Wounds, w => Relief(s, "pain", w.EventSequence)),
-        Math.Max(.35 * s.MuscleSoreness, DrinkingTemperature.StomachInjury(s) * .5)) * AdrenalineEffects.Pain(s);
+    public static double Pain(FrameworkState s, double lactateCapacity = 100)
+    {
+        var pain = Math.Max(WoundPain.Resolve(s.Wounds, w => Relief(s, "pain", w.EventSequence)),
+            Math.Max(.35 * s.MuscleSoreness, DrinkingTemperature.StomachInjury(s) * .5));
+        // Negative net relief represents withdrawal ache, including without a wound.
+        var relief = s.TreatmentEffectsEnabled ? s.ExternalPainRelief : 0;
+        return (relief < 0 ? Math.Min(1, pain - relief) : pain * (1 - relief)) * AdrenalineEffects.Pain(s);
+    }
     public static double ComplaintSeverity(FrameworkState s, string id) => s.Complaints.Where(c => c.Id == id)
         .Select(c => c.Severity * Math.Clamp((c.EndsBioSeconds - s.TreatmentClockBioSeconds)
             / (c.EndsBioSeconds - c.StartsBioSeconds), 0, 1)).DefaultIfEmpty().Max() * (1 - Relief(s, id));

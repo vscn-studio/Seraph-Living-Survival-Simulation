@@ -20,7 +20,7 @@ using Vintagestory.GameContent;
 internal static class NativeLaborExecutionChecks
 {
     private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-    internal static void Run(Assembly mod)
+    internal static void Run(Assembly mod, Assembly? wheelMod = null)
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
         long now = 100000;
@@ -62,7 +62,13 @@ internal static class NativeLaborExecutionChecks
         var manager = Proxy<IWorldManagerAPI>((m, _) => m.Name == "get_SaveGame" ? save : throw new Exception(m.Name));
         var cache = new Dictionary<string, object> { ["totalMsBlockBreaking"] = now };
         var registry = Proxy<IClassRegistryAPI>((m, _) => m.Name == "CreateInvNetworkUtil" ? null : throw new Exception(m.Name));
+        var acknowledgements = 0;
+        var network = Proxy<IServerNetworkAPI>((m, _) => {
+            if (m.Name == "SendBlockEntityPacket") acknowledgements++;
+            return null;
+        });
         var api = Proxy<ICoreServerAPI>((m, _) => m.Name switch {
+            "get_Network" => network,
             "get_Side" => EnumAppSide.Server, "get_World" => world, "get_WorldManager" => manager,
             "get_ModLoader" => loader, "get_Logger" => logger, "get_ObjectCache" => cache,
             "get_ClassRegistry" => registry,
@@ -101,6 +107,43 @@ internal static class NativeLaborExecutionChecks
         }
         using var actions = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativeInjuryActionBridge", true)!, true)!;
         using var labor = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativeLaborBridge", true)!, true)!;
+        if (wheelMod is not null)
+        {
+            var config = wheelMod.GetType("PotterWheelFork.PottersWheelModSystem", true)!.GetField("config")!;
+            config.SetValue(null, Activator.CreateInstance(config.FieldType));
+            var wheelType = wheelMod.GetType("PotterWheelFork.PottersWheelEntity", true)!;
+            var wheel = (BlockEntity)Activator.CreateInstance(wheelType)!;
+            wheel.Api = api; wheel.Pos = pos;
+            var stock = wheelType.GetField("AvailableVoxels")!;
+            stock.SetValue(wheel, 80);
+            void Stroke(double units, params int[] xs)
+            {
+                now += 1000;
+                var clay = (int)stock.GetValue(wheel)!;
+                var start = Frame().Stamina;
+                var ack = acknowledgements;
+                var bytes = xs.SelectMany(x => BitConverter.GetBytes(x).Concat(new byte[8])).ToArray();
+                wheel.OnReceivedClientPacket(player, 7002, bytes);
+                if (acknowledgements != ack + 1 || (units == 0 && (int)stock.GetValue(wheel)! != clay))
+                    throw new Exception("Wheel acknowledgement or rejected stroke changed.");
+                Near(start - Frame().Stamina, .0035 * .15 * .8 * units / StaminaCapacity(), "Wheel labor per accepted voxel");
+            }
+            Stroke(1, 1);
+            Stroke(0, 1);
+            var motor = new Vintagestory.GameContent.Mechanics.BEBehaviorMPConsumer(wheel);
+            var drive = new Vintagestory.GameContent.Mechanics.MechanicalNetwork { Speed = 1 };
+            HarmonyLib.AccessTools.Field(motor.GetType(), "network").SetValue(motor, drive);
+            wheelType.GetField("mpc", All)!.SetValue(wheel, motor);
+            wheelType.GetField("automated", All)!.SetValue(wheel, true);
+            Stroke(1, 2, 3);
+            Stroke(.5, 4, 4);
+            Stroke(0, 3, 4);
+            Set("SprintExhausted", true);
+            Stroke(0, 5);
+            if ((int)stock.GetValue(wheel)! != 76) throw new Exception("Unexpected wheel stock.");
+            Console.WriteLine("PASS Potter's Wheel server packets, powered batches, duplicate cells, exhaustion and acknowledgements");
+            return;
+        }
 
         // Exercise the actual patched native frame advance with authoritative server functions.
         var attackManager = new AnimationManager();

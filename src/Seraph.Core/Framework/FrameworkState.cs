@@ -116,6 +116,9 @@ public sealed record FrameworkState
     public double AdrenalineRemainingSeconds { get; init; }
     public double AdrenalineCooldownRemainingSeconds { get; init; }
     public double Pain { get; init; }
+    // The supplying mod persists its own doses and withdrawal clock.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ExternalPainRelief { get; init; }
     public double ExerciseLoad { get; init; }
     public double MuscleSoreness { get; init; }
     public double Dirtiness { get; init; }
@@ -210,7 +213,8 @@ public sealed record FrameworkState
             || !BodyProfile.In(AdrenalineLevel, 0, 1)
             || !BodyProfile.In(AdrenalineFatigueDebt, 0, 1) || !BodyProfile.In(AdrenalineSleepDebt, 0, 1)
             || !BodyProfile.In(AdrenalineRemainingSeconds, 0, 60) || !BodyProfile.In(AdrenalineCooldownRemainingSeconds, 0, 43200)
-            || !BodyProfile.In(Fatigue, 0, 1) || !BodyProfile.In(Pain, 0, 1) || !BodyProfile.In(Dirtiness, 0, 1)
+            || !BodyProfile.In(Fatigue, 0, 1) || !BodyProfile.In(Pain, 0, 1) || !BodyProfile.In(ExternalPainRelief, -1, 1)
+            || !BodyProfile.In(Dirtiness, 0, 1)
             || !BodyProfile.In(BathCoolingC, 0, 3)
             || !BodyProfile.In(CleanRemainingGameHours, 0, 1000) || !BodyProfile.In(BathedRemainingGameHours, 0, 1000)
             || !BodyProfile.In(HeatAdaptation, 0, 1) || !BodyProfile.In(ColdAdaptation, 0, 1)

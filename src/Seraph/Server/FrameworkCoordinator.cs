@@ -51,13 +51,14 @@ internal sealed partial class ServerCoordinator
         session.Pressure = null;
         ClearClosedEyeRest(session);
         session.PositionKnown = false;
-        session.LastDamageKind = null;
+        session.LastDamageCue = null;
         session.LastHitPosition = "";
         session.LastResolvedRegion = "general";
         session.LastHitQuality = "unavailable";
         session.LastDamageAmount = 0;
         session.LastHurtCounter = entity.WatchedAttributes.GetInt("onHurtCounter");
-        session.Observer = new(entity, (value, category) => OnSaturation(session, value, category), kind => session.LastDamageKind = kind);
+        session.Observer = new(entity, (value, category) => OnSaturation(session, value, category), source =>
+            session.LastDamageCue = ClassifyWound(source) is { } wound ? (source.Type, wound.Kind) : null);
         entity.AddBehavior(session.Observer);
         session.ObservedEntity = entity;
     }
@@ -90,14 +91,14 @@ internal sealed partial class ServerCoordinator
         session.LastHurtCounter = counter;
         if (session.GroundSleeping && entity.Alive) WakeNotice(session, "sleep-hurt");
         ClearClosedEyeRest(session);
-        var kind = session.LastDamageKind;
-        session.LastDamageKind = null;
+        var cue = session.LastDamageCue;
+        session.LastDamageCue = null;
         if (session.Fault is not null || !entity.Alive) return;
         // onHurt is written by Entity.ReceiveDamage after every behavior has received the mutable damage.
         // It is a game damage signal, not an anatomical injury measurement. At most one latest cue per tick.
         var amount = entity.WatchedAttributes.GetFloat("onHurt");
-        if (!float.IsFinite(amount) || amount <= 0 || kind is null
-            || ClassifyWound(new DamageSource { Type = kind.Value }) is not { } classification) return;
+        if (!float.IsFinite(amount) || amount <= 0 || cue is not { } classified) return;
+        var (kind, woundKind) = classified;
         if (OwnsPhysiology(entity))
         {
             if (kind is EnumDamageType.Suffocation or EnumDamageType.Injury) return;
@@ -107,7 +108,6 @@ internal sealed partial class ServerCoordinator
             return;
         }
         if (!settings.Config.EnableWoundTracking || settings.Config.Mode == "observe") return;
-        var woundKind = classification.Kind;
         // No inferred blood loss, fracture, permanent injury or additional HP damage from this generic cue.
         var result = frameworkKernel.RecordInjury(session.Framework, new($"cue:{session.LifeGeneration}:{counter}", woundKind,
             "general", Math.Clamp(amount / 20, 0.01, 1), InjuryEvidence.Unlocated, session.State.ElapsedBioSeconds));

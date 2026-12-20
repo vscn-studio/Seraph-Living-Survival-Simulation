@@ -154,6 +154,8 @@ internal static class FoodChecks
         Require(Agents(Dose(raw)).GetValueOrDefault("salmonella") > 0 && !Agents(Dose(raw)).ContainsKey("trichinosis")
             && Number(Dose(raw), "EntericHazard") == 0, "Raw meat lost source-specific pathogens or received duplicate generic contamination.");
         var bushmeat = Food(EnumFoodCategory.Protein, "game:bushmeat-raw");
+        Require(((FoodDose)Dose(bushmeat)).ExposureSource == "food/game:item-bushmeat-raw",
+            "Food exposure lost its localized item key.");
         Require(Agents(Dose(bushmeat)).GetValueOrDefault("trichinosis") > 0, "Raw bushmeat cannot transmit trichinosis.");
         var meal = new ItemStack(new BlockMeal { Code = new("game:meal") });
         meal.Attributes.SetString("recipeCode", "test-cooked");
@@ -168,6 +170,10 @@ internal static class FoodChecks
         var spoiled = new ItemStack(new SpoiledFood { Code = new("modded:meat-raw"),
             NutritionProps = new() { FoodCategory = EnumFoodCategory.Protein, Satiety = 100 } });
         var rottenCooked = mealComposition.Invoke(catalog, [world, meal, new[] { spoiled }, false])!;
+        var portion = new FoodDose();
+        portion.Add((FoodDose)rottenCooked, .25);
+        Require(portion.ExposureSource == "spoiled/game:mealrecipe-name-test-cooked",
+            "A partial serving lost spoilage or identified its bowl instead of its recipe.");
         Require(Number(rottenCooked, "EntericHazard") > 0, "Cooking cleared existing spoilage hazard.");
         Require(Math.Abs(Number(rottenCooked, "MassG") - Number(rottenCooked, "WaterL") * 1000
             - new[] { "carbohydrate", "protein", "fat", "fiber" }.Sum(id => Nutrient(rottenCooked, id))

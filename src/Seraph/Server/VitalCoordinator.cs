@@ -188,6 +188,9 @@ internal sealed partial class ServerCoordinator
             EnumDamageType.Heal or EnumDamageType.Hunger => null,
             // Suffocation and other internal systemic losses are not physical wounds.
             EnumDamageType.Suffocation => null,
+            // Medicinals and other ingested poisons use Internal. Only contact
+            // poison damages skin and can produce an open wound.
+            EnumDamageType.Poison when source.Source == EnumDamageSource.Internal => null,
             EnumDamageType.SlashingAttack => (WoundKind.Cut, true),
             EnumDamageType.PiercingAttack => (WoundKind.Puncture, true),
             EnumDamageType.BluntAttack or EnumDamageType.Gravity or EnumDamageType.Crushing => (WoundKind.Contusion, false),

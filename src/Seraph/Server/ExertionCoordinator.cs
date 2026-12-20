@@ -86,6 +86,8 @@ internal sealed partial class ServerCoordinator
         RecordActionActivity(entity, Exertion.PowerW(kind) * Exertion.WorkMultiplier(kind, IsSeatedRest(s)), seconds, discrete);
     }
 
+    internal const double CraftImpulseSeconds = .15;
+
     internal void ChargeAction(Entity entity, ExertionKind kind)
     {
         if (!OwnsPhysiology(entity)) return;
@@ -103,7 +105,7 @@ internal sealed partial class ServerCoordinator
         }
         // A click or voxel batch is a brief impulse. Treating every accepted
         // transaction as a full second made hand work build lactate too quickly.
-        var seconds = kind switch { ExertionKind.Crafting => .15, ExertionKind.HeavyTool => .2, _ => 1 };
+        var seconds = kind switch { ExertionKind.Crafting => CraftImpulseSeconds, ExertionKind.HeavyTool => .2, _ => 1 };
         ChargeWork(entity, kind, seconds, true);
     }
 

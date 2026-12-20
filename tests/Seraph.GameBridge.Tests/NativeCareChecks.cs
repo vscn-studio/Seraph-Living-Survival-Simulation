@@ -58,9 +58,11 @@ internal static class NativeCareChecks
         typeof(Entity).GetProperty("Properties")!.SetValue(entity, new EntityProperties { Server = new EntityServerProperties([], new()) });
         using (var bridge = (IDisposable)Activator.CreateInstance(type, nonPublic: true)!)
         {
-            foreach (var code in new[] { "game:bandage-clean", "game:poultice-reed-horsetail" })
+            foreach (var code in new[] { "game:bandage-clean", "game:poultice-reed-horsetail", "herbalinfusions:strongpoultice" })
             {
-                frame.SetValue(session, original);
+                var strong = code == "herbalinfusions:strongpoultice";
+                var before = strong ? original with { Wounds = [original.Wounds[0] with { Contamination = .6 }] } : original;
+                frame.SetValue(session, before);
                 var item = new Item { Code = new(code), ItemId = 989 };
                 var slot = new DummySlot(new ItemStack(item, 1));
                 var behavior = new CollectibleBehaviorHealingItem(item) { AffectedByArmor = false, ApplicationTimeSec = 3, AppliedSound = null, CancelInAir = false };
@@ -69,8 +71,15 @@ internal static class NativeCareChecks
                 behavior.OnHeldInteractStart(slot, entity, null!, null!, true, ref hand, ref handling);
                 Require(hand != EnumHandHandling.NotHandled, "Native treatment did not start.");
                 behavior.OnHeldInteractStop(2, slot, entity, null!, null, ref handling);
-                Require(slot.StackSize == 1 && ReferenceEquals(Current(), original), "Interrupted native use changed treatment or inventory.");
+                Require(slot.StackSize == 1 && ReferenceEquals(Current(), before), "Interrupted native use changed treatment or inventory.");
                 behavior.OnHeldInteractStop(3, slot, entity, null!, null, ref handling);
+                if (strong)
+                {
+                    Require(slot.StackSize == 0 && Current().Treatments.Single().Source == code
+                        && Current().TreatmentDoses.Length == 1 && Current().Vitals.Health == before.Vitals.Health,
+                        "Strong horsetail poultice lost its wound effect or duplicated healing.");
+                    continue;
+                }
                 Require(slot.StackSize == 0 && WoundCare.Rate(Current().Wounds[0]) == 0,
                     "Completed native use did not consume the item and stop bleeding.");
             }

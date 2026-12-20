@@ -110,7 +110,9 @@ public sealed class FoodCatalog
     internal FoodDose Composition(ItemStack stack, double quantity, bool litres = false,
         IWorldAccessor? world = null, Entity? entity = null, bool inMeal = false, bool cooked = false, bool multi = false)
     {
-        var dose = new FoodDose { Code = stack.Collectible.Code.ToString() };
+        var code = stack.Collectible.Code;
+        var dose = new FoodDose { Code = code.ToString(),
+            FoodNameKey = $"{code.Domain}:{(stack.Block is null ? "item" : "block")}-{code.Path}" };
         if (!double.IsFinite(quantity) || quantity <= 0 || quantity > 10000) return dose;
         if (inMeal && dose.Code == "game:waterportion")
         {
@@ -254,7 +256,8 @@ public sealed class FoodCatalog
     internal FoodDose MealComposition(IWorldAccessor world, ItemStack meal, ItemStack[] contents, bool mulwithStackSize)
     {
         var dose = new FoodDose();
-        var ingredients = world.Api.GetCookingRecipe(meal.Attributes.GetString("recipeCode"))?.Ingredients?.Select(i => i.Clone()).ToList();
+        var recipeCode = meal.Attributes.GetString("recipeCode");
+        var ingredients = world.Api.GetCookingRecipe(recipeCode)?.Ingredients?.Select(i => i.Clone()).ToList();
         var bakeLevel = meal.Block is BlockPie ? meal.Collectible.LastCodePart() switch
         {
             "raw" => 0, "partbaked" => 1, "perfect" => 2, "charred" => 3,
@@ -311,6 +314,10 @@ public sealed class FoodCatalog
         ApplySpoilageRetention(dose);
         dose.PathogenDose = PathogenLoads.Add(dose.PathogenDose, World.PathogenMetadata.Read(meal));
         dose.Code = meal.Collectible.Code.ToString();
+        // A serving's collectible often names the bowl. Identify the dish instead.
+        var recipe = string.IsNullOrEmpty(recipeCode) ? null : new AssetLocation(recipeCode);
+        dose.FoodNameKey = meal.Block is BlockPie ? "vsslssmod:disease-food-pie"
+            : recipe is null ? "vsslssmod:disease-food-meal" : $"{recipe.Domain}:mealrecipe-name-{recipe.Path}";
         var servingUnits = RusticFoodBridge.ServingUnits(meal);
         if (servingUnits != 1)
         {
@@ -381,6 +388,17 @@ internal sealed class FoodDose
     public double[] Nutrients = new double[Core.Framework.Nutrients.All.Length];
     public bool[] Known = new bool[Core.Framework.Nutrients.All.Length];
     public string Code = "";
+    internal string? FoodNameKey;
+    internal string ExposureSource
+    {
+        get
+        {
+            var kind = Spoilage > 0 ? "spoiled" : "food";
+            // Both the barrier ledger and the saved disease limit source keys to 96 characters.
+            return FoodNameKey is { Length: > 0 } && kind.Length + 1 + FoodNameKey.Length <= 96
+                ? kind + "/" + FoodNameKey : kind;
+        }
+    }
     public bool Mapped;
     public bool HasUnmapped;
     public string Source = "";
@@ -409,6 +427,7 @@ internal sealed class FoodDose
         if (string.IsNullOrEmpty(Confidence) || Confidence == "low") Confidence = other.Confidence;
         if (string.IsNullOrEmpty(Preparation)) Preparation = other.Preparation;
         Code = other.Code;
+        FoodNameKey = other.FoodNameKey;
     }
 }
 
@@ -507,7 +526,7 @@ internal sealed partial class ServerCoordinator
             frame = Treatments.Complain(frame, "plant-poison", actual.Code.Length <= 96 ? actual.Code : "poisonous-mushroom",
                 s.State.ElapsedBioSeconds, 27000 + Math.Min(1, actual.PlantPoison) * 81000, Math.Min(1, actual.PlantPoison));
         if (settings.Config.EnableClinicalEffects)
-            frame = ExposeIngestion(frame, actual.PathogenDose, actual.EntericHazard, 1);
+            frame = ExposeIngestion(frame, actual.PathogenDose, actual.EntericHazard, 1, actual.ExposureSource);
         if (settings.Config.EnableClinicalEffects)
         {
             var diverted = DiseaseSyndromes.DivertMeal(beforeIntake, frame, s.State, beforeBody);

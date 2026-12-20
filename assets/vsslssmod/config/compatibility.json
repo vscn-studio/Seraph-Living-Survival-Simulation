@@ -2794,5 +2794,65 @@
       "survival": "1.22.0"
     },
     "Evidence": "Herbal Infusions 1.32.4 archive DLL callbacks and hook signatures validated; isolated startup passed. In-game treatment acceptance remains pending."
+  },
+  {
+    "File": "herbalinfusions_1.48.2.zip",
+    "ModId": "herbalinfusions",
+    "Version": "1.48.2",
+    "Name": "Herbal Infusions",
+    "Description": "Steep cider, spirits or water with wild flowers for small, temporary buffs. Brew herbal ale and mead, distil essences and tinctures, age drink in wood barrels, bottles, amphorae and tuns, blend named drinks and serve them from a keg.",
+    "Sha256": "834c7bd1c5516feb6fde58f080d9adfaad1a08b7e3a8ff5dda3c66a3966d80c0",
+    "Policy": "explicit-exposure-or-treatment-adapter-required",
+    "Status": "untested",
+    "Scope": "target",
+    "IntegrationDomains": "disease-treatment",
+    "SeraphHandling": "Bind tincture, poultice and tea callbacks independently. Observe confirmed strong poultice use for local wound care.",
+    "CapabilityOwner": "Herbal Infusions owns consumption and native buffs. Seraph manages wound care, infection recovery and tea alertness.",
+    "Acceptance": "Test horsetail tincture during recovery, strong poultice on a contaminated wound and one serving of tea.",
+    "Dependencies": {
+      "game": "1.22.0",
+      "survival": "1.22.0"
+    },
+    "Evidence": "Archive integration checks passed on Vintage Story 1.22.7. In-game verification pending."
+  },
+  {
+    "File": "herbalmedicinals_1.3.0.zip",
+    "ModId": "herbalmedicinals",
+    "Version": "1.3.0",
+    "Name": "Herbal Infusions - Medicinals",
+    "Description": "An addon for Herbal Infusions. Grow opium poppy, hemp, henbane, mandrake, belladonna, coca and meadowsweet, and make the old medicines from them. They dull pain and mend you, and leaning on them builds tolerance, habit and a want.",
+    "Sha256": "de3b1b7db48825c4db3775a2133349f51290ebbc8b3d9a5b9f7154797f0b7ad8",
+    "Policy": "explicit-exposure-or-treatment-adapter-required",
+    "Status": "untested",
+    "Scope": "target",
+    "IntegrationDomains": "disease-treatment",
+    "SeraphHandling": "Read net relief, active doses and drug family state for pain and medical indicators.",
+    "CapabilityOwner": "Medicinals owns drugs, tolerance, dependence, healing and poison damage. Seraph observes native health events once.",
+    "Acceptance": "Check pain and HUD after dosing, overdose, detoxification and withdrawal. Verify one course of healing.",
+    "Dependencies": {
+      "game": "1.22.0",
+      "survival": "1.22.0",
+      "herbalinfusions": "1.48.2"
+    },
+    "Evidence": "Archive integration checks passed on Vintage Story 1.22.7. In-game verification pending."
+  },
+  {
+    "File": "potterwheelfork-1227.0.8.zip",
+    "ModId": "potterwheelfork",
+    "Version": "1227.0.8",
+    "Name": "Potter's Wheel",
+    "Description": "Adds a potter wheel for easier clay forming.",
+    "Sha256": "987f861e4c9214c3ab2cb15d4f1bbcd4e0b16eec961db00291fe8ecdd6c6a76b",
+    "Policy": "explicit-labor-adapter",
+    "Status": "untested",
+    "Scope": "target",
+    "IntegrationDomains": "labor-crafting-actions",
+    "SeraphHandling": "Charge crafting labor per new voxel accepted by AddClay. Halve labor per voxel under power.",
+    "CapabilityOwner": "The wheel owns clay and recipes. Seraph charges the player for confirmed additions.",
+    "Acceptance": "Check manual and powered batches, duplicate cells, exhausted players and recipe completion.",
+    "Dependencies": {
+      "game": "1.22.0"
+    },
+    "Evidence": "Archive integration checks passed on Vintage Story 1.22.7. In-game verification pending."
   }
 ]

@@ -53,11 +53,19 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
             };
             // Only include live details that add to the localized advice.
             var live = key is "sleep" or "defecation" or "bcomplex-deficiency"
-                or "vitamina-deficiency" or "vitaminc-deficiency" or "bug";
+                or "vitamina-deficiency" or "vitaminc-deficiency" or "bug" or "dysentery";
             var detail = live && status.Detail is { Length: > 0 } ? "\n" + status.Detail : "";
             var tooltip = LocalizedText.Get("vsslssmod:" + titleKey) + detail + "\n"
                 + TooltipText.Help("status-icon-help-" + key, titleKey);
             icons.Add((key, Root + path + ".png", tooltip, false, false));
+        }
+        if (snapshot.StatusIcons?.FirstOrDefault(i => i is { Available: true, Active: true,
+            Key: "med-active" or "med-poison" or "med-withdrawal" }) is { } medicine)
+        {
+            var warning = medicine.Key != "med-active";
+            var texture = warning ? "badge-warning" : "badge-boon";
+            icons.Add((medicine.Key, Root + "herbalinfusions/" + texture + ".png",
+                LocalizedText.Get("vsslssmod:" + medicine.Key + "-title") + "\n" + medicine.Detail, warning, false));
         }
         if (!snapshot.IsSleeping && double.IsFinite(snapshot.TeaPressureOffset) && snapshot.TeaPressureOffset > 0)
         {

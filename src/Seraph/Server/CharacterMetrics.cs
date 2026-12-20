@@ -205,20 +205,20 @@ internal sealed partial class ServerCoordinator
             .Select(w => frameworkKernel.WoundHealingRate(frame, w, s.State, s.Profile, resting, NativeStatInputs.PhysiologyMultiplier(s.Player.Entity, "healingeffectivness")) * 360000).ToArray();
         var healing = rates.Max() - rates.Min() < .005 ? L(s.Player, "healing-rate-value", rates[0])
             : L(s.Player, "healing-rate-range", rates.Min(), rates.Max());
+        var care = L(s.Player, wounds.Length == 0 ? "healing-rate-new-wound" : "healing-rate-existing");
+        foreach (var treatment in Treatments.Active(frame).Where(t => t.Definition.Id is "horsetail-tincture" or "horsetail-poultice"))
+            care += "\n" + L(s.Player, "care-" + treatment.Definition.Id,
+                (treatment.EndsBioSeconds - frame.TreatmentClockBioSeconds) / 60);
         return [
             Metric("dirtiness", frame.Dirtiness * 100, "%", detail: DirtinessDetail(s)),
             Metric("immune", frame.ImmuneReserve * 100, "%"),
             Metric("immunesystem", ImmuneSystem.Effective(frame) * 100, "%"),
-            Metric("healingrate", text: healing, detail: L(s.Player, wounds.Length == 0 ? "healing-rate-new-wound" : "healing-rate-existing")),
+            Metric("healingrate", text: healing, detail: care),
             .. ClinicalEffects.Evaluate(frame, s.State, s.Profile)
                 .Where(e => e.Id is "fever" or "food-poisoning" or "dysentery" or "sepsis" or "insect-carrier" or "renal-hyperactivity" or "smoke-inhalation"
                     or "water-scald" or "cold-stomach" or "hot-stomach")
                 .Select(e => Metric("syndrome-" + e.Id, text: L(s.Player, "syndrome-row", L(s.Player, "effect-" + e.Id), e.Severity * 100),
-                    detail: e.Id == "insect-carrier" ? L(s.Player, "vector-hours", frame.Syndromes.VectorHours, settings.Config.DiseaseExposure.VectorMaturationGameHours)
-                        : L(s.Player, "effect-help-" + e.Id) + (e.Id == "smoke-inhalation"
-                            ? "\n" + L(s.Player, "smoke-dose-detail", Number(frame.SmokeDose, "0.0"),
-                                s.SmokeSampleValid ? Number(s.SmokeConcentration, "0.00") : "?",
-                                Number(SmokeInhalation.Ventilation(Math.Max(s.ActivityPowerW, s.DemandPowerW)), "0.0")) : ""))),
+                    detail: DescribeSyndrome(s, frame, e.Id))),
             .. wounds.OrderByDescending(w => w.EventSequence).Select(w => Metric("wound-" + w.EventSequence,
                 text: L(s.Player, "wound-status-row",
                     L(s.Player, "body-region-" + (Anatomy.Known(w.Region) ? w.Region : "general")),
@@ -228,8 +228,22 @@ internal sealed partial class ServerCoordinator
             .. frame.Diseases.Select(d => Metric("disease-" + d.Pathogen,
                 text: L(s.Player, "disease-row", L(s.Player, "effect-" + d.Pathogen),
                     L(s.Player, "disease-phase-" + d.Phase.ToString().ToLowerInvariant()), Treatments.Burden(frame, d) * 100),
-                detail: DescribeDisease(s, d)))
+                detail: L(s.Player, d.Phase == DiseasePhase.Exposed ? "disease-source-recent" : "disease-source",
+                    ExposureDescription(s.Player, d.Pathogen, d.Source)) + "\n" + DescribeDisease(s, d)))
         ];
+    }
+
+    private string DescribeSyndrome(Session s, FrameworkState frame, string id)
+    {
+        var source = SyndromeSource(s, frame, id) + "\n";
+        if (id == "insect-carrier")
+            return source + L(s.Player, "vector-hours", frame.Syndromes.VectorHours, settings.Config.DiseaseExposure.VectorMaturationGameHours);
+        var detail = source + L(s.Player, "effect-help-" + id);
+        if (id == "smoke-inhalation")
+            detail += "\n" + L(s.Player, "smoke-dose-detail", Number(frame.SmokeDose, "0.0"),
+                s.SmokeSampleValid ? Number(s.SmokeConcentration, "0.00") : "?",
+                Number(SmokeInhalation.Ventilation(Math.Max(s.ActivityPowerW, s.DemandPowerW)), "0.0"));
+        return detail;
     }
 
     private string DescribeDisease(Session s, DiseaseState d)
@@ -279,7 +293,7 @@ internal sealed partial class ServerCoordinator
             Detail = s.Framework.Syndromes.VectorAttached
                 ? L(s.Player, "vector-hours", s.Framework.Syndromes.VectorHours, settings.Config.DiseaseExposure.VectorMaturationGameHours) : "" },
         new() { Key = "dysentery", Available = true, Active = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0,
-            Detail = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0 ? L(s.Player, "effect-help-dysentery") : "" },
+            Detail = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0 ? SyndromeSource(s, s.Framework, "dysentery") : "" },
         new() { Key = "soiled", Available = true, Active = s.Framework.Dirtiness >= Sanitation.DirtyThreshold,
             Detail = L(s.Player, "medical-wash-help") + "\n" + DirtinessDetail(s) },
         .. new[] { "dehydration", "hypothermia", "heat-illness", "ketosis", "bone-weakness", "anemia" }.Select(key => new StatusIconSnapshot {
