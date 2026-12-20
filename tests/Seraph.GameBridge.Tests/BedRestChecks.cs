@@ -125,6 +125,17 @@ internal static class BedRestChecks
         tired.Tiredness = 12;
         Require(!bed.OnBlockInteractStart(world, player, selection), "Submerged player entered a bed.");
         Set("Environment", EnvironmentSample.Neutral);
+        // Sleep pressure/fatigue own sleepiness. Debt is separate and must not gate
+        // sleep. A bed click can precede the next server tick that normally syncs it.
+        Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = 1, SleepDebt = .33 });
+        sessionType.GetProperty("State")!.SetValue(session, BodyState.Create() with { SleepPressure = 1 });
+        entity.WatchedAttributes.SetInt(Seraph.World.BedRestProperties.AdmissionAttribute, 0);
+        tired.Tiredness = 0;
+        Require(bed.OnBlockInteractStart(world, player, selection),
+            "Full fatigue/sleep pressure and 33% debt were rejected by a stale vanilla gate.");
+        while (tasks.TryDequeue(out var task)) task();
+        Require(tired.IsSleeping && entity.MountedOn == bedEntity, "Synchronous bed admission did not enter sleep.");
+        entity.TryUnmount();
         foreach (var pressure in new[] { 0d, .8 })
         {
             Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = 0, SleepDebt = 0 });

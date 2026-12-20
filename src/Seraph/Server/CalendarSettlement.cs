@@ -289,6 +289,8 @@ internal sealed class NativeCalendarBridge : IDisposable
         foreach (var name in new[] { "cmdTimeSet", "cmdTimeAdd", "cmdTimeSetMonth" })
             harmony.Patch(AccessTools.Method(AccessTools.TypeByName("Vintagestory.Server.CmdTime"), name),
                 postfix: new(typeof(NativeCalendarBridge), nameof(Adjusted)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockBed), nameof(BlockBed.OnBlockInteractStart)),
+            prefix: new(typeof(NativeCalendarBridge), nameof(RefreshBedAdmission)));
         harmony.Patch(AccessTools.PropertySetter(typeof(EntityBehaviorTiredness), nameof(EntityBehaviorTiredness.IsSleeping)),
             postfix: new(typeof(NativeCalendarBridge), nameof(SleepChanged)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityBed), "RestPlayer"),
@@ -314,6 +316,11 @@ internal sealed class NativeCalendarBridge : IDisposable
     private static void ProtectSharedSleep(BlockEntityBed __instance, ref double ___hoursTotal)
     {
         if (coordinator?.ManagedBed(__instance) == true) ___hoursTotal = __instance.Api.World.Calendar.TotalHours;
+    }
+    private static void RefreshBedAdmission(IPlayer __1)
+    {
+        if (__1 is IServerPlayer serverPlayer && __1.Entity.World?.Side == EnumAppSide.Server)
+            coordinator?.RefreshBedSleepAdmission(serverPlayer);
     }
     private static void Adjusted() => coordinator?.ResetCalendarBaseline();
     private static void SleepChanged(EntityBehaviorTiredness __instance) => coordinator?.ObserveNativeSleep(__instance);

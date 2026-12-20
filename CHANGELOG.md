@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.27 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.28 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.28 — 2026-12-21
+
+**中文**
+- 修复服务器尚未刷新睡眠状态时，玩家上床可能被误判为“疲惫不足”的问题。
+
+**English**
+- Fixed a timing issue that could prevent players from sleeping in a bed and show “Not tired enough” before the server refreshed their sleep status.
 
 ## 1.0.27 — 2026-12-20
 

@@ -125,6 +125,11 @@ internal static class CharacterMetricChecks
             "Circulation panel differs from the effective heart or breathing rate.");
         Check(status.Where(m => m.Key.StartsWith("energy", StringComparison.Ordinal)).All(m => !m.Available),
             "Energy demand appeared before any accepted physiology step.");
+        Set("State", body with { SleepPressure = 1 });
+        Set("Framework", frame with { Fatigue = 1, SleepDebt = .33 });
+        var sleepDetail = Read("StatusMetrics").Single(m => m.Key == "sleeppressure").Detail;
+        Check(sleepDetail.Contains("睡眠不足 33%"), "Sleep debt tooltip did not show the stored debt as a percentage.");
+        Set("State", body); Set("Framework", frame);
         Set("EnergyBasalKcalPerGameHour", 80d); Set("EnergyColdKcalPerGameHour", 15d);
         Set("EnergyActivityKcalPerGameHour", 120d); Set("EnergyRecoveryKcalPerGameHour", 4d);
         Set("EnergyTotalKcalPerGameHour", 219d); Set("HasEnergySnapshot", true);

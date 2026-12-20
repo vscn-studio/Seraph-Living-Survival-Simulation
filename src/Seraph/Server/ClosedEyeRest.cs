@@ -144,6 +144,13 @@ internal sealed partial class ServerCoordinator
             L(s.Player, quality < .5 ? "sleep-poor" : "sleep-quality", percent, detail), EnumChatType.Notification);
     }
 
+    // Native bed interactions can happen before the next 250 ms session tick.
+    // Refresh the replicated gate from the live server session at the point of use.
+    internal void RefreshBedSleepAdmission(IServerPlayer player)
+    {
+        if (Current(player, out var session)) ProjectSleep(session);
+    }
+
     private void ProjectSleep(Session s)
     {
         var entity = s.Player.Entity;
