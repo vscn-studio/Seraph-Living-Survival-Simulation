@@ -159,13 +159,18 @@ internal sealed partial class ServerCoordinator
         // A tooltip is a read-only estimate, also useful in creative mode where physiology is frozen.
         if (s.Environment is null) return null;
         var conditions = SleepAt(s, s.Framework, s.State);
-        var survival = OwnsPhysiology(s.Player.Entity);
+        var entity = s.Player.Entity;
+        var survival = OwnsPhysiology(entity) && entity.Alive && !s.Deceased;
         // Read the latest authoritative decision. Snapshot generation must not query the weather or storm system.
-        var status = (SleepAdmission)s.Player.Entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
+        var status = (SleepAdmission)entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
+        // A preview is also sent outside survival. Only managed players replace the native gate.
+        if (!survival) status = SleepAdmission.Vanilla;
+        else if (conditions.Status != SleepAdmission.Ready) status = conditions.Status;
+        else if (status == SleepAdmission.Vanilla) status = SleepAdmission.Waiting;
         return new() {
             EnvironmentEfficiency = conditions.Efficiency, TreatmentSupport = conditions.Support,
             SleepFactors = (int)conditions.Factors,
-            SleepAdmission = (int)(survival && conditions.Status == SleepAdmission.Ready ? status : conditions.Status),
+            SleepAdmission = (int)status,
             ClinicalBenefits = survival && settings.Config.EnableClinicalEffects,
             PressureRecoveryPerGameHour = 3600 * settings.Config.BedSleepPressureRecoveryMultiplier / settings.Config.SleepPressureRecoverySeconds,
             FatigueRecoveryPerGameHour = 3600 * (1 + Treatments.Relief(s.Framework, "fatigue") * .5)

@@ -1,12 +1,15 @@
 using System.Collections;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Seraph;
+using Seraph.Client;
 using Seraph.Core.State;
 using Seraph.Core.Simulation;
 using Seraph.Network;
 using Seraph.World;
 using Seraph.Core.Framework;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
@@ -22,6 +25,60 @@ internal static class BedRestChecks
         public override IAnimationManager AnimManager { get; set; } = null!;
         public IMountableSeat? Accepted;
         public override bool TryMount(IMountableSeat seat) { Accepted = seat; return base.TryMount(seat); }
+    }
+
+    private sealed class ClientBedPlayer : EntityPlayer
+    {
+        public override bool TryMount(IMountableSeat seat) => seat is BlockEntityBed;
+    }
+
+    private static void ClientAdmission(BedRestSnapshot rest, ILandClaimAPI claims, IBlockAccessor accessor, ITreeAttribute config)
+    {
+        T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> call) => (T)RoutingProxy.Make(typeof(T), call);
+        var entity = new ClientBedPlayer();
+        var player = FixtureClientPlayer.Make(entity);
+        var world = Proxy<IClientWorldAccessor>((m, _) => m.Name switch {
+            "get_Side" => EnumAppSide.Client, "get_Player" => player, "get_Claims" => claims,
+            "get_BlockAccessor" => accessor, "get_Config" => config, _ => throw new Exception(m.Name)
+        });
+        var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
+        typeof(SeraphClientBridge).GetField("channel", Flags)!.SetValue(bridge,
+            Proxy<IClientNetworkChannel>((m, _) => m.Name == "get_Connected" ? true : throw new Exception(m.Name)));
+        var packet = new ServerSnapshot { BedRest = rest };
+        typeof(SeraphClientBridge).GetProperty("Snapshot")!.SetValue(bridge, packet);
+        var received = typeof(SeraphClientBridge).GetProperty("LastReceivedUtc")!;
+        received.SetValue(bridge, DateTime.UtcNow);
+        var mod = new SeraphModSystem();
+        typeof(SeraphModSystem).GetProperty("ClientBridge")!.SetValue(mod, bridge);
+        var loader = Proxy<IModLoader>((m, _) => m.Name == "GetModSystem" ? mod : throw new Exception(m.Name));
+        string? error = null;
+        var api = Proxy<ICoreClientAPI>((m, args) => {
+            if (m.Name == "TriggerIngameError") { error = (string)args![2]!; return null; }
+            return m.Name switch {
+                "get_World" => world, "get_Side" => EnumAppSide.Client, "get_ModLoader" => loader,
+                _ => throw new Exception(m.Name)
+            };
+        });
+        entity.Api = api;
+        entity.World = world;
+        typeof(Entity).GetProperty("Properties")!.SetValue(entity,
+            new EntityProperties { Client = new EntityClientProperties([], new()) });
+        entity.WatchedAttributes.SetAttribute("tiredness", new TreeAttribute());
+        var tired = new EntityBehaviorTiredness(entity);
+        entity.SidedProperties.Behaviors.Add(tired);
+        var bed = new BlockBed { Code = new("game:bed-wood-head-north") };
+        typeof(CollectibleObject).GetField("api", Flags)!.SetValue(bed, api);
+        bool Click() => bed.OnBlockInteractStart(world, player, new BlockSelection { Position = new(0, 0, 0, 0) });
+        Require(Click() && error is null && tired.Tiredness == 0,
+            "Client rejected a ready server snapshot with a missing admission attribute: " + error);
+        packet.BedRest = new() { SleepAdmission = (int)SleepAdmission.Water };
+        Require(!Click() && error == Vintagestory.API.Config.Lang.Get("vsslssmod:sleep-water"),
+            "Client lost the authoritative water refusal.");
+        packet.BedRest = rest;
+        received.SetValue(bridge, DateTime.UtcNow.AddMinutes(-1));
+        Require(!Click(), "Expired bed snapshot bypassed native tiredness.");
+        entity.WatchedAttributes.SetInt(BedRestProperties.AdmissionAttribute, (int)SleepAdmission.Ready);
+        Require(Click(), "Client ignored the replicated gate when no fresh snapshot was available.");
     }
 
     internal static void InitializeTranslations()
@@ -136,6 +193,8 @@ internal static class BedRestChecks
         while (tasks.TryDequeue(out var task)) task();
         Require(tired.IsSleeping && entity.MountedOn == bedEntity, "Synchronous bed admission did not enter sleep.");
         entity.TryUnmount();
+        ClientAdmission((BedRestSnapshot)serverType.GetMethod("ProjectBedRest", Flags)!.Invoke(server, [session])!,
+            claims, accessor, config);
         foreach (var pressure in new[] { 0d, .8 })
         {
             Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = 0, SleepDebt = 0 });
@@ -454,7 +513,8 @@ internal static class BedRestChecks
         mode = EnumGameMode.Creative;
         Call("ProjectSleep");
         var creativeRest = serverType.GetMethod("ProjectBedRest", Flags)!.Invoke(server, [session]);
-        Require(creativeRest is BedRestSnapshot { PressureRecoveryPerGameHour: > 0 }, "Creative bed tooltip has no server data.");
+        Require(creativeRest is BedRestSnapshot { PressureRecoveryPerGameHour: > 0, SleepAdmission: (int)SleepAdmission.Vanilla },
+            "Creative bed preview must preserve vanilla admission.");
         Mount();
         Require(tired.IsSleeping,
             "Frozen survival physiology interrupted creative mode's native sleep.");

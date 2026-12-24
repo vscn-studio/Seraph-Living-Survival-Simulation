@@ -1,6 +1,8 @@
 using System.Reflection.Emit;
 using HarmonyLib;
+using Vintagestory.API.Client;
 using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
 using Vintagestory.GameContent;
 
 namespace Seraph.World;
@@ -49,14 +51,25 @@ internal sealed class SleepHooks : IDisposable
         }
     }
 
+    private static SleepAdmission Decision(Entity entity)
+    {
+        // A missing watched attribute looks like vanilla and can reject the click
+        // before the server sees it. Use the same fresh local snapshot as the bed preview.
+        if (entity.Api is ICoreClientAPI client && ReferenceEquals(client.World.Player?.Entity, entity)
+            && client.ModLoader.GetModSystem<SeraphModSystem>()?.ClientBridge is
+                { HasFreshSnapshot: true, Snapshot.BedRest: { } rest })
+            return (SleepAdmission)rest.SleepAdmission;
+        return (SleepAdmission)entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
+    }
+
     private static string Refusal(IPlayer player)
     {
-        var status = (SleepAdmission)player.Entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute);
+        var status = Decision(player.Entity);
         return status == SleepAdmission.Vanilla ? "not-tired-enough" : "vsslssmod:" + BedRestProperties.Reason(status);
     }
 
     private static float Admission(EntityBehaviorTiredness tired) =>
-        (SleepAdmission)tired.entity.WatchedAttributes.GetInt(BedRestProperties.AdmissionAttribute) switch {
+        Decision(tired.entity) switch {
             SleepAdmission.Vanilla => tired.Tiredness, SleepAdmission.Ready => 12, _ => 0
         };
 
