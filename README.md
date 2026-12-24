@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.28**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.29**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
 
 [English](README_en.md) · [更新日志 / Changelog](CHANGELOG.md) · [API 文档](API.md)
 
 ## 安装
 
-将主包 `vsslssmod-1.0.28.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.28.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
+将主包 `vsslssmod-1.0.29.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.29.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
 
 升级后，玩家首次进入世界时会自动清除饮酒或食物腐败造成的胃部多余占用，保留尚未消化的食物和水。无需输入指令或重生。
 
