@@ -57,8 +57,8 @@ internal static class PollutionText
         yield return text("pollution-organic-gases", [P(r.Air.NH3), P(r.Air.CH4), P(r.Air.H2S)]);
         yield return text("pollution-water-pathogens", [P(r.SurfacePathogens), P(r.GroundPathogens)]);
         foreach (var agent in r.SurfaceAgents.Keys.Concat(r.SoilAgents.Keys).Concat(r.GroundAgents.Keys).Distinct().Order())
-            yield return text("pollution-agent-reservoirs", [Agent(agent, text), r.SurfaceAgents.GetValueOrDefault(agent).ToString("0.####"),
-                r.SoilAgents.GetValueOrDefault(agent).ToString("0.####"), r.GroundAgents.GetValueOrDefault(agent).ToString("0.####")]);
+            yield return text("pollution-agent-reservoirs", [Agent(agent, text), r.SurfaceAgents.GetValueOrDefault(agent).ToString("0.##"),
+                r.SoilAgents.GetValueOrDefault(agent).ToString("0.##"), r.GroundAgents.GetValueOrDefault(agent).ToString("0.##")]);
         yield return text("pollution-soil", [P(r.SoilPathogens), P(r.SoilNitrogen), P(r.SoilPhosphorus)]);
         yield return text("pollution-land", [P(r.OrganicMatter), P(r.Erosion), P(r.Ecology)]);
         yield return text("pollution-forest", [P(sources.Forest), P(r.ForestLoss), P(r.CarbonSink)]);

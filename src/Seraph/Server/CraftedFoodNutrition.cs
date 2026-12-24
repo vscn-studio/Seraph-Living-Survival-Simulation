@@ -25,6 +25,8 @@ internal static class CraftedFoodNutrition
                 || p.WaterGPer100G is < 0 or > 100 || !double.IsFinite(p.WaterGPer100G)
                 || p.Per100G.Values.Concat(p.MicroPer100G.Values).Any(v => !double.IsFinite(v) || v < 0)
                 || !FoodMicronutrients.ValidReserveScale(p.MicroReserveScale)
+                || p.Ingredients is null || p.Ingredients.Length > 32
+                || p.Ingredients.Any(c => string.IsNullOrWhiteSpace(c) || c.Length > 128 || !c.Contains(':'))
                 || !double.IsFinite(p.SodiumMgPer100G) || p.SodiumMgPer100G < 0
                 || !double.IsFinite(p.PotassiumMgPer100G) || p.PotassiumMgPer100G < 0
                 || FoodCatalog.ValidateProfiles([p]) is not null) return null;
@@ -40,6 +42,7 @@ internal static class CraftedFoodNutrition
         if (ingredients.Length == 0 || ingredients.Any(i => i is null)) return;
         var remaining = ingredients.Select(i => i.ConsumeProperties.Consume ? i.Quantity : 0).ToArray();
         var parts = new List<(FoodProfile Profile, double Mass)>();
+        var ingredientCodes = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var slot in slots)
         {
             if (slot.Itemstack is not { } input) continue;
@@ -48,6 +51,7 @@ internal static class CraftedFoodNutrition
             {
                 if (remaining[i] <= 0 || !ingredients[i].SatisfiesAsIngredient(input)) continue;
                 var used = Math.Min(remaining[i], available);
+                if (used > 0) ingredientCodes[input.Collectible.Code.ToString()] = ingredientCodes.GetValueOrDefault(input.Collectible.Code.ToString()) + used;
                 if (catalog.Find(input) is { } p) parts.Add((p, used * p.PortionG));
                 else if (input.Collectible is BlockLiquidContainerBase container)
                 {
@@ -79,16 +83,18 @@ internal static class CraftedFoodNutrition
         }
         if (remaining.Any(n => n > 0) || parts.Count == 0) return;
         if (catalog.Find(output) is not { } target) return;
-        Write(output, Combine(output.Collectible.Code.ToString(), parts, output.StackSize, target.Preparation));
+        Write(output, Combine(output.Collectible.Code.ToString(), parts, output.StackSize, target.Preparation,
+            ingredientCodes.OrderBy(p => p.Key).Select(p => p.Value == 1 ? p.Key : $"{p.Key} × {p.Value:0.##}").ToArray()));
     }
 
-    internal static FoodProfile Combine(string code, IReadOnlyList<(FoodProfile Profile, double Mass)> parts, int count, string preparation)
+    internal static FoodProfile Combine(string code, IReadOnlyList<(FoodProfile Profile, double Mass)> parts, int count, string preparation,
+        string[]? ingredients = null)
     {
         var mass = parts.Sum(p => p.Mass);
         return new FoodProfile {
             Codes = [code], Source = "Actual consumed crafting ingredients", Coverage = "recipe", Confidence = "medium",
             PortionBasis = "Actual ingredient amounts divided by output count; tools and packaging excluded",
-            Preparation = preparation, PortionG = mass / count,
+            Preparation = preparation, Ingredients = ingredients ?? [], PortionG = mass / count,
             MicroReserveScale = FoodMicronutrients.CombineReserveScales(parts),
             WaterGPer100G = parts.Sum(p => p.Profile.WaterGPer100G * p.Mass) / mass,
             SodiumMgPer100G = parts.Sum(p => p.Profile.SodiumMgPer100G * p.Mass) / mass,

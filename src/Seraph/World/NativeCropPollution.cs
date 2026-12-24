@@ -65,7 +65,13 @@ internal sealed class NativeCropPollution : IDisposable
         : total < 0.1 ? "crop-pollution-low" : total < 0.35 ? "crop-pollution-moderate" : "crop-pollution-high";
     private static void Write(BlockEntityFarmland soil, IReadOnlyDictionary<string, double> map)
     {
-        soil.CropAttributes.SetString(PathogenMetadata.Key, JsonSerializer.Serialize(map));
+        var normalized = map.Where(p => double.IsFinite(p.Value) && p.Value > PathogenLoads.StorageEpsilon)
+            .ToDictionary(p => p.Key, p => Math.Clamp(p.Value, 0, 100), StringComparer.Ordinal);
+        var previous = Read(soil);
+        if (previous.Count == normalized.Count && previous.All(p => normalized.TryGetValue(p.Key, out var value)
+                && Math.Abs(value - p.Value) <= PathogenLoads.StorageEpsilon)) return;
+        if (normalized.Count == 0) soil.CropAttributes.RemoveAttribute(PathogenMetadata.Key);
+        else soil.CropAttributes.SetString(PathogenMetadata.Key, JsonSerializer.Serialize(normalized));
         // CropAttributes are part of the farmland entity tree; dirty it so clients
         // receive the same accumulated load that is attached to harvested food.
         soil.MarkDirty();

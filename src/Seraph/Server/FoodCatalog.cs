@@ -16,6 +16,8 @@ public sealed class FoodProfile
     public string Source { get; set; } = "Custom composition";
     public string Confidence { get; set; } = "medium";
     public string Preparation { get; set; } = "as-served";
+    /// <summary>Ingredient codes captured from the actual crafting transaction.</summary>
+    public string[] Ingredients { get; set; } = [];
     [System.Text.Json.Serialization.JsonRequired]
     public string Coverage { get; set; } = "substitution";
     [System.Text.Json.Serialization.JsonRequired]
@@ -90,7 +92,9 @@ public sealed class FoodCatalog
                 || p.Coverage is not ("reference" or "recipe" or "substitution" or "fallback")
                 || string.IsNullOrWhiteSpace(p.PortionBasis) || p.PortionBasis.Length > 1024
                 || p.Confidence is not ("high" or "medium" or "low")
-                || p.Preparation is null || p.Preparation.Length is 0 or > 64) return "Invalid food composition entry.";
+                || p.Preparation is null || p.Preparation.Length is 0 or > 64
+                || p.Ingredients is null || p.Ingredients.Length > 32
+                || p.Ingredients.Any(c => string.IsNullOrWhiteSpace(c) || c.Length > 128 || !c.Contains(':'))) return "Invalid food composition entry.";
         return null;
     }
     internal FoodProfile? Find(ItemStack stack)
@@ -178,6 +182,7 @@ public sealed class FoodCatalog
             dose.EntericHazard += SpoilageHazard(dose.Spoilage);
         }
         dose.Source = p.Source; dose.Confidence = p.Confidence; dose.Preparation = p.Preparation;
+        dose.Ingredients = p.Ingredients;
         for (var i = 0; i < dose.Nutrients.Length; i++)
         {
             if (Nutrients.All[i].IsMicro || Nutrients.All[i].Id == "electrolytes") continue;
@@ -404,6 +409,7 @@ internal sealed class FoodDose
     public string Source = "";
     public string Confidence = "";
     public string Preparation = "";
+    public string[] Ingredients = [];
     internal void ScaleNutrition(double multiplier)
     {
         if (!double.IsFinite(multiplier) || multiplier <= 0) return;
@@ -426,6 +432,7 @@ internal sealed class FoodDose
         if (string.IsNullOrEmpty(Source)) Source = other.Source;
         if (string.IsNullOrEmpty(Confidence) || Confidence == "low") Confidence = other.Confidence;
         if (string.IsNullOrEmpty(Preparation)) Preparation = other.Preparation;
+        if (Ingredients.Length == 0 && other.Ingredients.Length > 0) Ingredients = other.Ingredients;
         Code = other.Code;
         FoodNameKey = other.FoodNameKey;
     }

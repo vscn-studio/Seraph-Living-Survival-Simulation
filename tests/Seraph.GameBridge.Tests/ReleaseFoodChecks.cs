@@ -87,6 +87,10 @@ internal static class ReleaseFoodChecks
                 [stack, amount, false, null, null, meal, cooked, false])!;
         double Value(object dose, string field) => (double)dose.GetType().GetField(field)!.GetValue(dose)!;
         double Nutrient(object dose, string id) => ((double[])dose.GetType().GetField("Nutrients")!.GetValue(dose)!)[Seraph.Core.Framework.Nutrients.IndexOf(id)];
+        var nutribarDose = Dose(Stack("pemmican:nutribar-general"));
+        if (Value(nutribarDose, "PlantPoison") != 0 || Value(nutribarDose, "EntericHazard") != 0
+            || ((IReadOnlyDictionary<string, double>)nutribarDose.GetType().GetField("PathogenDose")!.GetValue(nutribarDose)!).Count != 0)
+            throw new Exception("Fresh nutribar carries an unexpected poisoning or pathogen dose.");
         void Near(double a, double b) { if (Math.Abs(a-b) > 1e-7) throw new Exception($"Food portion mismatch {a} / {b}"); }
         if (catalog.ReviewedFallbacks.Count != 0) throw new Exception("Released foods still rely on category fallback approval.");
         foreach (var profile in catalog.Foods)

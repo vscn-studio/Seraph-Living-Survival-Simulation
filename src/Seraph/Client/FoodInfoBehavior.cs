@@ -109,7 +109,38 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         AppendGroup("food-group-macros", "carbohydrate", "protein", "fat");
         AppendGroup("food-group-minerals", "electrolytes", "calcium", "iron", "zinc");
         AppendGroup("food-group-vitamins", "a", "c", "bcomplex");
+        if (dose.MassG > 0) section.AppendLine(L("food-mass", N(dose.MassG)));
+        if (dose.Ingredients.Length > 0)
+            section.AppendLine(L("food-ingredients", string.Join(", ", dose.Ingredients)));
+        if (!string.IsNullOrWhiteSpace(dose.Preparation))
+            section.AppendLine(L("food-preparation", Preparation(dose.Preparation)));
+        var risks = new List<string>();
+        foreach (var pathogen in dose.PathogenDose.Where(p => p.Value > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+                     .OrderByDescending(p => p.Value))
+        {
+            var name = LocalizedText.TryGet("vsslssmod:pathogen-name-" + pathogen.Key, out var translated)
+                ? translated : pathogen.Key;
+            risks.Add(name + " " + N(pathogen.Value * 100) + "%");
+        }
+        if (risks.Count > 0) section.AppendLine(L("food-risk-pathogens", string.Join("、", risks)));
+        if (dose.EntericHazard > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-risk-enteric", N(dose.EntericHazard * 100)));
+        if (dose.PlantPoison > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-risk-plant-poison", N(dose.PlantPoison * 100)));
+        if (dose.Spoilage > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-spoilage", N(dose.Spoilage * 100)));
+        if (dose.AlcoholG > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-alcohol", N(dose.AlcoholG)));
+        if (dose.SaltG > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-salt", N(dose.SaltG)));
+        if (dose.WasteG > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
+            section.AppendLine(L("food-waste", N(dose.WasteG)));
         TooltipText.AppendItem(dsc, section.ToString());
+
+        static string Preparation(string value) => value.ToLowerInvariant() switch {
+            "raw" => L("food-preparation-raw"), "cooked" => L("food-preparation-cooked"),
+            "smoked" => L("food-preparation-smoked"), "dried" => L("food-preparation-dried"),
+            "as-served" => L("food-preparation-served"), _ => value };
 
         void AppendGroup(string group, params string[] ids)
         {

@@ -54,5 +54,7 @@ internal static class PathogenChecks
         Check(overlappingGeneric.Count == 1 && overlappingGeneric["water-enteric"] == .5);
         var mixed = PathogenLoads.WithGenericEnteric(new Dictionary<string, double> { ["wound-staph"] = .2 }, .5);
         Check(mixed.Count == 2 && mixed["water-enteric"] == .5);
+        Check(!PathogenLoads.Scale(new Dictionary<string, double> { ["ecoli"] = 5e-7 }, 1).Any());
+        Check(!PathogenLoads.Add(new Dictionary<string, double> { ["ecoli"] = 5e-7 }, PathogenLoads.Empty).Any());
     }
 }

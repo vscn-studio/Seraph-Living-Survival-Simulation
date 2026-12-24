@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.28 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.30 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.30 — 2026-12-24
+
+**中文**
+- 食物提示增加实际配料、处理方式、份量、病原体、肠道暴露、植物毒素、腐败、酒精、盐和残渣信息。新制作的营养棒等配方食品记录实际配料，便于定位污染来源。
+- 核对营养棒配方和进食风险路径。新鲜营养棒配方自身不产生植物毒素、病原体或肠道暴露风险。
+- 耕地病原体过滤微量数值，避免极小负荷持续触发存档与客户端同步；病原数值显示精度调整为两位小数。
+
+**English**
+- Food tooltips now show actual ingredients, preparation, portion size, pathogens, enteric exposure, plant toxins, spoilage, alcohol, salt and residue. Newly crafted recipe foods such as nutribars retain their actual ingredients to help trace contamination.
+- Reviewed nutribar recipes and ingestion risks. Fresh nutribars do not generate plant toxins, pathogens or enteric exposure by themselves.
+- Farmland pathogen storage filters negligible values to avoid repeated saves and client synchronization. Display precision is limited to two decimal places.
 
 ## 1.0.28 — 2026-12-21
 
