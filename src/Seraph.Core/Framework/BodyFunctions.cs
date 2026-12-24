@@ -41,6 +41,12 @@ public static class Anatomy
     }
 }
 
+// Only the tightest limit applies. The remaining modifiers multiply that limit independently.
+public readonly record struct MobilityFactors(double Limit, double Muscle, double BComplex, double Glycogen, double Adrenaline)
+{
+    public double Value => Math.Clamp(Limit * Muscle * BComplex * Glycogen * Adrenaline, 0, 1.5);
+}
+
 /// <summary>Derived, normalized remaining capabilities (1 = baseline). Never persisted as buff stacks.</summary>
 public sealed record BodyFunctions
 {
@@ -49,6 +55,7 @@ public sealed record BodyFunctions
     public double Dodge { get; init; }
     public double FatDamageReduction { get; init; }
     public double MuscleMeleeBonus { get; init; }
+    public MobilityFactors MobilityFactors { get; init; } = new(1, 1, 1, 1, 1);
     public double Mobility { get; init; } = 1;
     public double Balance { get; init; } = 1;
     public double Endurance { get; init; } = 1;
@@ -92,6 +99,7 @@ public sealed record BodyFunctions
 
 public static class BodyFunctionResolver
 {
+    public const double FatLimitStartKg = 30;
     public static double Remaining(Wound w) => Math.Clamp(Math.Max(w.Severity, w.TissueDamage ?? w.Severity) * (1 - w.Healing), 0, 1);
     public static double Pain(IEnumerable<Wound> wounds) => WoundPain.Resolve(wounds);
 
@@ -198,20 +206,20 @@ public static class BodyFunctionResolver
         var muscleRatio = body.MuscleMassG < 5000 ? .9 : 1;
         var fatKg = body.FatEnergyKJ / (DietaryMetabolism.FatKJPerG * 1000);
         var bMultiplier = 1 - .1 * MicroNutrition.Burden(state.Nutrition, "bcomplex");
-        var composition = 1 - Math.Max(.25, 1 - Math.Max(0, fatKg - 30) * .05);
+        var fatLimit = Math.Max(.25, 1 - Math.Max(0, fatKg - FatLimitStartKg) * .05);
         var bowelOverload = bowelUnits >= BowelSettlement.CapacityG ? 1 : bowelUnits >= BowelSettlement.WarningG ? .5 : 0;
         var movement = Limit((1 - .22 * leftLeg - .22 * rightLeg, leftLeg >= rightLeg ? "left-leg" : "right-leg"),
             (1 - .05 * state.MuscleSoreness, "muscle-soreness"),
             (1 - RestFeedback.FatigueMovementPenalty(state.Fatigue), "fatigue"),
             (1 - thermal, "temperature"), (1 - dehydration, "dehydration"),
-            (1 - composition, "composition"), (1 - .15 * bowelOverload, "bowel"),
+            (fatLimit, "composition"), (1 - .15 * bowelOverload, "bowel"),
             (Math.Min(1, conscious.Value + .2), "consciousness"));
         // Muscle supports melee damage only; there is no generic nutrition/action buff.
         var muscleBonus = body.MuscleMassG >= 45000 ? .10 : body.MuscleMassG >= 25000 ? .05 : 0;
         var manipulation = muscleRatio * (1 - (Math.Max(At("left-arm"), At("left-hand")) + Math.Max(At("right-arm"), At("right-hand"))) / 2) * workPerformance;
         var forceLimit = Limit((1 - Math.Max(At("right-arm") * .85, At("right-hand")), "right-arm"),
             (conscious.Value < .5 ? conscious.Value * 2 : 1, "consciousness"),
-            (1 - composition, "composition"),
+            (fatLimit, "composition"),
             (1 - Treatments.ComplaintSeverity(state, "dermatitis") * .15, "skin"));
         var bowLimit = Limit((forceLimit.Value, forceLimit.Reason),
             (1 - Math.Max(At("left-arm") * .85, At("left-hand")), "left-arm"));
@@ -238,14 +246,14 @@ public static class BodyFunctionResolver
         var immuneLimit = Limit((state.ImmuneReserve, "immune-reserve"),
             (1 - .4 * StructuralDamage(state, "torso"), "torso"),
             (1 - .3 * Math.Max(state.Blood.Toxicity, Math.Max(state.ToxicBurden, state.DrugToxicBurden)), "toxicity"));
+        var mobility = new MobilityFactors(movement.Value, muscleRatio, bMultiplier, fuelFactor, 1 + .50 * adrenaline);
         return new() {
             Manipulation = manipulation, Filtration = BloodCirculation.Filtration(state, body, profile),
             Dodge = CombatFunctions.Dodge(body, conscious.Value, adrenaline),
             FatDamageReduction = Math.Clamp(body.FatEnergyKJ / (DietaryMetabolism.FatKJPerG * 1000) * .01, 0, .5),
             MuscleMeleeBonus = muscleBonus, MeleeAttackSpeed = AdrenalineEffects.AttackSpeed(state),
             Consciousness = Math.Clamp(conscious.Value * bMultiplier * (1 + .25 * adrenaline), 0, 1.25),
-            Mobility = Math.Clamp(movement.Value * muscleRatio * bMultiplier * fuelFactor
-                * (1 + .50 * adrenaline), 0, 1.5),
+            MobilityFactors = mobility, Mobility = mobility.Value,
             RespiratoryCapacity = respiration.Value, Circulation = circulation.Value,
             Digestion = Digestion(state, body, profile), Immunity = ImmuneSystem.Effective(state),
             Balance = balance.Value, Endurance = endurance.Value, LaborEndurance = laborEndurance.Value,
@@ -256,7 +264,9 @@ public static class BodyFunctionResolver
             Jump = legDamage >= .8 ? .5 : hardJump ? .89 : 1 + .20 * adrenaline,
             Sprint = Math.Min(ActionStage(sprint.Value), 1 - .1 * state.MuscleSoreness) * sprintLoadFactor.Value,
             SprintPermitted = Math.Max(leftLeg, rightLeg) < .6,
-            MobilityReason = Reason(movement, adrenal: true), ConsciousnessReason = Reason(conscious, adrenal: true),
+            MobilityReason = movement.Value < 1 ? movement.Reason : fuelFactor < 1 ? "glycogen"
+                : muscleRatio < 1 ? "muscle" : bMultiplier < 1 ? "bcomplex" : adrenaline > 0 ? "adrenaline" : "normal",
+            ConsciousnessReason = Reason(conscious, adrenal: true),
             RespiratoryReason = Reason(respiration), CirculationReason = Reason(circulation),
             DigestionReason = adrenaline > 0 ? "adrenaline" : Reason(digestiveLimit),
             ImmunityReason = Reason(immuneLimit),

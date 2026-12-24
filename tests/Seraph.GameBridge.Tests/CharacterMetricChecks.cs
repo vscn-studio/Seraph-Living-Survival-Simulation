@@ -233,6 +233,42 @@ internal static class CharacterMetricChecks
             - ImmuneSystem.Effective(frame) * 100) < 1e-9,
             "Immunity display differs from actual effective immunity.");
         var functions = Read("FunctionMetrics");
+        var empty = body with { GlycogenEnergyKJ = 0, FatEnergyKJ = 38270 * DietaryMetabolism.FatKJPerG,
+            MuscleMassG = 18110, SleepPressure = .7174 };
+        Set("State", empty);
+        Set("Framework", frame with { Fatigue = .8146 });
+        entity.Stats.Register("walkspeed");
+        entity.Stats.Set("walkspeed", "vsslssmod:function", (float)(.5865 * .85 - 1));
+        entity.Stats.Set("walkspeed", "sitWalkingBonus", .15f);
+        entity.Stats.Set("walkspeed", "unused", 0);
+        PanelMetric Movement() => Read("FunctionMetrics").Single(m => m.Key == "mobility");
+        var movement = Movement();
+        Check(movement.Text == "65%" && movement.Detail.Contains("生理能力 49.85%")
+            && movement.Detail.Contains("脂肪 38.27 kg，超过 30 kg") && movement.Detail.Contains("移动上限 58.65%")
+            && movement.Detail.Contains("糖原耗尽 ×0.85") && movement.Detail.Contains("+15 点")
+            && !movement.Detail.Contains("其他原版") && !movement.Detail.Contains("疲劳"),
+            "Movement tooltip lost active modifiers or stacked a weaker limit: " + movement.Detail);
+        player.LanguageCode = "en";
+        var englishMovement = Movement().Detail;
+        Check(englishMovement.Contains("Body fat 38.27 kg") && englishMovement.Contains("Empty glycogen ×0.85"),
+            "Movement breakdown ignored the player's language: " + englishMovement);
+        player.LanguageCode = "zh-cn";
+        entity.Stats.Remove("walkspeed", "sitWalkingBonus");
+        entity.Stats.Remove("walkspeed", "unused");
+        entity.Stats.Remove("walkspeed", "vsslssmod:function");
+        Set("State", empty with { FatEnergyKJ = 30000 * DietaryMetabolism.FatKJPerG });
+        Set("Framework", frame);
+        var glycogenOnly = Movement().Detail;
+        Check(glycogenOnly.Contains("生理能力 85%") && glycogenOnly.Contains("糖原耗尽")
+            && !glycogenOnly.Contains("移动上限") && !glycogenOnly.Contains("正常"),
+            "Empty glycogen alone appeared normal or 30 kg was penalized: " + glycogenOnly);
+        Set("State", body with { MuscleMassG = 4000 });
+        Set("Framework", frame with { AdrenalineLevel = 1, AdrenalineRemainingSeconds = 20, Fatigue = .8 });
+        var mixed = Movement().Detail;
+        Check(mixed.Contains("疲劳") && mixed.Contains("移动上限 95%") && mixed.Contains("肌肉不足 ×0.9")
+            && mixed.Contains("肾上腺素 ×1.5") && !mixed.Contains("糖原耗尽"),
+            "Independent mobility modifiers did not follow recovery: " + mixed);
+        Set("Framework", frame);
         Set("State", body with { SleepPressure = 1 });
         var sleepEyes = (SleepEyeCycle)sessionType.GetProperty("SleepEyes")!.GetValue(session)!;
         sleepEyes.Restore(new(0, .8, .7, true, 1));

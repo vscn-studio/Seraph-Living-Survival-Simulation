@@ -88,7 +88,7 @@ internal sealed partial class ServerCoordinator
             + L(s.Player, "jump-exhausted-detail", s.JumpCooldownRemaining, settings.Config.Exertion.UnlockStamina * 100);
         return [
             Function("consciousness", f.Consciousness, f.ConsciousnessReason),
-            MobilityMetric(s, f.Mobility, f.MobilityReason),
+            MobilityMetric(s, f),
             Function("respiratory", f.RespiratoryCapacity, f.RespiratoryReason),
             Function("circulation", f.Circulation, f.CirculationReason),
             Function("digestion", f.Digestion, f.DigestionReason),
@@ -106,14 +106,36 @@ internal sealed partial class ServerCoordinator
         ];
     }
 
-    private PanelMetric MobilityMetric(Session s, double body, string reason)
+    private PanelMetric MobilityMetric(Session s, BodyFunctions functions)
     {
         var entity = s.Player.Entity;
         var combined = NativeStatInputs.Multiplier(entity, "walkspeed");
-        var lines = new List<string> { L(s.Player, "mobility-body-detail", body * 100,
-            L(s.Player, "function-reason-" + reason)) };
+        var factors = functions.MobilityFactors;
+        var lines = new List<string> { L(s.Player, "mobility-body-detail", functions.Mobility * 100) };
+        if (factors.Limit < 1)
+        {
+            var cause = functions.MobilityReason == "composition"
+                ? L(s.Player, "mobility-fat-detail", s.State.FatEnergyKJ / (DietaryMetabolism.FatKJPerG * 1000),
+                    BodyFunctionResolver.FatLimitStartKg)
+                : L(s.Player, "function-reason-" + functions.MobilityReason);
+            lines.Add(L(s.Player, "mobility-limit-detail", cause, factors.Limit * 100));
+        }
+        void Modifier(string reason, double factor)
+        {
+            if (factor != 1)
+                lines.Add(L(s.Player, "mobility-factor-detail", L(s.Player, "function-reason-" + reason), factor));
+        }
+        Modifier("muscle", factors.Muscle);
+        Modifier("bcomplex", factors.BComplex);
+        Modifier("glycogen", factors.Glycogen);
+        Modifier("adrenaline", factors.Adrenaline);
         foreach (var (source, value, weight) in NativeStatInputs.Sources(entity.Stats, "walkspeed"))
-            lines.Add(L(s.Player, "mobility-source-detail", L(s.Player, NativeStatInputs.SourceLabel(source)), value * 100, weight));
+        {
+            if (value == 0) continue;
+            var label = L(s.Player, NativeStatInputs.SourceLabel(source));
+            lines.Add(weight == 1 ? L(s.Player, "mobility-points-detail", label, value * 100)
+                : L(s.Player, "mobility-source-detail", label, value * 100, weight));
+        }
         lines.Add(L(s.Player, "mobility-combined-detail", combined * 100));
         return Metric("mobility", combined * 100, "%", text: (combined * 100).ToString("0",
             System.Globalization.CultureInfo.InvariantCulture) + "%", detail: string.Join("\n", lines));
