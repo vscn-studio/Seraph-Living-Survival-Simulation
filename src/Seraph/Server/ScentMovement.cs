@@ -18,6 +18,7 @@ internal sealed partial class ScentCoordinator
     private bool StartMove(EntityAgent animal, Source target, ScentResponse response, double seconds)
     {
         var flee = target.Kind == SourceKind.Fire || response == ScentResponse.Avoid;
+        if (!flee && animal.WatchedAttributes.GetDouble("vsslssmodFatigue", 0) >= .92) return false;
         if (!flee && target.DistanceSquared(animal.Pos) <= 4) return false;
         if (moves.ContainsKey(animal.EntityId) || animal.GetBehavior<EntityBehaviorTaskAI>() is not { PathTraverser: not null } ai)
             return false;
@@ -65,8 +66,13 @@ internal sealed partial class ScentCoordinator
         Vec3d point, bool flee, bool hunter, double started, bool native, float radius = 12, bool inspect = false) : IAiTask
     {
         private bool done, running;
+        private Vec3d lastPosition = animal.Pos.XYZ.Clone();
+        private double lastProgress;
+        private double animationSampleAt;
+        private Vec3d animationSamplePosition = animal.Pos.XYZ.Clone();
         internal bool Failed { get; private set; }
         internal bool Native => native;
+        private AnimationMetaData? travelAnimation;
         public string Id => "vsslssmod-scent";
         public int Slot => 0;
         public float Priority => flee ? 1.55f : 1.36f;
@@ -80,6 +86,7 @@ internal sealed partial class ScentCoordinator
 
         internal bool Begin()
         {
+            lastProgress = started;
             if (native)
             {
                 AiTaskRegistry.TaskCodes.TryAdd(typeof(Movement), Id);
@@ -105,13 +112,28 @@ internal sealed partial class ScentCoordinator
         private void Yield(IAiTask task)
         {
             // Forced tasks can bypass OnShouldExecuteTask. Their path is already live.
-            if (task.Slot == Slot) { running = false; done = true; }
+            if (task.Slot == Slot && !ReferenceEquals(task, this)) FinishExecute(true);
         }
 
-        internal bool Expired(double now) => done || !animal.Alive || animal.State != EnumEntityState.Active
-            || animal.Swimming || animal.MountedOn != null || animal.WatchedAttributes.GetInt("generation") > 0
-            || animal.WatchedAttributes.GetBool("tamed") || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))
-            || now - started >= (running ? 8 : 2);
+        internal bool Expired(double now)
+        {
+            if (done || !animal.Alive || animal.State != EnumEntityState.Active || animal.Swimming || animal.MountedOn != null
+                || animal.WatchedAttributes.GetBool("tamed")
+                || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))) return true;
+            if (animal.Pos.XYZ.SquareDistanceTo(lastPosition) >= .04)
+            {
+                lastPosition.Set(animal.Pos.X, animal.Pos.InternalY, animal.Pos.Z);
+                lastProgress = now;
+            }
+            if (now - started >= 45) return Failed = true;
+            // Keep the traverser safety bound compatible with the native task
+            // cadence. Animation is stopped much earlier when there is no
+            // displacement, so a stalled path cannot look like walking in
+            // place while the server gives it time to recover.
+            if (running && now - lastProgress >= 7) return Failed = true;
+            SyncTravelAnimation(now);
+            return !running && now - started >= 2;
+        }
 
         internal void Detach()
         {
@@ -132,15 +154,65 @@ internal sealed partial class ScentCoordinator
             || Ambient(active));
         public void StartExecute()
         {
+            var dx = point.X - animal.Pos.X;
+            var dz = point.Z - animal.Pos.Z;
+            var sprinting = flee || hunter && !inspect && dx * dx + dz * dz > 64;
+            var mobility = Math.Clamp(animal.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1), .25f, 1f);
+            var baseSpeed = sprinting ? .035f : .02f;
             running = true;
             var accepted = flee
-                ? path.Flee_Async(point, Math.Min(28, radius * 1.5f + 2), .035f, Finish, NoPath, NoPath, 400)
-                : path.NavigateTo_Async(point, hunter && !inspect ? .035f : .02f, inspect ? 2.7f : 1.5f, Finish, NoPath, NoPath, 650, 1);
-            if (!accepted) { Failed = true; Finish(); }
+                ? path.Flee_Async(point, Math.Min(28, radius * 1.5f + 2), baseSpeed * mobility, Finish, NoPath, NoPath, 400)
+                : path.NavigateTo_Async(point, baseSpeed * mobility, inspect ? 2.7f : 1.5f, Finish, NoPath, NoPath, 650, 1);
+            if (!accepted) { Failed = true; Finish(); return; }
+            animationSampleAt = started;
+            animationSamplePosition.Set(animal.Pos.X, animal.Pos.InternalY, animal.Pos.Z);
+            if (done || animal.AnimManager is not { } animations) return;
+            var stock = SelectTravelAnimation(animal.Properties?.Client?.Animations, sprinting);
+            if (stock == null) return;
+            travelAnimation = stock.Clone();
+            travelAnimation.AnimationSpeed = 1f;
+            if (!animations.StartAnimation(travelAnimation)) travelAnimation = null;
+        }
+
+        private void SyncTravelAnimation(double now)
+        {
+            if (travelAnimation is not { } clip || animal.AnimManager is not { } animations) return;
+            var elapsed = now - animationSampleAt;
+            if (elapsed < .35) return;
+            var dx = animal.Pos.X - animationSamplePosition.X;
+            var dz = animal.Pos.Z - animationSamplePosition.Z;
+            var actual = Math.Sqrt(dx * dx + dz * dz) / elapsed;
+            var expected = flee || hunter && !inspect ? .035 : .02;
+            clip.AnimationSpeed = (float)Math.Clamp(actual / Math.Max(.005, expected), .55, 1.45);
+            animationSamplePosition.Set(animal.Pos.X, animal.Pos.InternalY, animal.Pos.Z);
+            animationSampleAt = now;
+            if (actual < .002 && now - lastProgress >= 1.1)
+            {
+                if (animations.ActiveAnimationsByAnimCode?.GetValueOrDefault(clip.Animation) == clip)
+                    animations.StopAnimation(clip.Animation);
+                travelAnimation = null;
+            }
+        }
+
+        internal static AnimationMetaData? SelectTravelAnimation(IEnumerable<AnimationMetaData>? available, bool running)
+        {
+            if (available == null) return null;
+            var animations = available.ToArray();
+            AnimationMetaData? Find(string code) => animations.FirstOrDefault(candidate =>
+                string.Equals(candidate.Code, code, StringComparison.OrdinalIgnoreCase));
+            return running ? Find("run") ?? Find("walk") : Find("walk") ?? Find("run");
         }
         // WaypointsTraverser briefly enables forward controls even on no-path.
         private void NoPath() { if (done) return; Failed = true; path.Stop(); Finish(); }
-        private void Finish() { running = false; done = true; }
+        private void Finish()
+        {
+            if (travelAnimation is { } clip && animal.AnimManager is { } animations
+                && animations.ActiveAnimationsByAnimCode?.GetValueOrDefault(clip.Animation) == clip)
+                animations.StopAnimation(clip.Animation);
+            travelAnimation = null;
+            running = false;
+            done = true;
+        }
         public void FinishExecute(bool cancelled)
         {
             if (running) path.Stop();

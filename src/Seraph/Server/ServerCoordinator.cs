@@ -502,6 +502,8 @@ internal sealed partial class ServerCoordinator : IDisposable
                 .HandleWith(args =>
                 {
                     var player = (IServerPlayer)args.Caller.Player;
+                    if (!player.HasPrivilege(Privilege.controlserver))
+                        return TextCommandResult.Error(L(player, "command-scentdebug"));
                     var mode = ((string)args.Parsers[0].GetValue()).ToLowerInvariant();
                     if (scent == null || mode is not ("on" or "trails" or "animals" or "off" or "clear"))
                         return TextCommandResult.Error(L(player, "command-scentdebug"));

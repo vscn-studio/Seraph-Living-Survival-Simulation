@@ -8,6 +8,17 @@ public enum ScentResponse : byte
     Avoid
 }
 
+[Flags]
+public enum FoodChainRole : byte
+{
+    None = 0,
+    Herbivore = 1,
+    Predator = 2,
+    Scavenger = 4,
+    Omnivore = 8,
+    SmallPrey = 16
+}
+
 public enum ScentKind : byte
 {
     Carcass,
@@ -34,6 +45,53 @@ public static class ScentModel
     public const double DefaultTrailIntervalSeconds = 10;
     public const double DefaultAnimalCooldownSeconds = 8;
 
+    public static FoodChainRole FoodRole(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return FoodChainRole.None;
+        var path = code[(code.IndexOf(':') + 1)..].ToLowerInvariant();
+        if (Has(path, "mouse", "rat", "vole", "squirrel", "rabbit", "hare", "pigeon", "mallard", "duck", "goose", "chicken", "quail", "pheasant", "fish", "crab", "frog"))
+            return FoodChainRole.SmallPrey | FoodChainRole.Herbivore;
+        if (Has(path, "deer", "elk", "moose", "gazelle", "sheep", "goat", "horse", "donkey", "mule", "bison", "buffalo", "cow", "yak", "camel", "alpaca", "llama", "tapir", "capybara", "kangaroo", "ostrich")) return FoodChainRole.Herbivore;
+        if (Has(path, "wolf", "cougar", "puma", "lynx", "bobcat", "lion", "tiger", "leopard", "jaguar", "cheetah", "hyena", "coyote", "jackal", "crocodile", "alligator", "snake")) return FoodChainRole.Predator;
+        if (Has(path, "bear")) return FoodChainRole.Predator | FoodChainRole.Omnivore | FoodChainRole.Scavenger;
+        if (Has(path, "fox", "badger", "raccoon", "boar", "pig", "hog", "skunk", "opossum", "wolverine", "marten", "mink", "crow", "raven", "vulture", "eagle", "owl", "gull", "monkey", "primate"))
+            return FoodChainRole.Omnivore | FoodChainRole.Scavenger | (Has(path, "eagle", "owl") ? FoodChainRole.Predator : FoodChainRole.None);
+        return FoodChainRole.None;
+    }
+
+    public static bool IsJuvenile(string? code)
+        => !string.IsNullOrWhiteSpace(code) && Has(code[(code.IndexOf(':') + 1)..].ToLowerInvariant(),
+            "-baby-", "-juvenile-", "-pup-", "-cub-", "-calf-", "-fawn-", "-young-", "-chick-", "-kid-", "-lamb-");
+
+    public static double AgeMobility(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return 1;
+        var path = code[(code.IndexOf(':') + 1)..].ToLowerInvariant();
+        if (IsJuvenile(code)) return .72;
+        if (Has(path, "elder", "old", "aged")) return .84;
+        return 1;
+    }
+
+    public static bool CanHunt(string? predator, string? prey)
+    {
+        var hunter = FoodRole(predator);
+        var target = FoodRole(prey);
+        if ((hunter & (FoodChainRole.Predator | FoodChainRole.Omnivore)) == 0
+            || (target & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) == 0) return false;
+        if (IsJuvenile(predator)) return false;
+        var h = (predator ?? "").ToLowerInvariant();
+        var p = (prey ?? "").ToLowerInvariant();
+        if (h.Contains("eagle") || h.Contains("owl")) return target.HasFlag(FoodChainRole.SmallPrey);
+        if (h.Contains("fox") || h.Contains("raccoon") || h.Contains("badger") || h.Contains("marten") || h.Contains("mink")) return target.HasFlag(FoodChainRole.SmallPrey);
+        if (h.Contains("bear")) return true;
+        if (p.Contains("rabbit") || p.Contains("hare") || p.Contains("mouse") || p.Contains("rat") || p.Contains("squirrel")
+            || p.Contains("chicken") || p.Contains("raccoon") || p.Contains("goose") || p.Contains("duck")) return true;
+        if (p.Contains("deer") || p.Contains("elk") || p.Contains("moose") || p.Contains("gazelle")
+            || p.Contains("sheep") || p.Contains("goat") || p.Contains("pig") || p.Contains("boar"))
+            return !h.Contains("fox") && !h.Contains("raccoon") && !h.Contains("badger");
+        return IsJuvenile(prey);
+    }
+
     public static ScentResponse ResponseForAnimal(string? code)
     {
         if (string.IsNullOrWhiteSpace(code)) return ScentResponse.Ignore;
@@ -41,12 +99,19 @@ public static class ScentModel
         // Juveniles keep their native herd behaviour. Only the adults hunt.
         if (path.StartsWith("bear-panda-") || path.StartsWith("pig-") && path.Contains("-baby-"))
             return ScentResponse.Avoid;
+        if (path.StartsWith("boar-") && path.Contains("-baby-")) return ScentResponse.Avoid;
         if (path.Contains("-baby-") && (path.StartsWith("wolf-") || path.StartsWith("hyena-")))
             return ScentResponse.Curious;
         if (Has(path, "fish", "crab", "chicken", "domestic", "tamed", "butterfly", "beetle", "spider", "piglet-pet", "hedgehog", "pigeon")) return ScentResponse.Ignore;
         if (path.StartsWith("sheep-bighorn-") || path.StartsWith("sheep-mouflon-")) return ScentResponse.Avoid;
-        if (Has(path, "wolf", "bear", "hyena", "cougar", "puma", "lion", "tiger")) return ScentResponse.Aggressive;
-        if (Has(path, "fox", "pig", "boar", "hog", "badger", "vulture", "raven", "crow", "raccoon")) return ScentResponse.Curious;
+        // Modded open-country prey and small prey animals still react to nearby
+        // carrion/fire, while retaining their own native flee and herd tasks.
+        if (Has(path, "mouse", "rat", "vole", "squirrel", "rabbit", "hare", "horse", "donkey", "mule", "goose", "duck", "mallard", "greylag", "crane", "heron", "quail", "pheasant", "frog"))
+            return ScentResponse.Avoid;
+        if (Has(path, "wolf", "bear", "hyena", "cougar", "puma", "lynx", "bobcat", "lion", "tiger", "leopard", "jaguar", "coyote", "jackal")) return ScentResponse.Aggressive;
+        if (Has(path, "boar")) return ScentResponse.Aggressive;
+        if (Has(path, "fox", "pig", "hog", "badger", "skunk", "opossum", "wolverine", "marten", "mink",
+            "vulture", "raven", "crow", "raccoon", "eagle", "gull", "owl", "monkey", "primate")) return ScentResponse.Curious;
         if (Has(path, "deer", "elk", "moose", "goat", "rabbit", "hare", "gazelle")) return ScentResponse.Avoid;
         return ScentResponse.Ignore;
     }

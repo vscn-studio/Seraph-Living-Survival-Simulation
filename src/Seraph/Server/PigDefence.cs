@@ -17,6 +17,16 @@ internal sealed partial class ScentCoordinator
             guard.HurtBy(player);
     }
 
+    // ScentCoordinator owns the compatibility reaction for animals whose mod
+    // does not provide a usable hurt or retaliation task. PigDefence remains
+    // the native pig-specific guard and is deliberately kept separate.
+    private static void WildlifeHurt(EntityAgent __instance, DamageSource __0, bool __result)
+    {
+        if (!__result || Current is not { } server || __instance.World != server.api.World
+            || !Biological(__instance) || !__instance.Alive) return;
+        server.ReactToAnimalDamage(__instance, __0);
+    }
+
     // One defensive rush and at most one melee attempt per encounter. No edits
     // to the task list, damage values, herd emotions or other creatures' AI.
     internal sealed class PigDefence : IDisposable
@@ -39,7 +49,8 @@ internal sealed partial class ScentCoordinator
         internal double Cooldown => Math.Max(0, resetAfter - Now) / 1000d;
 
         internal static bool Supported(EntityAgent a) => a.Code is { Domain: "game" } code
-            && code.Path.StartsWith("pig-") && (code.Path.Contains("-adult-") || code.Path.Contains("-elder-"));
+            && (code.Path.StartsWith("pig-") || code.Path.StartsWith("boar-"))
+            && (code.Path.Contains("-adult-") || code.Path.Contains("-elder-"));
 
         private bool Wild => pig.Alive && pig.MountedOn == null && pig.WatchedAttributes.GetInt("generation") == 0
             && !pig.WatchedAttributes.GetBool("tamed") && string.IsNullOrEmpty(pig.WatchedAttributes.GetString("ownerUid"));
@@ -80,7 +91,8 @@ internal sealed partial class ScentCoordinator
         }
 
         private bool NearYoung(EntityAgent baby, EntityPlayer player) =>
-            !baby.ShouldDespawn && baby.Code is { Domain: "game" } code && code.Path.StartsWith("pig-")
+            !baby.ShouldDespawn && baby.Code is { Domain: "game" } code
+            && (code.Path.StartsWith("pig-") || code.Path.StartsWith("boar-"))
             && code.Path.Contains("-baby-") && baby.HerdId == pig.HerdId && pig.HerdId > 0
             && baby.Pos.Dimension == pig.Pos.Dimension && baby.Pos.SquareDistanceTo(pig.Pos) <= 8 * 8
             && baby.Pos.SquareDistanceTo(player.Pos) <= 4 * 4;

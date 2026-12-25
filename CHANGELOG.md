@@ -1,6 +1,28 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.31 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.32 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.32 — 2026-12-26
+
+**中文**
+- 木炭吸附袋改用原版亚麻布袋的外观，并加入 Seraph 创意物品分类。失效后可用木炭粉重新填充。每组最多 64 袋，合并时按数量加权平均剩余时长，保留整组的总使用时间。
+- 原版和模组动物会根据物种和年龄选择猎物或躲避捕食者。移动距离、年龄、伤势和流血会影响疲劳与移动速度，过度疲劳的动物会暂停追猎。
+- 捕食者进食会消耗原版动物尸体或 Butchering 屠体的剩余重量。狼群首领可将尸体带回天然巢穴，与幼崽一同进食。
+- 成年狼会分头包抄猎物。同群原版成年狼对同一玩家共享攻击冷却，减少轮番扑咬。领地重叠时，族群会根据成年成员数量、幼崽和双方距离选择对峙、交战或退让。
+- 季节性迁徙的动物会向温度更适宜的区域移动，并优先选择 DesirePaths 土路。服务器会根据附近猎物和捕食者的数量补充野生动物，避开玩家领地和世界出生点附近区域。
+- 改善动物受击后的警戒、逃跑与反击，扩展野猪护幼行为。行走和奔跑动画随实际位移调整，寻路卡住时会停止动作并释放任务。
+- 气味与动物可视化调试仅限管理员使用。动物头顶显示当前任务、气味目标、疲劳、族群、迁徙和领地冲突。足迹与巢穴用不同颜色的方形标点显示，修复标点密集时整帧消失的问题。
+- 浅黄色半透明视锥随动物头部转动，按物种显示 5–12 格的视距。绿线表示视线畅通，红线表示方块遮挡。每帧最多绘制镜头前方 5 只附近动物的视锥。
+
+**English**
+- Charcoal odor absorbers now look like vanilla linen sacks and appear in the Seraph creative tab. Refill spent bags with powdered charcoal. Stacks hold up to 64 bags and average the remaining time by quantity when merged, preserving total usage time.
+- Vanilla and modded animals select prey or avoid predators according to species and age. Distance traveled, age, injuries and bleeding affect fatigue and movement speed. Exhausted animals pause pursuit.
+- Feeding reduces the remaining weight of vanilla and Butchering carcasses. Wolf pack leaders can carry carcasses back to natural dens and feed alongside their pups.
+- Adult wolves flank prey. Adult vanilla wolves in the same pack share an attack cooldown for each player to limit successive bites. When territories overlap, groups may challenge, fight or withdraw depending on adult numbers, the presence of young and distance between groups.
+- Migrating herds move toward more suitable temperatures and favor DesirePaths soil paths. The server replenishes wildlife based on local prey and predator numbers, avoiding player claims and the area around world spawn.
+- Improved alert, flight and retaliation responses after injury and extended piglet defense to boar variants. Walk and run animations follow actual movement. Stalled animals stop the animation and release the navigation task.
+- Scent and wildlife overlays are restricted to administrators. Overhead panels show active tasks, scent targets, fatigue, pack details, migration and territory conflicts. Tracks and dens use distinct colored squares. Dense clusters of markers no longer clear the entire overlay.
+- Translucent pale-yellow vision cones follow head turns and span 5–12 blocks depending on species. Green links indicate clear sight and red links indicate block obstructions. Each frame shows cones for up to five nearby animals in front of the camera.
 
 ## 1.0.31 — 2026-12-25
 

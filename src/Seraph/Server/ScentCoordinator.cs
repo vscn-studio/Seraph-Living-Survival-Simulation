@@ -222,7 +222,13 @@ internal sealed partial class ScentCoordinator : IDisposable
         var attrs = stack.Attributes;
         var heat = attrs.GetTreeAttribute("temperature")?.GetDecimal("temperature", 20) ?? attrs.GetDecimal("temperature", 20);
         var decay = stack.Collectible.Code.Path.EndsWith("-rotten") ? 1 : ScentCondition.Decay(stack);
-        return ScentModel.QuantityFactor(stack.StackSize, mass, decay, heat);
+        var factor = ScentModel.QuantityFactor(stack.StackSize, mass, decay, heat);
+        if (TryClassify(stack, out var kind) && kind == ScentKind.Carcass)
+        {
+            var remaining = attrs.GetFloat("vsslssmodCarcassRemaining", attrs.GetFloat("animalWeight", 1));
+            factor *= Math.Clamp(remaining, .05, 1);
+        }
+        return factor;
     }
 
     internal bool HasScent(IServerPlayer player) => carriers.Contains(player.PlayerUID);
@@ -288,6 +294,8 @@ internal sealed partial class ScentCoordinator : IDisposable
         Observe(typeof(BlockEntity), nameof(BlockEntity.Initialize), [typeof(ICoreAPI)], nameof(ObserveBlock));
         Observe(typeof(BlockEntity), nameof(BlockEntity.MarkDirty), [typeof(bool), typeof(IPlayer)], nameof(ObserveBlock));
         Observe(typeof(EntityAgent), nameof(EntityAgent.ReceiveDamage), [typeof(DamageSource), typeof(float)], nameof(PigHurt));
+        Observe(typeof(EntityAgent), nameof(EntityAgent.ReceiveDamage), [typeof(DamageSource), typeof(float)], nameof(WildlifeHurt));
+        Observe(typeof(EntityAgent), nameof(EntityAgent.GetWalkSpeedMultiplier), [typeof(double)], nameof(WildlifeWalkSpeed));
         Observe(typeof(Entity), nameof(Entity.Die), [typeof(EnumDespawnReason), typeof(DamageSource)], nameof(EntityDied));
         Observe(typeof(BlockEntityFirepit), "igniteWithFuel", [typeof(IItemStack)], nameof(Ignited));
         Observe(typeof(BlockEntityFirepit), nameof(BlockEntityFirepit.ToTreeAttributes), [typeof(ITreeAttribute)], nameof(WriteFuel));
@@ -325,6 +333,13 @@ internal sealed partial class ScentCoordinator : IDisposable
         if (__0 == EnumDespawnReason.Death && __instance.World?.Side == EnumAppSide.Server
             && Biological(__instance) && __1?.GetCauseEntity() is EntityPlayer killer)
             Current?.RecordBlood(__instance.Pos.AsBlockPos, killer.PlayerUID);
+    }
+
+    private static void WildlifeWalkSpeed(EntityAgent __instance, ref double __result)
+    {
+        if (__instance is EntityPlayer || __instance.World?.Side != EnumAppSide.Server) return;
+        var factor = __instance.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1);
+        if (float.IsFinite(factor)) __result *= Math.Clamp(factor, .25f, 1f);
     }
 
     private static void Butchered(BlockEntity __instance, IPlayer __0, bool __result)

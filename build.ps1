@@ -317,6 +317,7 @@ try {
         'assets/vsslssmod/itemtypes/lye.json',
         'assets/vsslssmod/itemtypes/charcoal-odor-bag.json',
         'assets/vsslssmod/recipes/grid/charcoal-odor-bag.json',
+        'assets/vsslssmod/recipes/grid/charcoal-odor-bag-refill.json',
         'assets/vsslssmod/itemtypes/soap.json',
         'assets/vsslssmod/itemtypes/soap-powder.json',
         'assets/vsslssmod/itemtypes/seasalt.json',

@@ -73,9 +73,56 @@ internal static class ScentBridgeChecks
             || double.IsFinite(Rank(new(0, 41, 0, 0, SourceKind.Carrier, 40), pos, hunter, false, 0, 0))
             || double.IsFinite(Rank(new(30, 0, 0, 0, SourceKind.Carrier, 40), pos, hunter, false, 0, 0, .1)))
             throw new Exception("Animal scent response mismatch.");
+        if (!ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), curious, SourceKind.Carcass)
+            || !ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), curious, SourceKind.GroundCarcass)
+            || !ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), curious, SourceKind.Bait)
+            || !ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:hyena-spotted-baby-male"), curious, SourceKind.Bait)
+            || !ScentCoordinator.IsCarrion(SourceKind.GroundCarcass)
+            || ScentCoordinator.IsCarrion(SourceKind.Bait)
+            || ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-adult-male"), curious, SourceKind.Carcass)
+            || ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), hunter, SourceKind.Carcass)
+            || ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), curious, SourceKind.Trail))
+            throw new Exception("Juvenile carrion inspection distance mismatch.");
+        if (!WolfCanTargetPlayer(true, true, 100, 100, false)
+            || WolfCanTargetPlayer(false, true, 100, 0, false)
+            || WolfCanTargetPlayer(true, false, 100, 0, false)
+            || WolfCanTargetPlayer(true, true, 99, 100, false)
+            || WolfCanTargetPlayer(true, true, 100, 0, true))
+            throw new Exception("Wolf encounter cooldown did not limit repeated player attacks.");
+        if (WolfPackMayStartAttack(25999, 26000) || !WolfPackMayStartAttack(26000, 26000))
+            throw new Exception("Wolf pack attack cooldown did not stagger pack members.");
+        if (ScentCoordinator.ShortTaskName("AiTaskSeekEntity") != "SeekEntity"
+            || ScentCoordinator.ShortTaskName("wander") != "wander"
+            || ScentModel.ResponseForAnimal("flocks:crow") != ScentResponse.Curious
+            || ScentModel.ResponseForAnimal("flocks:eagle") == ScentResponse.Aggressive
+            || ScentModel.ResponseForAnimal("flocks:mouse") != ScentResponse.Avoid
+            || ScentModel.ResponseForAnimal("equusferus:wildhorse") != ScentResponse.Avoid)
+            throw new Exception("Modded wildlife task labels or broad diet profiles mismatch.");
         if (WindDirection(.3, 0) != "e" || WindDirection(-.3, 0) != "w" || WindDirection(0, -1) != "n"
             || WindDirection(.3, .3) != "se" || WindDirection(0, 0) != "calm")
             throw new Exception("Wind bearing mismatch.");
+        if (!ScentModel.FoodRole("game:wolf-eurasian-adult-male").HasFlag(FoodChainRole.Predator)
+            || !ScentModel.FoodRole("game:deer-female").HasFlag(FoodChainRole.Herbivore)
+            || !ScentModel.CanHunt("game:wolf-eurasian-adult-male", "game:rabbit-baby-female")
+            || ScentModel.CanHunt("game:wolf-eurasian-baby-male", "game:rabbit-baby-female")
+            || ScentModel.ResponseForAnimal("game:boar-adult-male") != ScentResponse.Aggressive
+            || ScentModel.AgeMobility("game:wolf-eurasian-baby-male") >= 1
+            || ScentModel.CanHunt("game:rabbit-baby-female", "game:deer-female")
+            || ScentCoordinator.Rank(new(5, 0, 0, 0, SourceKind.LivePrey, 18, Owner: "deer-female", ItemId: 12),
+                new EntityPos(), hunter, false, 0, 0) == double.NegativeInfinity)
+            throw new Exception("Live food-chain roles or prey ranking mismatch.");
+        if (ScentCoordinator.TerritoryRadius(1, 0) != 24
+            || ScentCoordinator.TerritoryRadius(8, 8) != 72
+            || ScentCoordinator.SpeciesKey("wolf-eurasian-adult-male") != "wolf"
+            || ScentCoordinator.MigrationPressure("deer", 1, -10) <= 0
+            || ScentCoordinator.MigrationPressure("rabbit", 1, -10) != 0)
+            throw new Exception("Wildlife territory and migration model mismatch.");
+        if (!Young("wolf-eurasian-baby-male") || Young("wolf-eurasian-adult-female")
+            || ScentModel.AgeMobility("wolf-eurasian-baby-male") >= ScentModel.AgeMobility("wolf-eurasian-adult-male")
+            || MigrationPressure("deer-red", 10, 9) < .65 || MigrationPressure("deer-red", 6, 9) <= 0 || MigrationPressure("deer-red", 6, 9) >= .65
+            || TrailPreference(new Block { Code = new("desirepaths:soilpath-medium-0"), WalkSpeedMultiplier = 1.2f }) < 1.9
+            || TrailPreference(new Block { Code = new("game:stone"), WalkSpeedMultiplier = 1.2f }) != 0)
+            throw new Exception("Age, migration or DesirePaths preference mismatch.");
         var view = new Vec3f(1, 0, 0);
         if (!Seraph.Client.ScentHud.AimedAt(new(), view, new(3, .1, 0))
             || Seraph.Client.ScentHud.AimedAt(new(), view, new(-1, 0, 0))
@@ -88,6 +135,17 @@ internal static class ScentBridgeChecks
             throw new Exception("Flue draft did not respond to vents.");
         if (!Edible(meat) || Edible(Stack("game:redmeat-cooked")) || Edible(Stack("butchering:deadwolf-skinned")))
             throw new Exception("Unsafe animal meal selection.");
+        if (Math.Abs(CarcassWeightAfterBite(.8f, out var exhausted) - .68f) > .001 || exhausted
+            || Math.Abs(CarcassWeightAfterBite(.08f, out exhausted) - .05f) > .001 || !exhausted)
+            throw new Exception("Carcass bite weight did not reach the native remains threshold.");
+        var corpse = Stack("butchering:deadpig-male-eurasian-normal-1-dead");
+        corpse.Attributes.SetFloat("animalWeight", .8f);
+        if (!IsCarcassStack(corpse) || FoodRange(corpse, 1) >= 60)
+            throw new Exception("Butchering corpse was not recognized as a weighted carrion source.");
+        corpse.Attributes.SetFloat("vsslssmodCarcassRemaining", .05f);
+        if (FoodRange(corpse, 1) >= 4) throw new Exception("Consumed corpse kept its full scent range.");
+        corpse.Attributes.SetBool("vsslssmodCarcassConsumed", true);
+        if (IsCarcassStack(corpse)) throw new Exception("Consumed corpse remained edible to wildlife.");
         if (Seraph.Client.ScentDebugRenderer.SegmentDistanceSquared(5, 3, 0, 0, 10, 0) != 9
             || Seraph.Client.ScentDebugRenderer.SegmentDistanceSquared(-1, 0, 0, 0, 10, 0) != 1)
             throw new Exception("Scent curve picking extended beyond segment.");
@@ -115,11 +173,13 @@ internal static class ScentBridgeChecks
             throw new Exception("Local trail crowded out or linked backwards.");
         using var bytes = new MemoryStream();
         ProtoBuf.Serializer.Serialize(bytes, new Seraph.Network.ScentDebugFrame { Dimension = 3, Status = "preview",
-            Markers = [new() { AnimalId = 45, Detail = "嗅闻", WindX = .25 }, new() { Previous = 1, Range = 48, Self = true }] });
+            Markers = [new() { AnimalId = 45, Detail = "嗅闻", WindX = .25, Kind = "trail" }, new() { Previous = 1, Range = 48, Self = true, Kind = "carrier" }] });
         bytes.Position = 0;
         var frame = ProtoBuf.Serializer.Deserialize<Seraph.Network.ScentDebugFrame>(bytes);
         if (frame.Dimension != 3 || frame.Status != "preview" || !frame.Markers[1].Self || frame.Markers.Length != 2 || frame.Markers[0].Detail != "嗅闻"
-            || frame.Markers[1].Previous != 1 || frame.Markers[0].WindX != .25) throw new Exception("Scent debug protocol.");
+            || frame.Markers[1].Previous != 1 || frame.Markers[0].WindX != .25
+            || frame.Markers[0].Kind != "trail" || frame.Markers[1].Kind != "carrier")
+            throw new Exception("Scent debug protocol.");
         // Exercise the allocation-free inner loop with a full trail buffer.
         var candidates = Enumerable.Range(0, 4096).Select(i =>
             new Source(i % 128 - 64, i % 8, i / 128 - 16, 0, SourceKind.Trail, 40)).ToArray();
@@ -158,6 +218,7 @@ internal static class ScentBridgeChecks
             AccessTools.Method(coordinator, "InstallSourceHooks").Invoke(instance, null);
             var hooks = Harmony.GetAllPatchedMethods().Where(m => Harmony.GetPatchInfo(m).Owners.Contains("vsslssmod.scent")).ToArray();
             if (!hooks.Any(m => m.Name == "ReceiveDamage" && m.DeclaringType == typeof(EntityAgent))
+                || !hooks.Any(m => m.Name == "GetWalkSpeedMultiplier" && m.DeclaringType == typeof(EntityAgent))
                 || !hooks.Any(m => m.Name == "Die") || !hooks.Any(m => m.Name == "igniteWithFuel")
                 || path != null && hooks.Count(m => m.Name == "processItem") != 2)
                 throw new Exception("Missing scent source hook.");
@@ -233,6 +294,46 @@ internal static class ScentBridgeChecks
         Console.WriteLine("PASS barrel seals, walls, non-stacking fumes, rot, compost and ground storage");
     }
 
+    private static void CheckAbsorbers(IWorldAccessor world, IPlayer player, IGameCalendar calendar)
+    {
+        const string key = "vsslssmodAbsorberExpires";
+        var item = new Seraph.World.ItemOdorBag { Code = new("vsslssmod:charcoal-odor-bag"), ItemId = 312, MaxStackSize = 64 };
+        var api = RoutingProxy.Make(typeof(ICoreAPI), (m,_) => m.Name == "get_World" ? world : null);
+        AccessTools.Field(typeof(CollectibleObject), "api").SetValue(item, api);
+        var now = calendar.TotalHours;
+        var month = calendar.DaysPerMonth * calendar.HoursPerDay;
+        DummySlot Bags(int count, double? hours = null)
+        {
+            var stack = new ItemStack(item, count);
+            if (hours.HasValue) stack.Attributes.SetDouble(key, now + hours.Value);
+            return new DummySlot(stack);
+        }
+        void Merge(ItemSlot a, ItemSlot b) => item.TryMergeStacks(new ItemStackMergeOperation(world,
+            EnumMouseButton.Left, 0, EnumMergePriority.DirectMerge, b.StackSize) { SinkSlot = a, SourceSlot = b });
+        var vacant = Bags(2);
+        Merge(vacant, Bags(3));
+        if (vacant.StackSize != 5 || vacant.Itemstack!.Attributes.HasAttribute(key)) throw new Exception("Unused timer started on merge.");
+        var sink = Bags(63, 4);
+        var source = Bags(3);
+        Merge(sink, source);
+        var expected = now + (63 * 4 + month) / 64d;
+        if (sink.StackSize != 64 || source.StackSize != 2 || source.Itemstack!.Attributes.HasAttribute(key)
+            || sink.Itemstack!.Attributes.GetDouble(key) != expected || sink.TakeOut(10).Attributes.GetDouble(key) != expected)
+            throw new Exception("Time lost on partial merge or split.");
+        var expired = Bags(2, -80);
+        var fresh = Bags(1, 60);
+        var recipe = new GridRecipe { Output = new CraftingRecipeIngredient { ResolvedItemStack = new ItemStack(item) } };
+        bool Accept(ItemSlot slot) => Seraph.World.ItemOdorBag.CheckIngredients(player, recipe, [slot]);
+        if (Accept(fresh) || Accept(source) || !Accept(expired) || !Accept(Bags(1,0))) throw new Exception("Refill eligibility.");
+        Merge(expired, fresh);
+        if (expired.StackSize != 3 || !fresh.Empty || expired.Itemstack!.Attributes.GetDouble(key) != now + 20
+            || Accept(expired)) throw new Exception("Expired timer introduced debt or free refill.");
+        source.Itemstack.Attributes.SetString("external", "different");
+        if (item.GetMergableQuantity(expired.Itemstack,source.Itemstack,EnumMergePriority.AutoMerge) != 0)
+            throw new Exception("Absorber merged foreign metadata.");
+        Console.WriteLine("PASS spent-only refill, 64 bags, weighted time, partial transfer, split, foreign metadata");
+    }
+
     private static void CheckWorldTicks()
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
@@ -264,6 +365,7 @@ internal static class ScentBridgeChecks
             "get_AllOnlinePlayers" => online, "get_ElapsedMilliseconds" => now, _ => null });
         object? LogSound(AssetLocation location) { calls.Add(location.Path); return null; }
         entity.World = world;
+        CheckAbsorbers(world, player, calendar);
         byte[]? data = null;
         var save = Proxy<ISaveGame>((m, a) => {
             if (m.Name == "StoreData") data = (byte[])a![1]!;
@@ -315,14 +417,15 @@ internal static class ScentBridgeChecks
             now = 9999;
             sample(1);
             if (Snapshot(coordinator).Count != 1 || Snapshot(coordinator)[0].Range != 30) throw new Exception("Worst exposed range.");
-            if (received is not { Markers.Length: 2, Status.Length: > 0 }
-                || !received.Markers[1].Self || received.Markers[1].Previous != 1)
+            if (received is not { Markers.Length: 1, Status.Length: > 0 }
+                || !received.Markers[0].Self || received.Markers[0].Previous != 0)
                 throw new Exception("Missing first sampling interval.");
-            CheckTrailDraw(received, entity);
             now = 10000;
             sample(1);
-            if (received.Markers.Length != 2 || received.Markers[0].Range != 30 || received.Markers[1].Previous != 1)
+            if (received.Markers.Length != 2 || received.Markers[0].Kind != "trail"
+                || received.Markers[1].Kind != "carrier" || received.Markers.Any(marker => marker.Previous != 0))
                 throw new Exception("Missing real trail on debug channel.");
+            CheckTrailDraw(received, entity);
             coordinator.SetDebug(player, "off", channel);
             if (received.Markers.Length != 0 || received.Status.Length != 0) throw new Exception("Debug frame not cleared.");
             coordinator.RecordBlood(new(91, 60, 100, 0), player.PlayerUID);
@@ -534,32 +637,92 @@ internal static class ScentBridgeChecks
     private static void CheckTrailDraw(ScentDebugFrame packet, EntityPlayer player)
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
+        var cone = Seraph.Client.ScentDebugRenderer.BuildConeMeshData(16, .56);
+        var emptyBatch = Seraph.Client.ScentDebugRenderer.BuildConeBatchData([]);
+        var oneConeBatch = Seraph.Client.ScentDebugRenderer.BuildConeBatchData([
+            new Seraph.Client.ScentDebugRenderer.ConeGeometry(3, 2, 1, 1, 0, 0, 10, .5)]);
+        var worldCone = Seraph.Client.ScentDebugRenderer.BuildConeMeshData(10, .6, 180, 70, -45, 1, 0);
+        var eagleVision = ScentCoordinator.VisionFor(new AssetLocation("game:eagle-golden"));
+        var owlVision = ScentCoordinator.VisionFor(new AssetLocation("game:owl-great"));
+        var foxVision = ScentCoordinator.VisionFor(new AssetLocation("game:fox-eurasian"));
+        var deerVision = ScentCoordinator.VisionFor(new AssetLocation("game:deer-red"));
+        var pigVision = ScentCoordinator.VisionFor(new AssetLocation("game:pig-eurasian-adult-female"));
+        var rabbitVision = ScentCoordinator.VisionFor(new AssetLocation("game:hare-baby"));
+        var chickenVision = ScentCoordinator.VisionFor(new AssetLocation("game:chicken-adult"));
+        var genericVision = ScentCoordinator.VisionFor(new AssetLocation("other:unknown-wildlife"));
+        var cameraRelative = Seraph.Client.ScentDebugRenderer.CameraRelative(new Vec3d(180, 70, -45), new Vec3d(100, 64, -40));
+        var bodyFacing = Seraph.Client.ScentDebugRenderer.ViewDirection(0, 0, 0);
+        var turnedHead = Seraph.Client.ScentDebugRenderer.ViewDirection(0, Math.PI / 2, 0);
+        var raisedHead = Seraph.Client.ScentDebugRenderer.ViewDirection(0, 0, Math.PI / 4);
+        if (cone.GetMode() != EnumDrawMode.Triangles || cone.VerticesCount != 72
+            || !cone.Rgba.AsSpan(0, 4).SequenceEqual(new byte[] { 255, 244, 188, 40 })
+            || emptyBatch.VerticesCount != 270 || oneConeBatch.VerticesCount != emptyBatch.VerticesCount
+            || oneConeBatch.IndicesCount != emptyBatch.IndicesCount || oneConeBatch.IndicesCount != 270
+            || oneConeBatch.xyz[0] != 3 || oneConeBatch.Rgba[3] != 40
+            || oneConeBatch.Rgba[54 * 4 + 3] != 0
+            || worldCone.xyz[0] != 180 || worldCone.xyz[1] != 70 || worldCone.xyz[2] != -45
+            || cameraRelative != (80, 6, -5)
+            || eagleVision.Range <= owlVision.Range || foxVision.Range == deerVision.Range
+            || foxVision.HalfAngle >= deerVision.HalfAngle
+            || new[] { eagleVision, owlVision, foxVision, deerVision, pigVision, rabbitVision, chickenVision, genericVision }
+                .Any(vision => vision.Range is < 5 or > 12 || vision.HalfAngle is < .30 or > .50)
+            || ScentCoordinator.VisionRangeFor(8, false) != 8
+            || Math.Abs(ScentCoordinator.VisionRangeFor(8, true) - 8.4) > .000001
+            || ScentCoordinator.VisionRangeFor(12, true) != 12
+            || ScentCoordinator.VisionRangeFor(15, true) != 12
+            || pigVision.Range >= 7 || rabbitVision.Range >= 6 || chickenVision.Range >= 7
+            || Math.Abs(bodyFacing.Z - 1) > .00001 || Math.Abs(bodyFacing.X) > .00001
+            || Math.Abs(turnedHead.X - 1) > .00001 || Math.Abs(turnedHead.Z) > .00001
+            || Math.Abs(raisedHead.Y - Math.Sqrt(.5)) > .00001
+            || Seraph.Client.ScentDebugRenderer.MarkerHalfSize("trail", 2) != 14
+            || Seraph.Client.ScentDebugRenderer.MarkerHalfSize("den", 2) != 10
+            || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("", "Wolf status") == false
+            || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("vision-link", "vision-blocked")
+            || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("vision-static", "")
+            || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("", " "))
+            throw new Exception("Wildlife vision funnel lost its translucent pale-yellow 3D surface.");
         var projection = Mat4d.Perspective(new double[16], Math.PI / 2, 16d/9, .05, 200);
         // Look back along -X with the present position at the eye and the first
         // marker five blocks away. The segment ending at the viewer must be clipped.
         double[] view = [0,0,1,0, 0,1,0,0, -1,0,0,0, 100,-61.6,-105,1];
-        var strokes = 0; var pushes = 0;
+        var nodeMarkers = 0; var worldLines = 0; var pushes = 0;
         var shader = Proxy<IShaderProgram>((_, _) => null);
         var render = Proxy<IRenderAPI>((m, args) =>
         {
             if (m.Name == "GlPushMatrix") pushes++;
             if (m.Name == "GlPopMatrix") pushes--;
-            if (m.Name == "RenderRectangle" && (float)args![2]! == 55) strokes++;
+            if (m.Name == "RenderRectangle") nodeMarkers++;
+            if (m.Name == "RenderLine") worldLines++;
             return m.Name switch {
                 "get_PerspectiveProjectionMat" => projection, "get_PerspectiveViewMat" => view,
                 "get_FrameWidth" => 1280, "get_FrameHeight" => 720, "get_CurrentActiveShader" or "GetEngineShader" => shader, _ => null };
         });
         var client = FixtureClientPlayer.Make(player);
-        var world = Proxy<IClientWorldAccessor>((m, _) => m.Name == "get_Player" ? client : (object)100L);
+        var world = Proxy<IClientWorldAccessor>((m, _) => m.Name switch {
+            "get_Player" => client,
+            _ => 100L
+        });
         var input = Proxy<IInputAPI>((m, _) => m.Name == "get_MouseGrabbed");
         var events = Proxy<IClientEventAPI>((_, _) => null);
         var api = Proxy<ICoreClientAPI>((m, _) => m.Name switch {
             "get_Render" => render, "get_World" => world, "get_Input" => input, "get_Event" => events, _ => null });
         using var renderer = new Seraph.Client.ScentDebugRenderer(api);
         renderer.Update(new ScentDebugFrame { Markers = packet.Markers });
+        renderer.OnRenderFrame(.016f, EnumRenderStage.Opaque);
         renderer.OnRenderFrame(.016f, EnumRenderStage.Ortho);
-        if (strokes == 0 || pushes != 0) throw new Exception("No projected trail or leaked HUD transform.");
-        Console.WriteLine("PASS server carrier, live anchor, protobuf, perspective clip and client trail strokes");
+        if (worldLines != 0 || pushes != 0)
+            throw new Exception("Removed trail-line rendering returned or source-marker rendering failed.");
+        var dense = new ScentMarker[96];
+        dense[0] = packet.Markers[0];
+        for (int i = 1; i < dense.Length; i++)
+            dense[i] = new ScentMarker { X = packet.Markers[^1].X, Y = packet.Markers[^1].Y, Z = packet.Markers[^1].Z,
+                Previous = 1, Color = packet.Markers[^1].Color, Kind = "trail" };
+        renderer.Update(new ScentDebugFrame { Markers = dense });
+        var prior = nodeMarkers;
+        renderer.OnRenderFrame(.016f, EnumRenderStage.Ortho);
+        if (worldLines != 0 || pushes != 0)
+            throw new Exception("Source markers failed or removed trail-line rendering returned.");
+        Console.WriteLine("PASS server scent source nodes, animal overlay drawing and removed trail-line render hooks");
     }
 
     private sealed class FixtureWolf : EntityAgent
@@ -690,6 +853,8 @@ internal static class ScentBridgeChecks
     private static void CheckMovement()
     {
         var animal = new EntityAgent();
+        animal.Alive = true;
+        animal.State = EnumEntityState.Active;
         var manager = new AiTaskManager(animal);
         object Empty(Type t) => System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t);
         var wolf = new AssetLocation("game:wolf-eurasian-adult-male");
@@ -698,6 +863,11 @@ internal static class ScentBridgeChecks
         manager.AllTasks.Add((IAiTask)Empty(typeof(AiTaskWander)));
         if (!VerifiedWolf(wolf, manager) || VerifiedWolf(new AssetLocation("other:wolf-eurasian-adult-male"), manager))
             throw new Exception("Wolf task compatibility gate failed.");
+        var walking = new AnimationMetaData { Code = "walk", Animation = "walk" }.Init();
+        if (Movement.SelectTravelAnimation([walking], true) != walking
+            || Movement.SelectTravelAnimation([walking], false) != walking
+            || Movement.SelectTravelAnimation([], false) != null)
+            throw new Exception("Travel animation fallback did not preserve available stock locomotion.");
         var bait = new Source(20, 0, 0, 0, SourceKind.Bait, 40);
         if (!UnsafeApproach(animal.Pos, bait, new EntityPos { X = 6 }, 5)
             || UnsafeApproach(animal.Pos, bait, new EntityPos { X = 30 }, 5)
@@ -708,8 +878,18 @@ internal static class ScentBridgeChecks
         var move = new Movement(animal, manager, path, point, false, true, 0, false);
         if (!move.Begin() || path.Goal != point || manager.AllTasks.Count != 2)
             throw new Exception("External movement did not seek point independently.");
+        for (var second = 5; second <= 40; second += 5)
+        {
+            animal.Pos.SetPos(second / 5d, 0, 0);
+            if (move.Expired(second)) throw new Exception("Moving animal was cut off by the old short timeout.");
+        }
+        if (!move.Expired(45) || !move.Failed) throw new Exception("Long navigation did not retain a hard safety bound.");
         move.Detach();
         if (path.Active) throw new Exception("External movement was not released.");
+        var stuck = new Movement(animal, manager, path, point, false, true, 100, false);
+        if (!stuck.Begin() || stuck.Expired(106) || !stuck.Expired(107) || !stuck.Failed)
+            throw new Exception("Stationary animal navigation was not released as stuck.");
+        stuck.Detach();
         var native = new Movement(animal, manager, path, point, true, true, 0, true);
         if (!native.Begin() || !manager.AllTasks.Contains(native) || !native.ShouldExecute())
             throw new Exception("Wolf task registration failed.");

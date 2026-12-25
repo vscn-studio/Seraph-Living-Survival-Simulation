@@ -22,6 +22,7 @@ internal sealed class ScentPose(EntityAgent animal, IAnimationManager manager, i
             manager.HeadController = new ScentPose(animal, manager, direction);
         }
         entity.WatchedAttributes.RegisterModifiedListener("vsslssmodSniff", Changed);
+        Changed();
     }
 
     public void OnFrame(float dt)

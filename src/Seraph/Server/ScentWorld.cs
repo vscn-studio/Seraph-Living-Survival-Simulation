@@ -9,7 +9,7 @@ namespace Seraph.Server;
 
 internal sealed partial class ScentCoordinator
 {
-    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed }
+    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed, LivePredator, LivePrey }
     internal readonly record struct Source(double X, double Y, double Z, int Dimension, SourceKind Kind,
         double Range, double Created = 0, string? Owner = null, long ItemId = 0, int Slot = -1, double Expires = 0)
     {
@@ -40,6 +40,7 @@ internal sealed partial class ScentCoordinator
     private void SampleWorld(double seconds)
     {
         ReapMoves(seconds);
+        ReapWolfPackCooldowns((long)(seconds * 1000));
         playerPositions.Clear();
         foreach (var player in api.World.AllOnlinePlayers)
             if (player.WorldData?.CurrentGameMode == EnumGameMode.Survival && player.Entity is { Alive: true } living)
@@ -50,6 +51,8 @@ internal sealed partial class ScentCoordinator
                 n.Range > 0 ? n.Range : ScentModel.RawMeatRange, n.CreatedHours, n.PlayerUid, Expires: n.CreatedHours + n.LifetimeHours));
 
         RefreshBlocks();
+        var hasLivePrey = tracked.Values.OfType<EntityAgent>().Any(candidate => candidate.Alive && candidate.Code is not null
+            && (ScentModel.FoodRole(candidate.Code.ToString()) & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0);
         foreach (var entity in tracked.Values)
         {
             if (entity.ShouldDespawn) continue;
@@ -66,8 +69,14 @@ internal sealed partial class ScentCoordinator
             if (entity is not EntityAgent animal || animal is EntityPlayer || animal.Code is null) continue;
             if (!animal.Alive)
             {
-                if (Biological(animal)) Emit(animal.Pos, SourceKind.Carcass,
-                    60 * ScentModel.QuantityFactor(1, (animal.Properties?.Weight ?? 0) / 50));
+                if (Biological(animal) && !animal.WatchedAttributes.GetBool("vsslssmodCarcassConsumed"))
+                {
+                    var harvest = animal.GetBehavior<EntityBehaviorHarvestable>();
+                    var weight = harvest?.AnimalWeight ?? 1;
+                    var bodyMass = Math.Max(.1, (animal.Properties?.Weight ?? 0) / 50d);
+                    Emit(animal.Pos, SourceKind.Carcass,
+                        60 * ScentModel.QuantityFactor(1, bodyMass) * Math.Clamp(weight, .05, 1));
+                }
                 continue;
             }
             // Late-loaded entities may acquire a task manager after OnEntityLoaded.
@@ -78,14 +87,26 @@ internal sealed partial class ScentCoordinator
                     WatchPig(animal);
                 if (pigManagers.TryGetValue(animal.EntityId, out guard)) guard.Tick(playerPositions);
             }
+            if (!wolfManagers.TryGetValue(animal.EntityId, out var wolfGuard)
+                || wolfGuard.Manager != animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager)
+                WatchWolf(animal);
+            if (wolfManagers.TryGetValue(animal.EntityId, out wolfGuard)) wolfGuard.Tick(seconds);
             if (animal.State != EnumEntityState.Active || animal.MountedOn != null || animal.Swimming
-                || animal.WatchedAttributes.GetInt("generation") > 0 || animal.WatchedAttributes.GetBool("tamed")
+                || animal.WatchedAttributes.GetBool("tamed")
                 || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))) continue;
-            if (ProfileFor(animal).Response == ScentResponse.Ignore) continue;
-            if (ProfileFor(animal).Scavenger && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-"))
+            var role = ScentModel.FoodRole(animal.Code.ToString());
+            if (hasLivePrey && (role & (FoodChainRole.Predator | FoodChainRole.Omnivore)) != 0)
+                sources.Add(new(animal.Pos.X, animal.Pos.Y, animal.Pos.Z, animal.Pos.Dimension,
+                    SourceKind.LivePredator, 20, Owner: animal.Code.Path, ItemId: animal.EntityId));
+            if ((role & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0)
+                sources.Add(new(animal.Pos.X, animal.Pos.Y, animal.Pos.Z, animal.Pos.Dimension,
+                    SourceKind.LivePrey, 18, Owner: animal.Code.Path, ItemId: animal.EntityId));
+            if (ProfileFor(animal).Response != ScentResponse.Ignore && ProfileFor(animal).Scavenger
+                && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-"))
                 WatchMeals(animal);
-            animals.Add(animal);
+            if (ProfileFor(animal).Response != ScentResponse.Ignore) animals.Add(animal);
         }
+        UpdateEcology(seconds);
         localSources.Clear();
         foreach (var s in sources)
             if (s.Kind is SourceKind.Fire or SourceKind.Chemical or SourceKind.Bait or SourceKind.Trap or SourceKind.GroundCarcass)
@@ -103,7 +124,8 @@ internal sealed partial class ScentCoordinator
     }
 
     private static bool IsScavenger(string path) => path.Split('-')[0] is "hyena" or "fox" or "raccoon"
-        or "badger" or "boar" or "pig" or "vulture" or "crow" or "raven" or "bear" or "wolf";
+        or "badger" or "boar" or "pig" or "vulture" or "crow" or "raven" or "eagle" or "gull" or "owl"
+        or "bear" or "wolf";
 
     internal static double DetectionRadius(Source source, EntityPos pos, ScentResponse response,
         double wx, double wz, double appetite, double courage)
@@ -150,6 +172,8 @@ internal sealed partial class ScentCoordinator
             SourceKind.Blood when hunter => 3,
             SourceKind.Waste when scavenger => 2,
             SourceKind.Trail when hunter => 2,
+            SourceKind.LivePrey when hunter && source.ItemId != 0 => 3,
+            SourceKind.LivePredator when response == ScentResponse.Avoid => 7,
             _ => 0
         };
         return priority == 0 ? double.NegativeInfinity : priority + Math.Min(1, radius / 90) - 1.6 * Math.Sqrt(distance) / radius;

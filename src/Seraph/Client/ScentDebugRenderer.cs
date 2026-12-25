@@ -1,5 +1,6 @@
 using Seraph.Core.Framework;
 using Seraph.Network;
+using Vintagestory.API.Common;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
@@ -8,10 +9,21 @@ namespace Seraph.Client;
 
 internal sealed class ScentDebugRenderer : IRenderer
 {
+    private const int MaximumDebugMarkers = 192;
+    private const int MaximumVisionCones = 5;
+    private const int VisionConeSegments = 18;
+    private const int MaximumVisionLinks = 8;
     private readonly ICoreClientAPI api;
+    private readonly List<ConeGeometry> coneGeometry = new(MaximumVisionCones);
+    private readonly MeshData coneBatchData = new(MaximumVisionCones * VisionConeSegments * 3,
+        MaximumVisionCones * VisionConeSegments * 3, withNormals: false, withUv: false, withRgba: true, withFlags: false);
+    private readonly MeshData visionLinkBatchData = new(MaximumVisionLinks * 2, MaximumVisionLinks * 2,
+        withNormals: false, withUv: false, withRgba: true, withFlags: false);
     private readonly Dictionary<long, (string Text, GuiComposer Panel)> labels = [];
     private readonly List<(ScentMarker Marker, Box Body)> visible = new(12);
     private readonly List<Box> occupied = new(26);
+    private MeshRef? visionConesMesh;
+    private MeshRef? visionLinksMesh;
     private double lastScale;
     private readonly double[] matrix = new double[16];
     private ScentDebugFrame? frame;
@@ -23,12 +35,13 @@ internal sealed class ScentDebugRenderer : IRenderer
     internal ScentDebugRenderer(ICoreClientAPI api)
     {
         this.api = api;
+        api.Event.RegisterRenderer(this, EnumRenderStage.Opaque, "vsslssmod-scent-world");
         api.Event.RegisterRenderer(this, EnumRenderStage.Ortho, "vsslssmod-scent-labels");
     }
 
     internal void Update(ScentDebugFrame next)
     {
-        if (next.Markers.Length > 77 || next.Markers.Length == 0 && next.Status.Length == 0) { Clear(); return; }
+        if (next.Markers.Length > MaximumDebugMarkers || next.Markers.Length == 0 && next.Status.Length == 0) { Clear(); return; }
         foreach (var id in labels.Keys.Where(id => id > 0 && !next.Markers.Any(m => m.AnimalId == id)).ToArray())
         {
             labels[id].Panel.Dispose();
@@ -44,6 +57,12 @@ internal sealed class ScentDebugRenderer : IRenderer
         if (frame == null) return;
         if (api.World.Player?.Entity is not { } viewer || viewer.Pos.Dimension != frame.Dimension
             || api.World.ElapsedMilliseconds - received > 3500) { Clear(); return; }
+        if (stage == EnumRenderStage.Opaque)
+        {
+            DrawWorldPerception(frame.Markers);
+            return;
+        }
+        if (stage != EnumRenderStage.Ortho) return;
         var render = api.Render;
         Mat4d.Mul(matrix, render.PerspectiveProjectionMat, render.PerspectiveViewMat);
         var previous = render.CurrentActiveShader;
@@ -105,6 +124,13 @@ internal sealed class ScentDebugRenderer : IRenderer
         return SegmentDistanceSquared(mx, my, x, y, u, v);
     }
 
+    private (double X, double Y, double Z) Position(ScentMarker marker)
+    {
+        if (marker.Self && api.World.Player?.Entity is { } self)
+            return (self.Pos.X, self.Pos.InternalY + .38, self.Pos.Z);
+        return (marker.X, marker.Y, marker.Z);
+    }
+
     private void DrawLabels(ScentDebugFrame data, float dt)
     {
         var render = api.Render;
@@ -117,52 +143,281 @@ internal sealed class ScentDebugRenderer : IRenderer
         for (var i = 0; i < points.Length; i++)
         {
             var p = points[i];
-            if (p.AnimalId != 0) continue;
-            var x = p.X; var y = p.Y; var z = p.Z;
-            if (p.Self && api.World.Player.Entity is { } self)
-            {
-                x = self.Pos.X; y = self.Pos.InternalY + .38; z = self.Pos.Z;
-            }
-            if (p.Previous > 0 && p.Previous <= i)
-            {
-                var a = points[p.Previous - 1];
-                var dx = x - a.X; var dy = y - a.Y; var dz = z - a.Z;
-                if (dx * dx + dy * dy + dz * dz <= 4096)
-                {
-                    var start = Project(a.X, a.Y, a.Z);
-                    for (var j = 1; j <= 6; j++)
-                    {
-                        var t = j / 6d;
-                        var arc = 4 * t * (1 - t);
-                        var end = Project(a.X + dx*t + p.WindX*arc, a.Y + dy*t + .45*arc, a.Z + dz*t + p.WindZ*arc);
-                        var d = Stroke(start, end, a.Color, 3 * scale, mx, my);
-                        if (d < best) { hovered = i; best = d; }
-                        start = end;
-                    }
-                }
-            }
+            if (p.AnimalId != 0 || IsPerception(p.Kind)) continue;
+            var (x, y, z) = Position(p);
             var point = Project(x, y, z);
             if (!Visible(point)) continue;
             var sx = X(point); var sy = Y(point);
-            var size = 5 * scale;
+            var size = MarkerHalfSize(p.Kind, scale);
             render.RenderRectangle(sx - size - 1, sy - size - 1, 56, size*2 + 2, size*2 + 2, ColorUtil.ToRgba(230, 30, 22, 16));
             render.RenderRectangle(sx - size, sy - size, 57, size*2, size*2, p.Color);
             var distance = (sx - mx) * (sx - mx) + (sy - my) * (sy - my);
             if (distance <= best) { hovered = i; best = distance; }
         }
-        if (hovered >= 0 && points[hovered] is { Range: > 0 } focus)
+        DrawPanels(data, mx, dt);
+    }
+
+    private static bool IsPerception(string kind)
+        => kind is "vision-static" or "vision-moving" or "vision-link";
+
+    internal static float MarkerHalfSize(string kind, float scale)
+        => (kind is "trail" or "preview" ? 7 : 5) * scale;
+
+    internal static (double X, double Y, double Z) ViewDirection(double bodyYaw, double headYaw, double headPitch)
+    {
+        var yaw = bodyYaw + headYaw;
+        var horizontal = Math.Cos(headPitch);
+        return (Math.Sin(yaw) * horizontal, Math.Sin(headPitch), Math.Cos(yaw) * horizontal);
+    }
+
+    internal static (double X, double Y, double Z) CameraRelative(double worldX, double worldY, double worldZ, Vec3d camera)
+        => (worldX - camera.X, worldY - camera.Y, worldZ - camera.Z);
+
+    internal static (double X, double Y, double Z) CameraRelative(Vec3d world, Vec3d camera)
+        => CameraRelative(world.X, world.Y, world.Z, camera);
+
+    internal static (double X, double Y, double Z) AnimalHeadOrigin(EntityAgent animal)
+    {
+        var pos = animal.Pos;
+        if (animal.SelectionBox is { } box)
         {
-            Clip last = default;
-            for (var j = 0; j <= 64; j++)
+            var height = Math.Max(.1, box.Y2 - box.Y1);
+            var eyeY = animal.LocalEyePos.Y;
+            var validEye = double.IsFinite(eyeY) && eyeY >= box.Y1 - .05 && eyeY <= box.Y2 + .05;
+            return (pos.X + (box.X1 + box.X2) * .5,
+                pos.InternalY + (validEye ? eyeY : box.Y1 + height * .86),
+                pos.Z + (box.Z1 + box.Z2) * .5);
+        }
+        return (pos.X + animal.LocalEyePos.X, pos.InternalY + animal.LocalEyePos.Y,
+            pos.Z + animal.LocalEyePos.Z);
+    }
+
+    internal readonly record struct ConeGeometry(
+        double X, double Y, double Z, double ForwardX, double ForwardY, double ForwardZ,
+        double Range, double HalfAngle);
+
+    internal static MeshData BuildConeBatchData(IReadOnlyList<ConeGeometry> cones)
+    {
+        var mesh = new MeshData(MaximumVisionCones * VisionConeSegments * 3,
+            MaximumVisionCones * VisionConeSegments * 3,
+            withNormals: false, withUv: false, withRgba: true, withFlags: false);
+        FillConeBatchData(mesh, cones);
+        return mesh;
+    }
+
+    private static void FillConeBatchData(MeshData mesh, IReadOnlyList<ConeGeometry> cones)
+    {
+        mesh.Clear();
+        mesh.SetMode(EnumDrawMode.Triangles);
+        var index = 0;
+        for (var slot = 0; slot < MaximumVisionCones; slot++)
+        {
+            var cone = slot < cones.Count ? cones[slot] : default;
+            var active = slot < cones.Count;
+            AddCone(mesh, ref index, cone.X, cone.Y, cone.Z,
+                active ? cone.ForwardX : 0, active ? cone.ForwardY : 0, active ? cone.ForwardZ : 1,
+                active ? cone.Range : 0, active ? cone.HalfAngle : .5, VisionConeSegments, active ? (byte)40 : (byte)0);
+        }
+    }
+
+    internal static bool ShouldDrawAnimalPanel(string kind, string detail)
+        => kind.Length == 0 && !string.IsNullOrWhiteSpace(detail);
+
+    private void DrawWorldPerception(ScentMarker[] points)
+    {
+        if (!points.Any(point => IsPerception(point.Kind))) return;
+        var render = api.Render;
+        var previous = render.CurrentActiveShader;
+        var viewer = api.World.Player!.Entity;
+        var camera = viewer.CameraPos;
+        Mat4d.Mul(matrix, render.PerspectiveProjectionMat, render.PerspectiveViewMat);
+        IShaderProgram? shader = null;
+        var pushed = false;
+        try
+        {
+            previous?.Stop();
+            render.GlToggleBlend(true);
+            render.GLEnableDepthTest();
+            render.GlDisableCullFace();
+            render.GLDepthMask(false);
+
+            shader = render.GetEngineShader(EnumShaderProgram.Autocamera);
+            shader.Use();
+            render.GlPushMatrix();
+            pushed = true;
+            render.GlLoadMatrix(render.CameraMatrixOrigin);
+            if (points.Any(point => point.Kind == "vision-link"))
             {
-                var dx = Math.Cos(j * Math.Tau / 64); var dz = Math.Sin(j * Math.Tau / 64);
-                var radius = focus.Range * ScentModel.WindMultiplier(dx, dz, focus.WindX, focus.WindZ);
-                var next = Project(focus.X + radius*dx, focus.Y, focus.Z + radius*dz);
-                if (j > 0) Stroke(last, next, focus.Color, 1.8f * scale, mx, my);
-                last = next;
+                var linkMeshData = BuildVisionLinksMeshData(points, camera);
+                if (linkMeshData.VerticesCount > 0)
+                {
+                    if (visionLinksMesh == null) visionLinksMesh = render.UploadMesh(linkMeshData);
+                    else render.UpdateMesh(visionLinksMesh, linkMeshData);
+                    shader.UniformMatrix("projectionMatrix", render.CurrentProjectionMatrix);
+                    shader.UniformMatrix("modelViewMatrix", render.CurrentModelviewMatrix);
+                    render.RenderMesh(visionLinksMesh);
+                }
+            }
+            coneGeometry.Clear();
+            foreach (var marker in points)
+            {
+                if (marker.AnimalId <= 0 || marker.Kind is not ("vision-static" or "vision-moving")) continue;
+                if (coneGeometry.Count >= MaximumVisionCones) break;
+                if (marker.Range <= 0) continue;
+                if (api.World.GetEntityById(marker.AnimalId) is not EntityAgent animal
+                    || animal is EntityPlayer || !animal.Alive || animal.State != EnumEntityState.Active) continue;
+                var origin = AnimalHeadOrigin(animal);
+                var originX = origin.X;
+                var originY = origin.Y;
+                var originZ = origin.Z;
+                var dx = originX - camera.X;
+                var dy = originY - camera.Y;
+                var dz = originZ - camera.Z;
+                if (dx * dx + dy * dy + dz * dz > 28 * 28 || !Visible(Project(originX, originY, originZ))) continue;
+                // Match VS Director's resolver: use the synchronized entity
+                // head yaw and pitch fields, not the animation pose blended
+                // for rendering. This removes animation-lag from the overlay.
+                var direction = ViewDirection(animal.Pos.Yaw, animal.Pos.HeadYaw, animal.Pos.HeadPitch);
+                var directionLength = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z);
+                if (!double.IsFinite(directionLength) || directionLength < .01) continue;
+                var fx = direction.X / directionLength;
+                var fy = direction.Y / directionLength;
+                var fz = direction.Z / directionLength;
+                var half = Math.Clamp(marker.HalfAngle, .05, Math.PI / 2 - .02);
+                // Match the native entity and measuring-rope render paths,
+                // which pair CameraMatrixOrigin with camera-relative vertices.
+                var relative = CameraRelative(originX, originY, originZ, camera);
+                coneGeometry.Add(new(relative.X, relative.Y, relative.Z, fx, fy, fz, marker.Range, half));
+            }
+            if (coneGeometry.Count > 0)
+            {
+                FillConeBatchData(coneBatchData, coneGeometry);
+                if (visionConesMesh == null) visionConesMesh = render.UploadMesh(coneBatchData);
+                else render.UpdateMesh(visionConesMesh, coneBatchData);
+                shader.UniformMatrix("projectionMatrix", render.CurrentProjectionMatrix);
+                shader.UniformMatrix("modelViewMatrix", render.CurrentModelviewMatrix);
+                render.RenderMesh(visionConesMesh);
             }
         }
-        DrawPanels(data, mx, dt);
+        finally
+        {
+            try { if (pushed) render.GlPopMatrix(); }
+            finally
+            {
+                render.GLEnableDepthTest();
+                render.GlEnableCullFace();
+                render.GLDepthMask(true);
+                render.GlToggleBlend(false);
+                shader?.Stop();
+                previous?.Use();
+            }
+        }
+    }
+
+    internal static MeshData BuildConeMeshData(double range, double halfAngle)
+        => BuildConeMeshData(range, halfAngle, 0, 0, 0, 0, 1);
+
+    internal static MeshData BuildConeMeshData(double range, double halfAngle,
+        double originX, double originY, double originZ, double directionX, double directionZ)
+    {
+        const int segments = 24;
+        var mesh = new MeshData(segments * 3, segments * 3, withNormals: false, withUv: false, withRgba: true, withFlags: false);
+        mesh.SetMode(EnumDrawMode.Triangles);
+        var index = 0;
+        AddCone(mesh, ref index, originX, originY, originZ, directionX, 0, directionZ, range, halfAngle, segments, 40);
+        return mesh;
+    }
+
+    private static void AddCone(MeshData mesh, ref int index, double x, double y, double z,
+        double forwardX, double forwardY, double forwardZ, double range, double halfAngle, int segments, byte alpha)
+    {
+        // Draw only the translucent lateral skin of a true 3D cone. The axis
+        // follows the animal's facing direction, with the ring in its vertical
+        // and horizontal side plane. Depth testing keeps blocks in front.
+        var radius = range * Math.Tan(halfAngle);
+        var horizontal = Math.Sqrt(forwardX * forwardX + forwardZ * forwardZ);
+        var sideX = horizontal > .001 ? forwardZ / horizontal : 1;
+        var sideZ = horizontal > .001 ? -forwardX / horizontal : 0;
+        var upX = forwardY * sideZ;
+        var upY = forwardZ * sideX - forwardX * sideZ;
+        var upZ = -forwardY * sideX;
+        for (var i = 0; i < segments; i++)
+        {
+            var a = i * Math.PI * 2 / segments;
+            var b = (i + 1) * Math.PI * 2 / segments;
+            AddVertex(mesh, x, y, z, 255, 244, 188, alpha); mesh.AddIndex(index++);
+            AddConeRimVertex(mesh, ref index, x, y, z, forwardX, forwardY, forwardZ,
+                sideX, sideZ, upX, upY, upZ, range, radius, a, alpha);
+            AddConeRimVertex(mesh, ref index, x, y, z, forwardX, forwardY, forwardZ,
+                sideX, sideZ, upX, upY, upZ, range, radius, b, alpha);
+        }
+    }
+
+    private static void AddConeRimVertex(MeshData mesh, ref int index, double x, double y, double z,
+        double forwardX, double forwardY, double forwardZ, double sideX, double sideZ,
+        double upX, double upY, double upZ, double range, double radius, double angle, byte alpha)
+    {
+        var side = Math.Sin(angle) * radius;
+        var up = Math.Cos(angle) * radius;
+        AddVertex(mesh, x + forwardX * range + sideX * side + upX * up,
+            y + forwardY * range + upY * up,
+            z + forwardZ * range + sideZ * side + upZ * up, 255, 244, 188, alpha);
+        mesh.AddIndex(index++);
+    }
+
+    private static void AddVertex(MeshData mesh, double x, double y, double z, byte r, byte g, byte b, byte a)
+    {
+        mesh.AddVertexSkipTex((float)x, (float)y, (float)z, 0);
+        var offset = (mesh.VerticesCount - 1) * 4;
+        mesh.Rgba[offset] = r;
+        mesh.Rgba[offset + 1] = g;
+        mesh.Rgba[offset + 2] = b;
+        mesh.Rgba[offset + 3] = a;
+    }
+
+    private static void AddVertex(MeshData mesh, double x, double y, double z, int packedColor)
+        => AddVertex(mesh, x, y, z, (byte)ColorUtil.ColorR(packedColor), (byte)ColorUtil.ColorG(packedColor),
+            (byte)ColorUtil.ColorB(packedColor), (byte)ColorUtil.ColorA(packedColor));
+
+    private MeshData BuildVisionLinksMeshData(ScentMarker[] points, Vec3d camera)
+    {
+        var mesh = visionLinkBatchData;
+        mesh.Clear();
+        mesh.SetMode(EnumDrawMode.Lines);
+        var index = 0;
+        var linkCount = 0;
+        foreach (var marker in points)
+        {
+            if (marker.Kind != "vision-link") continue;
+            if (linkCount >= MaximumVisionLinks) break;
+            var startX = marker.X;
+            var startY = marker.Y;
+            var startZ = marker.Z;
+            if (marker.AnimalId > 0)
+            {
+                if (api.World.GetEntityById(marker.AnimalId) is not EntityAgent animal || !animal.Alive) continue;
+                var head = AnimalHeadOrigin(animal);
+                startX = head.X;
+                startY = head.Y;
+                startZ = head.Z;
+            }
+            var start = CameraRelative(startX, startY, startZ, camera);
+            var end = CameraRelative(marker.EndX, marker.EndY, marker.EndZ, camera);
+            AddVertex(mesh, start.X, start.Y, start.Z, marker.Color);
+            mesh.AddIndex(index++);
+            AddVertex(mesh, end.X, end.Y, end.Z, marker.Color);
+            mesh.AddIndex(index++);
+            linkCount++;
+        }
+        // UpdateMesh replaces vertex/color buffers, not index buffers. Keep a
+        // fixed line topology and collapse unused links with transparent color
+        // so target-count changes cannot leave stale lines on screen.
+        while (linkCount++ < MaximumVisionLinks)
+        {
+            AddVertex(mesh, 0, 0, 0, 0); mesh.AddIndex(index++);
+            AddVertex(mesh, 0, 0, 0, 0); mesh.AddIndex(index++);
+        }
+        return mesh;
     }
 
     internal readonly record struct Box(double Left, double Top, double Right, double Bottom)
@@ -225,7 +480,8 @@ internal sealed class ScentDebugRenderer : IRenderer
         var gap = Math.Ceiling(6 * scale);
         foreach (var p in data.Markers)
         {
-            if (p.AnimalId == 0 || api.World.GetEntityById(p.AnimalId) is not { Alive: true, SelectionBox: { } box } a) continue;
+            if (p.AnimalId == 0 || !ShouldDrawAnimalPanel(p.Kind, p.Detail)
+                || api.World.GetEntityById(p.AnimalId) is not { Alive: true, SelectionBox: { } box } a) continue;
             // Reserve the whole projected box, even when looking steeply down at a herd.
             double left = screen, right = 0, top = height, bottom = 0;
             var clipped = false;
@@ -337,7 +593,12 @@ internal sealed class ScentDebugRenderer : IRenderer
 
     public void Dispose()
     {
+        api.Event.UnregisterRenderer(this, EnumRenderStage.Opaque);
         api.Event.UnregisterRenderer(this, EnumRenderStage.Ortho);
+        visionConesMesh?.Dispose();
+        visionConesMesh = null;
+        visionLinksMesh?.Dispose();
+        visionLinksMesh = null;
         Clear();
     }
 }

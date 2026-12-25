@@ -24,4 +24,16 @@ public sealed class ScentMarker
     [ProtoMember(9)] public double WindX { get; set; }
     [ProtoMember(10)] public double WindZ { get; set; }
     [ProtoMember(11)] public bool Self { get; set; }
+    // Source kind is carried explicitly so the client can keep trail geometry
+    // visible even when a frame contains only one node and no segment link.
+    [ProtoMember(12)] public string Kind { get; set; } = "";
+    // Direction and half-angle are used by the administrator-only perception
+    // overlay. They remain optional so older clients can still read frames.
+    [ProtoMember(13)] public double DirectionX { get; set; }
+    [ProtoMember(14)] public double DirectionZ { get; set; }
+    [ProtoMember(15)] public double HalfAngle { get; set; }
+    [ProtoMember(16)] public double EndX { get; set; }
+    [ProtoMember(17)] public double EndY { get; set; }
+    [ProtoMember(18)] public double EndZ { get; set; }
+    [ProtoMember(19)] public bool Blocked { get; set; }
 }
