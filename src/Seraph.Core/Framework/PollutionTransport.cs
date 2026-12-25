@@ -1,7 +1,7 @@
 namespace Seraph.Core.Framework;
 
 public enum WasteContainment { Exposed, OpenWatertight, ClosedStorage, SealedWatertight }
-public enum OrganicWasteKind { Fecal, Corpse, Rot, ButcherRemains, Compost }
+public enum OrganicWasteKind { Fecal, Corpse, Rot, ButcherRemains, Compost, Tanning, Colorant }
 
 /// <summary>Physical containment, independent of whether a player has an inventory GUI open.</summary>
 public static class PollutionTransport
@@ -17,7 +17,8 @@ public static class PollutionTransport
     {
         var (ammonia, sulfide) = kind switch {
             OrganicWasteKind.Fecal => (.55, .15), OrganicWasteKind.Corpse => (.30, .35),
-            OrganicWasteKind.ButcherRemains => (.40, .25), OrganicWasteKind.Compost => (.25, .10), _ => (.20, .20) };
+            OrganicWasteKind.ButcherRemains => (.40, .25), OrganicWasteKind.Compost => (.25, .10),
+            OrganicWasteKind.Tanning => (.10, .65), OrganicWasteKind.Colorant => (.25, .15), _ => (.20, .20) };
         return new AirChemistry(0, 0, 0, 0, ammonia, 0, sulfide).Scale(Math.Max(0, quantity) * .03);
     }
     public static double VegetationRetention(double units, double seconds, bool soot = false)

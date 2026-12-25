@@ -10,7 +10,7 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
 {
     private const string PublishKey = "seraphstatushud:publish-v1";
     private const string Root = "seraphstatushud:textures/gui/status/";
-    private static readonly string[] IconKeys = ["blood", "sleep", "defecation", "bcomplex-deficiency",
+    private static readonly string[] IconKeys = ["blood", "scent", "smoke", "chemical-gas", "sleep", "defecation", "bcomplex-deficiency",
         "vitamina-deficiency", "vitaminc-deficiency", "bloodtoxicity", "bug", "soiled",
         "dehydration", "hypothermia", "heat-illness", "dysentery", "ketosis", "bone-weakness", "anemia", "darkadaptation"];
     private ServerSnapshot? lastSnapshot;
@@ -48,11 +48,13 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
             {
                 "hypothermia" => "ch4ver/cold",
                 "heat-illness" => "ch4ver/hot",
+                "scent" => "ch4ver/blood-icon",
+                "smoke" or "chemical-gas" => "ch4ver/soiled-icon",
                 "ketosis" or "bone-weakness" or "anemia" => "hansjack/" + key,
                 _ => "ch4ver/" + key + "-icon"
             };
             // Only include live details that add to the localized advice.
-            var live = key is "sleep" or "defecation" or "bcomplex-deficiency"
+            var live = key is "scent" or "sleep" or "defecation" or "bcomplex-deficiency"
                 or "vitamina-deficiency" or "vitaminc-deficiency" or "bug" or "dysentery";
             var detail = live && status.Detail is { Length: > 0 } ? "\n" + status.Detail : "";
             var tooltip = LocalizedText.Get("vsslssmod:" + titleKey) + detail + "\n"

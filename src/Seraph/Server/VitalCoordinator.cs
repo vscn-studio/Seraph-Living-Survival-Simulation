@@ -1,4 +1,4 @@
-﻿using Seraph.Core.Framework;
+using Seraph.Core.Framework;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -281,7 +281,9 @@ internal sealed partial class ServerCoordinator
         var hunger = entity.WatchedAttributes.GetTreeAttribute("hunger");
         if (hunger is null) return;
         // Compatibility fullness only. The five native food groups are never simulated or read.
-        var fullness = Math.Clamp(Math.Max(s.Framework.Nutrition.ContentsMassG(s.State.GutWaterL) / DietaryMetabolism.StomachCapacityG, s.State.GutEnergyKJ / s.Profile.MaximumGutEnergyKJ), 0, 1);
+        var fullness = Math.Clamp(Math.Max(
+            s.Framework.Nutrition.ContentsMassG(s.State.GutWaterL) / DietaryMetabolism.StomachCapacityG,
+            s.State.GutEnergyKJ / s.Profile.MaximumGutEnergyKJ), 0, 1);
         var saturation = (float)(fullness * 1500);
         var changed = hunger.GetFloat("currentsaturation") != saturation || hunger.GetFloat("maxsaturation") != 1500;
         if (changed) { hunger.SetFloat("currentsaturation", saturation); hunger.SetFloat("maxsaturation", 1500); }

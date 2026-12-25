@@ -31,6 +31,7 @@ public sealed partial class SeraphClientBridge : IDisposable
     private bool wantsDiagnostics;
     private bool wantsPollution;
     private bool wantsPanelDetails;
+    private readonly ScentDebugRenderer scentDebug;
     private readonly PollutionDebugHighlights pollutionHighlights;
     private readonly long listener;
     private readonly long holdListener;
@@ -99,6 +100,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         performance = new(api, () => Snapshot);
         TooltipText.InitializeMainThread();
         Trends = new(api);
+        api.Event.OnEntityLoaded += ScentPose.Listen;
         hud = new(api, () => HasFreshSnapshot, () => darkAdaptation?.IconStage ?? 0);
         activityHud = new(api);
         nativeHud = new(api);
@@ -107,6 +109,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         foodTooltips = new();
         smithingTooltips = new(api);
         groundwaterParticles = new(api);
+        scentDebug = new(api);
         pollutionHighlights = new(api, () => (wantsDiagnostics || wantsPollution) && HasFreshSnapshot ? Snapshot : null);
         symptoms = new(api, GetSymptomSnapshot);
         adrenalineHud = new(api, GetSymptomSnapshot);
@@ -137,7 +140,9 @@ public sealed partial class SeraphClientBridge : IDisposable
             .RegisterMessageType<FoodCatalogMessage>()
             .RegisterMessageType<DebugValueRequest>().RegisterMessageType<DebugValueResponse>()
             .RegisterMessageType<ActivityLedger>().RegisterMessageType<NativeWorkReceipt>().RegisterMessageType<WorkIntent>()
-            .RegisterMessageType<OrganicMistParticle>();
+            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>();
+        channel.SetMessageHandler<ScentDebugFrame>(frame => api.Event.EnqueueMainThreadTask(
+            () => scentDebug.Update(frame), "vsslssmod-scentdebug"));
         channel.SetMessageHandler<OrganicMistParticle>(packet => api.Event.EnqueueMainThreadTask(() =>
         {
             if (disposed || packet is null) return;
@@ -236,7 +241,7 @@ public sealed partial class SeraphClientBridge : IDisposable
             return true;
         });
     }
-    private void OnLeaveWorld() { levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
+    private void OnLeaveWorld() { scentDebug.Clear(); levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
 
     internal void OpenNutritionHandbook()
     {
@@ -581,6 +586,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         api.Input.InWorldAction -= OnWorldInput;
         api.Event.UnregisterGameTickListener(listener);
         api.Event.UnregisterGameTickListener(holdListener);
+        api.Event.OnEntityLoaded -= ScentPose.Listen;
         hud.Dispose();
         activityHud.Dispose();
         adrenalineHud.Dispose();
@@ -589,6 +595,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         foodTooltips.Dispose();
         smithingTooltips.Dispose();
         groundwaterParticles.Dispose();
+        scentDebug.Dispose();
         pollutionHighlights.Dispose();
         waterInfoHud.Dispose();
         physicsCompatibility.Dispose();

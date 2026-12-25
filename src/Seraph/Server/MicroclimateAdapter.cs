@@ -1,4 +1,5 @@
 using Seraph.Application;
+using Seraph.World;
 using Seraph.Core.Framework;
 using Seraph.Core.State;
 using Vintagestory.API.Common;
@@ -22,6 +23,7 @@ internal static class MicroclimateAdapter
 {
     private sealed class RoomCache
     {
+        internal readonly Dictionary<string, (long Until, double Factor)> Drafts = new();
         internal readonly Dictionary<string, (double CalendarHours, double TemperatureC)> Temperatures = new(StringComparer.Ordinal);
     }
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IWorldAccessor, RoomCache> RoomCaches = new();
@@ -351,6 +353,41 @@ internal static class MicroclimateAdapter
         return Math.Min(air, cooling);
     }
 
+    internal static double DraftFactor(int exits, double volume, double flue)
+    {
+        var opening = Math.Max(0, exits) * .32;
+        var exchange = (opening + flue) * Math.Clamp(Math.Sqrt(64 / Math.Max(1, volume)), .5, 1.25);
+        return 1 - .96 * Math.Exp(-exchange);
+    }
+
+    private static double RoomDraft(IBlockAccessor blocks, Room room, BlockPos pos, double volume)
+    {
+        var box = room.Location;
+        var flow = 0d;
+        // Use loaded block entities, including the ceiling just outside the room mask.
+        for (var x = box.X1 >> 5; x <= box.X2 >> 5; x++)
+        for (var y = box.Y1 >> 5; y <= (box.Y2 + 1) >> 5; y++)
+        for (var z = box.Z1 >> 5; z <= box.Z2 >> 5; z++)
+        {
+            var chunk = blocks.GetChunkAtBlockPos(new BlockPos(x << 5, y << 5, z << 5, pos.dimension));
+            if (chunk?.BlockEntities == null) continue;
+            foreach (var be in chunk.BlockEntities.Values)
+            {
+                if (be is not BlockEntityChimney || be.Pos.dimension != pos.dimension) continue;
+                var intake = be.Pos.DownCopy();
+                var outlet = be.Pos.UpCopy(2);
+                if (!room.Contains(intake) || !ChimneyGeometry.Opening(blocks.GetBlock(intake), BlockFacing.UP)
+                    || !ChimneyGeometry.Opening(blocks.GetBlock(be.Pos.UpCopy()), BlockFacing.DOWN)
+                    || !ChimneyGeometry.Opening(blocks.GetBlock(outlet), BlockFacing.DOWN)
+                    || blocks.GetRainMapHeightAt(outlet) > outlet.Y) continue;
+                var wind = blocks.GetWindSpeedAt(outlet);
+                var speed = Math.Sqrt(wind.X * wind.X + wind.Z * wind.Z);
+                flow += .75 + .1 * Math.Clamp(be.Pos.Y - box.Y1, 1, 8) + .45 * Math.Clamp(speed, 0, 1);
+            }
+        }
+        return DraftFactor(room.ExitCount, volume, flow);
+    }
+
     private static (double TemperatureC, bool Enclosed, double Ventilation)? SampleRoom(ICoreServerAPI api, BlockPos pos,
         double climateTemperatureC, float heatSourceStrength, SeraphServerConfig config)
     {
@@ -361,13 +398,20 @@ internal static class MicroclimateAdapter
             if (room?.Location is null) return null;
             var enclosed = room.ExitCount == 0 || room.SkylightCount < room.NonSkylightCount;
             if (!enclosed) return (climateTemperatureC, false, 1);
-            var ventilation = Math.Clamp(.3 + .25 * room.ExitCount, .3, 1);
             var location = room.Location;
             var key = $"{pos.dimension}:{location.X1},{location.Y1},{location.Z1}:{location.X2},{location.Y2},{location.Z2}";
             var volume = Math.Max(1, (double)(location.X2 - location.X1 + 1)
                 * (location.Y2 - location.Y1 + 1) * (location.Z2 - location.Z1 + 1));
             var now = api.World.Calendar.TotalHours;
             var cache = RoomCaches.GetValue(api.World, static _ => new RoomCache());
+            var ms = api.World.ElapsedMilliseconds;
+            if (!cache.Drafts.TryGetValue(key, out var draft) || draft.Until <= ms || draft.Until - ms > 2000)
+            {
+                if (cache.Drafts.Count >= 1024) cache.Drafts.Clear();
+                draft = (ms + 2000, RoomDraft(api.World.BlockAccessor, room, pos, volume));
+                cache.Drafts[key] = draft;
+            }
+            var ventilation = draft.Factor;
             if (!cache.Temperatures.TryGetValue(key, out var previous))
             {
                 cache.Temperatures[key] = (now, climateTemperatureC);

@@ -94,13 +94,15 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine')) {
+    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--scent', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
     $butchering = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Butchering*/Butchering.dll') -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
     if ($butchering.Count) {
+        Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
+            '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--scent', $butchering[0].FullName)
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--butchering-food', $butchering[0].FullName)
     }
@@ -313,6 +315,8 @@ try {
         'assets/vsslssmod/itemtypes/manureslurryportion.json',
         'assets/vsslssmod/itemtypes/ash.json',
         'assets/vsslssmod/itemtypes/lye.json',
+        'assets/vsslssmod/itemtypes/charcoal-odor-bag.json',
+        'assets/vsslssmod/recipes/grid/charcoal-odor-bag.json',
         'assets/vsslssmod/itemtypes/soap.json',
         'assets/vsslssmod/itemtypes/soap-powder.json',
         'assets/vsslssmod/itemtypes/seasalt.json',

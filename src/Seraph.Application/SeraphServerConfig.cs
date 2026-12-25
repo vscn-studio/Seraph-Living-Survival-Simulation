@@ -12,6 +12,7 @@ public sealed record SeraphServerConfig
     public double WoundInfectionHazardPerSecond { get; init; } = 0.00005;
     public double RespiratoryTransmissionUnitsPerSecond { get; init; } = 0.005;
     public Dictionary<string, double> RespiratoryProtectionByCode { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, double> ChemicalGasProtectionByCode { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, double> RespiratorySourcesByBlockCode { get; init; } = new(StringComparer.Ordinal);
     public double BathWaterCoolingHalfLifeSeconds { get; init; } = 5400;
     public double BathWaterThermalKillPerDegreeSecond { get; init; } = 0.00002;
@@ -147,6 +148,8 @@ public sealed record SeraphServerConfig
             || kv.Key.Length > 128 || !double.IsFinite(kv.Value) || kv.Value is < 0 or > 1) ? "Invalid headgear shade map."
         : RespiratoryProtectionByCode is null || RespiratoryProtectionByCode.Count > 256 || RespiratoryProtectionByCode.Any(kv => string.IsNullOrWhiteSpace(kv.Key)
             || kv.Key.Length > 128 || !double.IsFinite(kv.Value) || kv.Value is < 0 or > 1) ? "Invalid respiratory protection map."
+        : ChemicalGasProtectionByCode is null || ChemicalGasProtectionByCode.Count > 256 || ChemicalGasProtectionByCode.Any(kv => string.IsNullOrWhiteSpace(kv.Key)
+            || kv.Key.Length > 128 || !double.IsFinite(kv.Value) || kv.Value is < 0 or > 1) ? "Invalid chemical gas protection map."
         : RespiratorySourcesByBlockCode is null || RespiratorySourcesByBlockCode.Count > 256 || RespiratorySourcesByBlockCode.Any(kv => string.IsNullOrWhiteSpace(kv.Key)
             || kv.Key.Length > 128 || !kv.Key.Contains(':') || !double.IsFinite(kv.Value) || kv.Value is <= 0 or > 1) ? "Invalid respiratory source map."
         : CsvMaximumMiB is < 1 or > 128 ? "Invalid CSV budget."

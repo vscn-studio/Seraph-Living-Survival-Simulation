@@ -28,8 +28,10 @@ internal sealed partial class ServerCoordinator
         };
     }
 
-    internal void RecordButchering(IPlayer player)
+    internal void RecordButchering(IPlayer player, EntityBehaviorHarvestable harvest)
     {
+        if (player is IServerPlayer && ScentCoordinator.Biological(harvest.entity))
+            scent?.RecordBlood(harvest.entity.Pos.AsBlockPos, player.PlayerUID);
         if (player is not IServerPlayer serverPlayer || !Current(serverPlayer, out var s)
             || !OwnsPhysiology(serverPlayer.Entity)) return;
         var before = s.Framework.Dirtiness;
@@ -51,7 +53,7 @@ internal sealed class NativeSanitationBridge : IDisposable
     private static void Before(EntityBehaviorHarvestable __instance, out bool __state) => __state = __instance.IsHarvested;
     private static void After(EntityBehaviorHarvestable __instance, IPlayer byPlayer, bool __state)
     {
-        if (!__state && __instance.IsHarvested) coordinator?.RecordButchering(byPlayer);
+        if (!__state && __instance.IsHarvested) coordinator?.RecordButchering(byPlayer, __instance);
     }
     public void Dispose() { harmony.UnpatchAll("vsslssmod.sanitation"); coordinator = null; }
 }

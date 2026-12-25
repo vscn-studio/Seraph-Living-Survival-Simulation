@@ -7,6 +7,7 @@ namespace Seraph.Client;
 /// <summary>Read-only server projection, available without the optional ImGui integration.</summary>
 internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, Func<int>? darkStage = null) : HudElement(api)
 {
+    private readonly ScentHud scentHud = new(api);
     private readonly StatusIconPublisher statusIcons = new(api);
     private BodyStatusHud? bodyHud;
     private BodyStatusHud BodyHud => bodyHud ??= new(capi);
@@ -102,6 +103,7 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
         var valid = !isStale && (fresh?.Invoke() ?? true);
         statusIcons.Update(valid ? current : null, darkStage?.Invoke() ?? 0);
         base.OnRenderGUI(deltaTime);
+        scentHud.Render(valid ? current : null);
         actionView.Update(current, pressure, deltaTime, capi.World.Player?.Entity.Alive == true && valid, capi.IsGamePaused);
         if (!actionView.Visible) { actionRing.ClearText(); return; }
         var key = actionView.Action switch {
@@ -121,5 +123,5 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
         base.OnGuiClosed();
     }
 
-    public override void Dispose() { statusIcons.Update(null, 0); bodyHud?.Dispose(); actionRing.Dispose(); base.Dispose(); }
+    public override void Dispose() { statusIcons.Update(null, 0); bodyHud?.Dispose(); scentHud.Dispose(); actionRing.Dispose(); base.Dispose(); }
 }

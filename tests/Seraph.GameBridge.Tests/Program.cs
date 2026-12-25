@@ -39,6 +39,8 @@ try
     }
     if (args.Contains("--body-hud")) { BodyHudChecks.Run(args.Skip(1).First(Directory.Exists)); return 0; }
     if (args.Contains("--status-hud")) { StatusHudChecks.Run(); return 0; }
+    if (args.Contains("--scent-hud")) { BedRestChecks.InitializeTranslations(); ProgressRedesignChecks.Run(mod, gamePath); return 0; }
+    if (args.Contains("--scent")) { ScentBridgeChecks.Run(args.Skip(2).FirstOrDefault()); return 0; }
     if (args.Contains("--performance")) { PerformanceChecks.Run(args.FirstOrDefault(a => a.EndsWith("Komet.Core.dll", StringComparison.OrdinalIgnoreCase))); return 0; }
     if (args.Contains("--runtime-work")) { RuntimeWorkChecks.Run(); return 0; }
     if (args.Contains("--world-interactions")) { Assembly.Load("VintagestoryLib"); LocalizedTextChecks.Run(mod); WaterHoverChecks.Run(); ChimneyChecks.Run(); SmokeBridgeChecks.Run(); StoneFirepitChecks.Run(); return 0; }

@@ -1,6 +1,26 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.30 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.31 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.31 — 2026-12-25
+
+**中文**
+- 携带生肉、内脏、生鱼等物品移动时会留下气味轨迹。风向、风速、遮挡、储存位置、重量、数量、温度和腐败程度影响传播范围。雨水加快气味消散，降雪延长留存时间。
+- 用木炭粉和空亚麻布袋制作木炭吸附袋。放进背包或容器后，同一容器内的气味传播范围降至 35%，首次使用后有效期为一个游戏月。
+- 狼群会共享目标、循迹搜索。动物会嗅闻、争食并实际消耗地面的肉，吃饱后减少追猎。野猪通常避让玩家，护幼、受伤或被堵住时可短暂反击，随后与附近同群野猪脱战。
+- Butchering 屠宰、BloodTrail 出血和 Downed 血迹会留下血腥味，清洗血迹可清除对应气味。玩家倒地后，附近一只成年捕食者可能靠近嗅闻、低吼并退开。救援者靠近或搬动玩家可中止调查。
+- 篝火驱赶效果随燃料、风和动物状态变化。烟囱通风考虑进气口、室外出口、高度、房间体积和风力。新增烟雾暴露与刺激性气体提示，面罩可减少吸入，烟雾和刺激性气体不会直接消耗饱食度。
+- 修复普通地面生肉被标成诱饵陷阱的问题。只有已布设且装有肉饵的 Primitive Survival 绳套和落石陷阱显示陷阱标签。
+- 管理员可用 `/vsslssmod scentdebug on` 查看彩色轨迹、风向、风速和探测范围。动物头顶显示行为、目标、食欲、寻路和冷却时间。服务器分批处理动物、容器和视线检查。
+
+**English**
+- Moving with raw meat, offal or fish leaves a scent trail. Wind, barriers, storage, weight, quantity, temperature and spoilage affect its reach. Rain clears trails faster and snow preserves them longer.
+- Craft a charcoal odor absorber from powdered charcoal and an empty linen sack. It reduces scent range inside the same pack or container to 35% for one in-game month from first use.
+- Wolves share targets and search along trails. Animals sniff, compete for loose meat and consume portions. Fed predators hunt less. Wild pigs usually avoid players. When protecting piglets, hurt or cornered, they may defend themselves briefly before disengaging with nearby herd mates.
+- Butchering, BloodTrail bleeding and Downed blood decals leave blood scent. Washing a decal clears its scent. One nearby adult predator may approach a downed player, sniff, growl and withdraw. A rescuer approaching or moving the player interrupts the inspection.
+- Firepit deterrence varies with fuel, wind and animal state. Chimney ventilation accounts for air intakes, outdoor outlets, height, room volume and wind. New alerts warn of smoke and irritating fumes. Masks reduce inhalation. Exposure does not directly drain satiety.
+- Fixed loose meat being labeled as a baited trap. Only armed Primitive Survival snares and deadfalls containing meat bait show trap labels.
+- Administrators can use `/vsslssmod scentdebug on` to inspect colored trails, wind direction, speed and detection ranges. Overhead panels show behavior, targets, appetite, navigation and cooldowns. The server batches wildlife, container and line-of-sight checks.
 
 ## 1.0.30 — 2026-12-24
 

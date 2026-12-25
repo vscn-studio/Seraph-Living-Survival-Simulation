@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.30** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.31** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.30.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.30.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.31.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.31.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 When players first join after the update, the server automatically frees stomach space left occupied by absorbed alcohol or spoiled food. Undigested food and water stay intact. No command or respawn is needed.
 
@@ -22,7 +22,7 @@ All mods below are optional. Interface tests on Vintage Story 1.22.7 cover Potte
 | --- | --- | --- |
 | QP Chisel Tools 1.17.9 | Planing | Each hand planer or mega pantograph stroke counts as one work action. |
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
-| Butchering 1.14.3 | Food and pollution | Preserves nutritional data when smoking meat on hooks and recognizes rotting carcasses and remains. |
+| Butchering 1.14.3 | Food, pollution and scent | Smoking on hooks preserves nutrition. Carcasses, offal, blood and marrow carry scent. Skinning on hooks, cutting on tables and native harvesting leave blood scent. |
 | Cottage Industry 1.4.1 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Potter's Wheel 1227.0.8 | Pottery | Only newly filled clay voxels count as light crafting. Mechanical power halves the cost per voxel. |
 | Herbal Infusions 1.32.4 / 1.34.0 / 1.48.2 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Use the strong poultice in 1.48.2. Hover over healing rate to check the remaining duration. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
@@ -42,7 +42,11 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Fitness and rest** — Stamina, work fatigue, muscle training, sleep, nutritional benefits, and fatigue recovery.
 - **Temperature and environment** — Sun exposure and shade, clothing, wind and rain, heat exchange in water, hypothermia, and frostbite. Frostbite risk accumulates on exposed body parts only when the ambient temperature is below 0°C. Core-temperature tooltips show recent heat production and environmental conditions.
 - **Injuries and first aid** — Wounds, bleeding, bandages, pressure to stop bleeding, immunity, and disease. In combat, ordinary clothing can absorb up to 10% of remaining physical damage based on coverage and condition. Successful dodges notify both players.
-- **Hygiene and pollution** — Defecation, bathing, decay pollution, and Real Smoke gas integration. Smoke grime and air pollution on the character panel use the same reading, with tooltips showing sources and changes. Soil pathogens come from manure, animals, and decaying matter, and gradually decline after the source is removed.
+- **Tracking and bait** — Carriers leave a trace every ten seconds. Wind speed, direction, barriers, mass, quantity, decay and temperature affect reach. Packs share targets and search after losing scent. Curious animals sniff carriers from a distance and wait for people to move away from food. Wild pigs generally avoid people. They can defend nearby piglets or respond when hurt or cornered. After a defensive rush, the pig and nearby herd mates disengage. Animals compete for loose meat. Armed Primitive Survival snares and deadfalls with meat show trap labels. BloodTrail bleeding and Downed decals add blood scent. Cleaning a decal clears its scent.
+- **Feeding and rescue** — Wild sheep, gazelles, piglets and pandas avoid carcasses and fires. Wolf and hyena pups investigate food without joining pack hunts. Adult wolves, bears and hyenas hunt less after feeding. Appetite returns over time. Animals eat one portion at a time and larger animals need more portions. With Downed, one nearby adult predator may approach a fallen player, sniff, growl and watch briefly. A nearby rescuer or moving the player interrupts the inspection. Inspection deals no damage and takes no items.
+- **Charcoal odor absorber** — Combine powdered charcoal and an empty linen sack. Place it inside a pack or container to cut that container’s scent range to 35% for one world calendar month. Hotbar items give no protection.
+- **Smoke and ventilation** — Species, courage and hunger affect fire avoidance. Smoke warns after 30 seconds. Real Smoke supplies dose readings. Seal spoiled hides and tainted baths, wear a mask and keep flue intakes clear and outlets open to the sky. Smoke and irritants never directly drain satiety.
+- **Admin inspection** — In survival mode, use `/vsslssmod scentdebug on`, select `trails` or `animals` separately, or use `off` to close. Yellow marks trails, red blood, orange meat, pink traps, purple waste, blue fires and green irritants. Hover or aim at nodes to see wind and base reach. The wind label shows where scent travels. Stock weather usually supplies only the east-west X component. Weather mods can supply the north-south Z component. Walk with raw meat and look back to see the turquoise sampling preview and yellow trail. The corner panel shows sampling status. Overhead panels show each animal’s ID, activity, target, score, appetite, courage, pack, path and cooldown automatically.
 - **Survival fixtures** — Rope-bucket wells, hand pumps, wooden and copper bathtubs, water-treatment pots, chimneys, soap, compost, and stone-ring firepits. Copper bathtubs heat based on game time, heat-source temperature, and water volume.
 - **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Hover over Mobility to see which condition limits speed, how glycogen and other factors affect it, and which bonuses other mods provide. Scroll through illnesses and wounds in Immunity. Hover over an illness or symptom to trace its source. Food poisoning lists the infections involved and the food or water linked to each one. The 22-chapter in-game handbook provides details in English and Chinese.
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.

@@ -1,0 +1,11 @@
+{
+  "ingredientPattern": "PS",
+  "shapeless": true,
+  "ingredients": {
+    "P": { "type": "item", "code": "game:powder-charcoal" },
+    "S": { "type": "item", "code": "game:linensack" }
+  },
+  "width": 2,
+  "height": 1,
+  "output": { "type": "item", "code": "vsslssmod:charcoal-odor-bag" }
+}

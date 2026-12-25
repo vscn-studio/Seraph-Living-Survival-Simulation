@@ -38,6 +38,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     private GroundwaterWorldStore? groundwater;
     internal ChunkPollutionStore? Pollution { get; private set; }
     private ProspectingCompatibility? prospecting;
+    private ScentCoordinator? scent;
     private IServerNetworkChannel channel = null!;
     private SessionFaultKind? startupFault;
     private long listener;
@@ -85,6 +86,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         public bool SmokeSampleValid;
         public double SmokeConcentration;
         public double SmokeDamageThisTick, ClinicalDamageThisTick;
+        public double SmokeExposureSeconds, ChemicalExposure, InhaledFraction = 1;
+        public bool InFirepitSmoke;
         public PendingDefecation? Defecation { get; set; }
         public EntityAgent? GroundSquattingEntity { get; set; }
         public PendingLatrineDefecation? LatrineDefecation { get; set; }
@@ -413,6 +416,11 @@ internal sealed partial class ServerCoordinator : IDisposable
         WaterQuality.BindPollution(api.World, Pollution);
         prospecting = new ProspectingCompatibility(this);
         LoadFoods();
+        if (settings.Config.Mode == "survival")
+        {
+            scent = new ScentCoordinator(api);
+            scent.IndexPortions(foods);
+        }
         api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, ExportFoodCoverage);
         channel = api.Network.RegisterChannel(Protocol.Channel)
             .RegisterMessageType<ClientHello>().RegisterMessageType<ServerSnapshot>()
@@ -422,7 +430,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             .RegisterMessageType<FoodCatalogMessage>()
             .RegisterMessageType<DebugValueRequest>().RegisterMessageType<DebugValueResponse>()
             .RegisterMessageType<ActivityLedger>().RegisterMessageType<NativeWorkReceipt>().RegisterMessageType<WorkIntent>()
-            .RegisterMessageType<OrganicMistParticle>();
+            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>();
         channel.SetMessageHandler<WorkIntent>((player, packet) =>
         {
             if (packet is null || packet.SessionEpoch is null || packet.SessionEpoch.Length > 64
@@ -489,6 +497,17 @@ internal sealed partial class ServerCoordinator : IDisposable
                 var status = startupFault is null ? L(player, "status-boundary") : FaultMessage(player, startupFault.Value);
                 return TextCommandResult.Success(L(player, "server-command-status", ModeName(player), sessions.Count, status, Seraph.Core.BuildInfo.Version));
             })
+            .BeginSubCommand("scentdebug").WithDescription(L(null, "command-scentdebug"))
+                .RequiresPrivilege(Privilege.controlserver).RequiresPlayer().WithArgs(api.ChatCommands.Parsers.Word("mode"))
+                .HandleWith(args =>
+                {
+                    var player = (IServerPlayer)args.Caller.Player;
+                    var mode = ((string)args.Parsers[0].GetValue()).ToLowerInvariant();
+                    if (scent == null || mode is not ("on" or "trails" or "animals" or "off" or "clear"))
+                        return TextCommandResult.Error(L(player, "command-scentdebug"));
+                    scent.SetDebug(player, mode, channel);
+                    return TextCommandResult.Success("scentdebug " + mode);
+                }).EndSubCommand()
             .BeginSubCommand("check").WithDescription(L(null, "command-check")).RequiresPlayer()
                 .HandleWith(args => PlayerCheck(args.Caller.Player as IServerPlayer)).EndSubCommand()
             .BeginSubCommand("drink").WithDescription(L(null, "command-drink")).RequiresPlayer()
@@ -622,6 +641,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.DirtEvents.Clear();
         session.SleepEyes.Reset();
         smoke?.Ownership(player.Entity, false);
+        session.SmokeExposureSeconds = session.ChemicalExposure = 0;
+        session.InFirepitSmoke = false;
         session.Framework = session.Framework with { SmokeDose = 0 }; session.SmokeSampleValid = false;
         ClearFlowWindow(session);
         session.ClinicalWarnings.Reset(); session.PendingInsectBites = 0;
@@ -962,7 +983,11 @@ internal sealed partial class ServerCoordinator : IDisposable
             var smokeKnown = session.SmokeSampleValid && smoke?.Ready == true && entity.Pos.Dimension == 0;
             var localGas = gases?.Sample(entity.Pos.XYZ.AddCopy(entity.LocalEyePos), entity.Pos.Dimension) ?? default;
             session.Environment = SmokeGasCoupling.Apply(sample.Environment, gases?.Ready == true, localGas);
-            session.Environment = session.Environment with { AirPollution = smokeKnown ? Math.Clamp(session.SmokeConcentration, 0, 1) : 0 };
+            // A transported reading and the nearby source can describe the same plume.
+            session.Environment = session.Environment with {
+                AirPollution = smokeKnown ? Math.Clamp(session.SmokeConcentration, 0, 1) : 0,
+                ToxicGas = Math.Max(session.Environment.ToxicGas, session.ChemicalExposure * (1 - .6 * session.Environment.RoomVentilation)) * session.InhaledFraction
+            };
             var baseEnvironment = session.Environment;
             var adjustments = new List<PollutionAdjustment>();
             session.Environment = AddonOwner?.ApplyAddonEnvironment(session.Player, session.Environment, (provider, before, after) => {
@@ -1451,7 +1476,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         catch (Exception ex) { api.Logger.Error("[vsslssmod] Sleep history save failed: {0}", ex); }
     }
 
-    private void OnWorldSave() { using var timing = saveProbe?.Measure(api); SaveSleepAllowance(); SaveAll(); groundwater?.Save(); Pollution?.Save(); diagnostics.WritePerformance(); }
+    private void OnWorldSave() { using var timing = saveProbe?.Measure(api); SaveSleepAllowance(); SaveAll(); groundwater?.Save(); Pollution?.Save(); scent?.Save(); diagnostics.WritePerformance(); }
 
     public void Dispose()
     {
@@ -1464,6 +1489,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         groundwater?.Dispose();
         prospecting?.Dispose();
         Pollution?.Dispose();
+        scent?.Dispose();
         disposed = true;
         performance?.Dispose();
         api.Event.UnregisterGameTickListener(performanceListener);

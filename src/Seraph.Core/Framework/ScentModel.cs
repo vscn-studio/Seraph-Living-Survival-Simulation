@@ -1,0 +1,127 @@
+namespace Seraph.Core.Framework;
+
+public enum ScentResponse : byte
+{
+    Ignore,
+    Aggressive,
+    Curious,
+    Avoid
+}
+
+public enum ScentKind : byte
+{
+    Carcass,
+    Offal,
+    Blood,
+    RawMeat,
+    Marrow,
+    RawFish,
+    Rot,
+    Compost,
+    Trail,
+    Bait
+}
+
+public static class ScentModel
+{
+    public const double CarcassRange = 60;
+    public const double OffalRange = 50;
+    public const double BloodRange = 45;
+    public const double RawMeatRange = 40;
+    public const double MarrowRange = 35;
+    public const double RawFishRange = 30;
+    public const double DefaultTrailLifeGameHours = 3;
+    public const double DefaultTrailIntervalSeconds = 10;
+    public const double DefaultAnimalCooldownSeconds = 8;
+
+    public static ScentResponse ResponseForAnimal(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return ScentResponse.Ignore;
+        var path = code[(code.IndexOf(':') + 1)..];
+        // Juveniles keep their native herd behaviour. Only the adults hunt.
+        if (path.StartsWith("bear-panda-") || path.StartsWith("pig-") && path.Contains("-baby-"))
+            return ScentResponse.Avoid;
+        if (path.Contains("-baby-") && (path.StartsWith("wolf-") || path.StartsWith("hyena-")))
+            return ScentResponse.Curious;
+        if (Has(path, "fish", "crab", "chicken", "domestic", "tamed", "butterfly", "beetle", "spider", "piglet-pet", "hedgehog", "pigeon")) return ScentResponse.Ignore;
+        if (path.StartsWith("sheep-bighorn-") || path.StartsWith("sheep-mouflon-")) return ScentResponse.Avoid;
+        if (Has(path, "wolf", "bear", "hyena", "cougar", "puma", "lion", "tiger")) return ScentResponse.Aggressive;
+        if (Has(path, "fox", "pig", "boar", "hog", "badger", "vulture", "raven", "crow", "raccoon")) return ScentResponse.Curious;
+        if (Has(path, "deer", "elk", "moose", "goat", "rabbit", "hare", "gazelle")) return ScentResponse.Avoid;
+        return ScentResponse.Ignore;
+    }
+
+    private static bool Has(string value, params string[] tokens)
+        => tokens.Any(token => value.Contains(token, StringComparison.OrdinalIgnoreCase));
+
+    public static double BaseRange(ScentKind kind) => kind switch
+    {
+        ScentKind.Carcass => CarcassRange,
+        ScentKind.Offal => OffalRange,
+        ScentKind.Blood => BloodRange,
+        ScentKind.RawMeat => RawMeatRange,
+        ScentKind.Marrow => MarrowRange,
+        ScentKind.RawFish => RawFishRange,
+        ScentKind.Rot or ScentKind.Bait => 25,
+        ScentKind.Compost => 15,
+        ScentKind.Trail => RawMeatRange,
+        _ => 0
+    };
+
+    public static double WindMultiplier(double sourceToObserverX, double sourceToObserverZ,
+        double windX, double windZ)
+    {
+        var distance = Math.Sqrt(sourceToObserverX * sourceToObserverX + sourceToObserverZ * sourceToObserverZ);
+        var wind = Math.Sqrt(windX * windX + windZ * windZ);
+        if (!double.IsFinite(distance) || !double.IsFinite(wind) || distance <= 1e-9 || wind <= 1e-6) return 1;
+        var alignment = Math.Clamp((sourceToObserverX * windX + sourceToObserverZ * windZ) / (distance * wind), -1, 1);
+        return Math.Clamp(1 + alignment * .5 * Math.Min(1, wind), .5, 1.5);
+    }
+
+    public static double EffectiveRange(ScentKind kind, double storageFactor, double maskingFactor,
+        double windMultiplier, double strength = 1)
+    {
+        if (!double.IsFinite(storageFactor) || !double.IsFinite(maskingFactor)
+            || !double.IsFinite(windMultiplier) || !double.IsFinite(strength)) return 0;
+        return BaseRange(kind) * Math.Clamp(storageFactor, 0, 1) * Math.Clamp(maskingFactor, 0, 1)
+            * Math.Clamp(windMultiplier, .5, 1.5) * Math.Clamp(strength, 0, 4);
+    }
+
+    public static double QuantityFactor(int stackSize, double weight = 1, double decay = 0, double temperature = 20)
+    {
+        if (!double.IsFinite(weight) || weight <= 0) weight = 1;
+        if (!double.IsFinite(decay)) decay = 0;
+        if (!double.IsFinite(temperature)) temperature = 20;
+        var extra = Math.Max(1, stackSize) - 1d;
+        var quantity = 1 + .4 * extra / (extra + 7);
+        var mass = Math.Clamp(Math.Pow(weight, .15), .7, 1.3);
+        var heat = Math.Clamp(1 + (temperature - 20) * .012, .55, 1.25);
+        return Math.Clamp(quantity * mass * (1 + .45 * Math.Clamp(decay, 0, 1)) * heat, .35, 2);
+    }
+
+    public static double TrailLifetimeGameHours(double rain, bool snow)
+    {
+        var lifetime = DefaultTrailLifeGameHours;
+        if (snow) lifetime *= 2;
+        else if (double.IsFinite(rain) && rain > .1) lifetime /= 4;
+        return lifetime;
+    }
+
+    // A weather change scales only the unspent fraction of the trail.
+    public static double RemainingLife(double remaining, double previousLife, double newLife)
+        => previousLife > 0 ? Math.Clamp(remaining / previousLife, 0, 1) * newLife : 0;
+
+    public static double FuelRepellentMultiplier(string? code)
+    {
+        if (code is null) return 1;
+        var path = code[(code.IndexOf(':') + 1)..];
+        if (path.Contains("peat", StringComparison.OrdinalIgnoreCase)) return 1.4;
+        if (path.Contains("coal", StringComparison.OrdinalIgnoreCase) && !path.Contains("charcoal", StringComparison.OrdinalIgnoreCase)) return 1.3;
+        if (path.Contains("charcoal", StringComparison.OrdinalIgnoreCase)) return .7;
+        return 1;
+    }
+
+    public static bool CooldownReady(double nowSeconds, double lastTriggeredSeconds, double cooldownSeconds)
+        => double.IsFinite(nowSeconds) && double.IsFinite(cooldownSeconds) && cooldownSeconds >= 0
+            && (!double.IsFinite(lastTriggeredSeconds) || nowSeconds - lastTriggeredSeconds >= cooldownSeconds);
+}

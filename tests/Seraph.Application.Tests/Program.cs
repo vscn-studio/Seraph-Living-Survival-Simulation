@@ -286,6 +286,7 @@ Check("Clinical wound care and pathogen phases survive restart", () =>
 });
 Check("Clinical config rejects nonfinite rates and animal mods do not own player bleeding", () =>
 {
+    Require((new SeraphServerConfig { ChemicalGasProtectionByCode = new() { ["game:mask"] = 1.1 } }).Validate() is not null);
     Require((new SeraphServerConfig { WoundInfectionHazardPerSecond = double.NaN }).Validate() is not null);
     Require((new SeraphServerConfig { UrineProductionMlPerGameHour = double.NaN }).Validate() is null);
     Require((new SeraphServerConfig { UrineProductionMlPerGameHour = 1001 }).Validate() is null);

@@ -29,6 +29,15 @@ internal static class OrganicPollutionSource
         && (IsButcherCorpse(stack) || code.Path.Split('-')[0] is "blood" or "bloodportion" or "guts" or "entrails" or "offal");
     internal static OrganicWasteKind Kind(ItemStack? stack) => IsButcherCorpse(stack) ? OrganicWasteKind.Corpse
         : IsButcherRemains(stack) ? OrganicWasteKind.ButcherRemains : OrganicWasteKind.Rot;
+    internal static bool IsChemicalAgent(ItemStack? stack)
+    {
+        if (stack?.Collectible?.Code?.Path is not { } path || path.Contains("limewater")) return false;
+        // Plant tannins and dyestuffs alone are not volatile. Allow explicit mod opt-in.
+        return path is "rottenhide" or "spoiledhide" or "putridsoakportion" or "ammoniaportion"
+            || (path.StartsWith("hide-") || path.StartsWith("rawhide-") || path.Contains("tannin"))
+                && (path.Contains("rotten") || path.Contains("putrid") || path.Contains("spoiled"))
+            || stack.Collectible.Attributes?["vsslssmodIrritant"].AsBool(false) == true;
+    }
     internal static WasteContainment Containment(BlockEntityContainer container) => container switch {
         BlockEntityBarrel barrel => barrel.Sealed ? WasteContainment.SealedWatertight : WasteContainment.OpenWatertight,
         BlockEntityGroundStorage => WasteContainment.Exposed,
@@ -42,6 +51,7 @@ internal static class OrganicPollutionSource
     // Regular bounded capture computes the actual decay dose.
     internal static bool PotentialWaste(ItemStack? stack) => stack?.Collectible?.Code is not null
         && (LatrineWasteStorage.IsManure(stack) || IsRot(stack) || IsButcherRemains(stack)
+            || IsChemicalAgent(stack)
             || stack.Attributes.HasAttribute("transitionstate") || stack.Collectible.NutritionProps is not null
             || stack.Collectible.Attributes?["foodNutritionProps"].Exists == true);
 
@@ -75,5 +85,32 @@ internal static class OrganicPollutionSource
         // emits much less than wet green waste. No invented named pathogen.
         load = Math.Min(4, (raw + green * .5 + Math.Max(0, volume - raw) * .05) * .125 * (1 - .9 * progress));
         return load > 0;
+    }
+
+    internal static (OrganicWasteKind Kind, double Quantity)? ChemicalContents(BlockEntityContainer container)
+    {
+        if (Containment(container) != WasteContainment.OpenWatertight
+            && !container.GetType().Name.Contains("Vat", StringComparison.OrdinalIgnoreCase)) return null;
+        if (Containment(container) == WasteContainment.SealedWatertight) return null;
+        var tanning = 0d;
+        var bath = false;
+        var spoiled = false;
+        var colorant = 0d;
+        foreach (var slot in container.Inventory)
+        {
+            var code = slot.Itemstack?.Collectible.Code;
+            if (code is null || slot.Itemstack!.StackSize <= 0) continue;
+            var path = code.Path;
+            var amount = slot.Itemstack.StackSize;
+            bath |= path.Contains("tannin");
+            spoiled |= IsRot(slot.Itemstack) || path.StartsWith("hide-") && ScentCondition.Decay(slot.Itemstack) >= .65;
+            if (!IsChemicalAgent(slot.Itemstack)) continue;
+            if (path.StartsWith("dye-") || path.Contains("pigment")) colorant += amount;
+            else tanning += amount;
+        }
+        if (bath && spoiled) tanning = Math.Max(2, tanning);
+        if (tanning > 0) return (OrganicWasteKind.Tanning, Math.Min(4, tanning * .125));
+        if (colorant > 0) return (OrganicWasteKind.Colorant, Math.Min(4, colorant * .125));
+        return null;
     }
 }

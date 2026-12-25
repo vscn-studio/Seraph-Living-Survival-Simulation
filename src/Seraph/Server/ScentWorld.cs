@@ -1,0 +1,220 @@
+using Seraph.Core.Framework;
+using Seraph.World;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
+
+namespace Seraph.Server;
+
+internal sealed partial class ScentCoordinator
+{
+    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed }
+    internal readonly record struct Source(double X, double Y, double Z, int Dimension, SourceKind Kind,
+        double Range, double Created = 0, string? Owner = null, long ItemId = 0, int Slot = -1, double Expires = 0)
+    {
+        internal double DistanceSquared(EntityPos pos)
+        {
+            var dx = X - pos.X;
+            var dy = Y - pos.Y;
+            var dz = Z - pos.Z;
+            return dx * dx + dy * dy + dz * dz;
+        }
+    }
+
+    private readonly List<Source> sources = [];
+    private readonly List<Source> localSources = [];
+    private readonly List<EntityAgent> animals = [];
+    private readonly Dictionary<long, (string Owner, double Created)> visited = [];
+    private double nextWarning;
+
+    internal static bool Biological(Entity entity) => entity is EntityAgent and not EntityPlayer && entity.Code is { } code
+        && !OrganicPollutionSource.IsFantasy(code) && !OrganicPollutionSource.IsPlayerCorpse(code)
+        && !code.Path.StartsWith("trader") && !code.Path.StartsWith("villager");
+
+    private void Emit(EntityPos pos, SourceKind kind, double range)
+        => sources.Add(new(pos.X, pos.Y, pos.Z, pos.Dimension, kind, range));
+
+    private readonly List<EntityPos> playerPositions = [];
+
+    private void SampleWorld(double seconds)
+    {
+        ReapMoves(seconds);
+        playerPositions.Clear();
+        foreach (var player in api.World.AllOnlinePlayers)
+            if (player.WorldData?.CurrentGameMode == EnumGameMode.Survival && player.Entity is { Alive: true } living)
+                playerPositions.Add(living.Pos);
+        SampleFalls(seconds);
+        foreach (var n in trails)
+            sources.Add(new(n.X, n.Y, n.Z, n.Dimension, n.BloodSite ? SourceKind.Blood : SourceKind.Trail,
+                n.Range > 0 ? n.Range : ScentModel.RawMeatRange, n.CreatedHours, n.PlayerUid, Expires: n.CreatedHours + n.LifetimeHours));
+
+        RefreshBlocks();
+        foreach (var entity in tracked.Values)
+        {
+            if (entity.ShouldDespawn) continue;
+            // BloodTrail and the player bleeding bridge publish this same synchronized flag.
+            if (entity is EntityAgent { Alive: true } && entity.WatchedAttributes.GetBool("isBleeding")
+                && (entity is EntityPlayer { Player.WorldData.CurrentGameMode: EnumGameMode.Survival } || Biological(entity)))
+                Emit(entity.Pos, SourceKind.Blood, 30);
+            if (entity is EntityItem { Alive: true, OnGround: true, Itemstack: { StackSize: > 0 } stack } item)
+            {
+                if (TryClassify(stack, out var kind)) sources.Add(new(item.Pos.X, item.Pos.Y, item.Pos.Z, item.Pos.Dimension,
+                    GroundKind(kind), ScentModel.BaseRange(kind) * QuantityFactor(stack), ItemId: item.EntityId));
+                continue;
+            }
+            if (entity is not EntityAgent animal || animal is EntityPlayer || animal.Code is null) continue;
+            if (!animal.Alive)
+            {
+                if (Biological(animal)) Emit(animal.Pos, SourceKind.Carcass,
+                    60 * ScentModel.QuantityFactor(1, (animal.Properties?.Weight ?? 0) / 50));
+                continue;
+            }
+            // Late-loaded entities may acquire a task manager after OnEntityLoaded.
+            if (PigDefence.Supported(animal))
+            {
+                if (!pigManagers.TryGetValue(animal.EntityId, out var guard)
+                    || guard.Manager != animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager)
+                    WatchPig(animal);
+                if (pigManagers.TryGetValue(animal.EntityId, out guard)) guard.Tick(playerPositions);
+            }
+            if (animal.State != EnumEntityState.Active || animal.MountedOn != null || animal.Swimming
+                || animal.WatchedAttributes.GetInt("generation") > 0 || animal.WatchedAttributes.GetBool("tamed")
+                || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))) continue;
+            if (ProfileFor(animal).Response == ScentResponse.Ignore) continue;
+            if (ProfileFor(animal).Scavenger && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-"))
+                WatchMeals(animal);
+            animals.Add(animal);
+        }
+        localSources.Clear();
+        foreach (var s in sources)
+            if (s.Kind is SourceKind.Fire or SourceKind.Chemical or SourceKind.Bait or SourceKind.Trap or SourceKind.GroundCarcass)
+                localSources.Add(s);
+        ProcessAnimals(seconds);
+        PublishDebug(seconds);
+        foreach (var pair in animalCooldowns.Where(p => seconds - p.Value > 60).ToArray())
+            animalCooldowns.Remove(pair.Key);
+        if (visited.Count > 0)
+        {
+            var oldest = api.World.Calendar.TotalHours - 6;
+            foreach (var pair in visited.Where(p => p.Value.Created <= oldest || !api.World.LoadedEntities.ContainsKey(p.Key)).ToArray())
+                visited.Remove(pair.Key);
+        }
+    }
+
+    private static bool IsScavenger(string path) => path.Split('-')[0] is "hyena" or "fox" or "raccoon"
+        or "badger" or "boar" or "pig" or "vulture" or "crow" or "raven" or "bear" or "wolf";
+
+    internal static double DetectionRadius(Source source, EntityPos pos, ScentResponse response,
+        double wx, double wz, double appetite, double courage)
+    {
+        var radius = source.Range * ScentModel.WindMultiplier(pos.X - source.X, pos.Z - source.Z, wx, wz);
+        if (source.Kind == SourceKind.Fire)
+        {
+            // Radiant heat has a short isotropic core. Smoke adds a wind-shaped outer zone.
+            var caution = response switch {
+                ScentResponse.Avoid => 1, ScentResponse.Curious => .82,
+                ScentResponse.Aggressive => .68 - .22 * appetite, _ => 0 };
+            if (caution == 0) return 0;
+            radius = Math.Max(2.5, radius * caution * (1.2 - .4 * courage));
+        }
+        else if (response != ScentResponse.Avoid)
+        {
+            radius *= .35 + .65 * appetite;
+            if (response == ScentResponse.Curious && source.Kind == SourceKind.Carrier) radius *= .5 + .25 * courage;
+        }
+        return radius;
+    }
+
+    internal static double Rank(Source source, EntityPos pos, ScentResponse response, bool scavenger, double wx, double wz,
+        double appetite = 1, double courage = .5)
+    {
+        var distance = source.DistanceSquared(pos);
+        // Timid prey can react up to 20% beyond the ordinary downwind limit.
+        if (source.Dimension != pos.Dimension || source.Kind != SourceKind.Fire && distance > source.Range * source.Range * 2.25)
+            return double.NegativeInfinity;
+        var radius = DetectionRadius(source, pos, response, wx, wz, appetite, courage);
+        if (radius <= 0 || distance > radius * radius) return double.NegativeInfinity;
+        var hunter = response == ScentResponse.Aggressive;
+        if (appetite <= Full && response != ScentResponse.Avoid && source.Kind != SourceKind.Fire)
+            return double.NegativeInfinity;
+        var priority = source.Kind switch
+        {
+            SourceKind.Fire => 6,
+            SourceKind.Downed when hunter => 4,
+            SourceKind.Carcass or SourceKind.GroundCarcass when response == ScentResponse.Avoid => 5,
+            SourceKind.Carrier when hunter => 3,
+            SourceKind.Carrier when response == ScentResponse.Curious => 1,
+            SourceKind.Stored when response == ScentResponse.Curious => 0,
+            SourceKind.Trap or SourceKind.Stored or SourceKind.Bait or SourceKind.Carcass or SourceKind.GroundCarcass when hunter || scavenger => 3,
+            SourceKind.Blood when hunter => 3,
+            SourceKind.Waste when scavenger => 2,
+            SourceKind.Trail when hunter => 2,
+            _ => 0
+        };
+        return priority == 0 ? double.NegativeInfinity : priority + Math.Min(1, radius / 90) - 1.6 * Math.Sqrt(distance) / radius;
+    }
+
+    private static SourceKind GroundKind(ScentKind kind) => kind switch
+    {
+        ScentKind.Rot or ScentKind.Compost => SourceKind.Waste,
+        ScentKind.Carcass => SourceKind.GroundCarcass,
+        _ => SourceKind.Bait
+    };
+
+    internal static bool IsBaitedTrap(BlockEntity? block)
+        => block is BlockEntityContainer { Inventory.Count: > 0 } trap
+            && block.GetType().FullName is "PrimitiveSurvival.ModSystem.BESnare" or "PrimitiveSurvival.ModSystem.BEDeadfall"
+            && block.Block?.Code?.Domain == "primitivesurvival" && block.Block.Code.Path.Contains("-set-")
+            && FoodRange(trap.Inventory[0].Itemstack, 1) > 0;
+
+    internal void SampleBlock(BlockEntity block)
+    {
+        void Add(SourceKind kind, double range, int slot = -1) => sources.Add(new(block.Pos.X + .5, block.Pos.Y + .5,
+            block.Pos.Z + .5, block.Pos.dimension, kind, range, Slot: slot));
+        if (block is BlockEntityFirepit fire)
+        {
+            if (fire.IsBurning) Add(SourceKind.Fire, 12 * (Fuels.TryGetValue(fire, out var fuel)
+                ? fuel.Strength : ScentModel.FuelRepellentMultiplier(fire.fuelStack?.Collectible?.Code?.Path)));
+            return;
+        }
+        if (OrganicPollutionSource.TryCompost(block, api.World, out _, out _)) Add(SourceKind.Waste, 15);
+        if (block is not BlockEntityContainer container || container.Inventory is null) return;
+        if (block.GetType().FullName is "PrimitiveSurvival.ModSystem.BESnare" or "PrimitiveSurvival.ModSystem.BEDeadfall")
+        {
+            if (IsBaitedTrap(block)) Add(SourceKind.Trap, FoodRange(container.Inventory[0].Itemstack, 1));
+            return;
+        }
+        var containment = OrganicPollutionSource.Containment(container);
+        if (containment == WasteContainment.SealedWatertight) return;
+        if ((containment == WasteContainment.OpenWatertight || block.GetType().Name.Contains("Vat", StringComparison.OrdinalIgnoreCase))
+            && OrganicPollutionSource.ChemicalContents(container) is { } contents)
+            Add(SourceKind.Chemical, contents.Kind == OrganicWasteKind.Tanning ? 1 : .4);
+        // Collapse ordinary storage to its strongest emission to avoid redundant
+        // wall checks on dozens of stacks at exactly the same position.
+        var stored = 0d;
+        var absorber = 1d;
+        if (containment != WasteContainment.Exposed)
+            foreach (var slot in container.Inventory)
+                if (slot?.Itemstack?.Collectible is ItemOdorBag && ItemOdorBag.Active(slot.Itemstack, api.World.Calendar, slot))
+                    absorber = AbsorberRangeFactor;
+        for (int index = 0; index < container.Inventory.Count; index++)
+        {
+            var slot = container.Inventory[index];
+            if (slot?.Itemstack is not { StackSize: > 0 } stack) continue;
+            if (stack.Collectible?.GetCollectibleInterface<IHeldBag>() is { } bag && !bag.IsEmpty(stack))
+            {
+                var nested = NestedRange(bag.GetContents(stack, api.World), slot);
+                if (nested > 0) Add(SourceKind.Stored, nested);
+            }
+            if (!TryClassify(stack, out var kind)) continue;
+            var exposed = containment == WasteContainment.Exposed;
+            var range = ScentModel.BaseRange(kind) * QuantityFactor(stack) * absorber;
+            if (kind is not (ScentKind.Rot or ScentKind.Compost) && !exposed)
+                stored = Math.Max(stored, range * .2);
+            else Add(kind == ScentKind.Carcass && block is not BlockEntityGroundStorage
+                    ? SourceKind.Carcass : GroundKind(kind), range, block is BlockEntityGroundStorage ? index : -1);
+        }
+        if (stored > 0) Add(SourceKind.Stored, stored);
+    }
+}

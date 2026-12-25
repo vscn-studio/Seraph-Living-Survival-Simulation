@@ -281,6 +281,15 @@ internal static class ReleaseFoodChecks
                     if (!File.ReadAllBytes(file).SequenceEqual(bytes)) throw new Exception("Rejected configuration overwritten.");
                 }
                 var valid = JsonSerializer.Serialize(Activator.CreateInstance(type), type);
+                if (type == typeof(Seraph.Application.SeraphServerConfig))
+                {
+                    var legacy = System.Text.Json.Nodes.JsonNode.Parse(valid)!.AsObject();
+                    legacy["ChemicalGasSatietyDrainPerSecond"] = .001;
+                    legacy["SmokeSatietyDrainPerSecond"] = .0005;
+                    legacy["GasSatietyRecoveryPerSecond"] = .0005;
+                    File.WriteAllText(file, legacy.ToJsonString());
+                    if (read.Invoke(null, [api, "config.json"]) == null) throw new Exception("Legacy smoke settings rejected.");
+                }
                 File.WriteAllText(file, valid);
                 if (read.Invoke(null, [api, "config.json"]) is null) throw new Exception("Release configuration not restored.");
                 File.Delete(file);

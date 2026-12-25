@@ -71,7 +71,9 @@ internal static class CharacterMetricChecks
         Set("State", body);
         Set("Framework", frame with { Syndromes = frame.Syndromes with { VectorAttached = true } });
         var icons = Icons();
-        Check(icons.Length == 16 && icons.Single(i => i.Key == "bug").Active
+        Check(icons.Length == 20 && !icons.Single(i => i.Key == "bait").Active,
+            "Missing independent bait warning or false warning without a scent source.");
+        Check(icons.Single(i => i.Key == "bug").Active
             && !icons.Single(i => i.Key == "dysentery").Active, "Attached insect was conflated with enteric disease.");
         Set("Framework", frame with { Diseases = [new() { Pathogen = "shigella", Phase = DiseasePhase.Symptomatic, Burden = .5 }] });
         icons = Icons();

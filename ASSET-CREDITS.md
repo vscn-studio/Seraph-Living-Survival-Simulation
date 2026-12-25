@@ -4,6 +4,8 @@ Project code and project-created assets are copyright HansJack under the MIT Lic
 
 ## Models
 
+- The charcoal odor absorber references the installed Vintage Story linen sack shape, linen and charcoal textures. These assets remain the property of Anego Studios.
+
 - Hand pump Blockbench model geometry, construction stages and component item shapes are by KitamuraEri (喜多村樱璃Eri). The handle and piston animation is by HansJack. The in-game materials reference Vintage Story textures from the installed game.
 
 - Bathtub and its part/inventory variants: copyright Zhiketangjiang2.

@@ -1,0 +1,12 @@
+{
+  "code": "charcoal-odor-bag",
+  "class": "vsslssmodabsorber",
+  "maxstacksize": 1,
+  "creativeinventory": { "general": ["*"], "items": ["*"] },
+  "shape": { "base": "game:item/bag/linensack" },
+  "textures": {
+    "linen": { "base": "game:item/bag/linensack/linen" },
+    "top": { "base": "game:block/coal/charcoal" }
+  },
+  "guiTransform": { "rotation": { "x": -25, "y": 23, "z": 180 }, "origin": { "x": 0.53, "y": 0.23, "z": 0.5 }, "scale": 2.7 }
+}

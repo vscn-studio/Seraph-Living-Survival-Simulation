@@ -155,6 +155,16 @@ internal static class PollutionCaptureChecks
         Require(!OrganicPollutionSource.IsRot(new ItemStack(new Item { Code = new("game:wood-rotten") }))
             && !OrganicPollutionSource.IsPlayerCorpse(new("machines:corpse-robot")),
             "Rotten wood or an unrelated corpse name became biological waste.");
+        var tanninBarrel = new BlockEntityBarrel { Pos = new BlockPos(2, 3, 2, 0) };
+        tanninBarrel.Inventory[0].Itemstack = new ItemStack(new Item { Code = new("game:strongtanninportion"), ItemId = 102 }, 2);
+        Require(OrganicPollutionSource.ChemicalContents(tanninBarrel) == null, "Fresh tannin emitted gas.");
+        tanninBarrel.Inventory[1].Itemstack = new ItemStack(new Item { Code = new("game:rot") });
+        Require(OrganicPollutionSource.ChemicalContents(tanninBarrel) is { Kind: OrganicWasteKind.Tanning, Quantity: .25 },
+            "Tannin portions in processing storage did not register as a chemical gas source.");
+        var dyeBarrel = new BlockEntityBarrel();
+        dyeBarrel.Inventory[0].Itemstack = new ItemStack(new Item { Code = new("game:dye-woad"), ItemId = 103 }, 4);
+        Require(OrganicPollutionSource.ChemicalContents(dyeBarrel) == null,
+            "Natural dye emitted gas.");
         organicEntities = [new EntityItem { Code = new("game:item"), EntityId = 11, Itemstack = corpseStack }];
         var carcassScan = Activator.CreateInstance(scanType, flags, null, [key, column, hours, new SeraphServerConfig()], null)!;
         object?[] carcassArgs = [carcassScan, chunk, 64];
@@ -169,6 +179,13 @@ internal static class PollutionCaptureChecks
         object?[] groundArgs = [groundScan, chunk, 64];
         type.GetMethod("CaptureEntities", flags)!.Invoke(store, groundArgs);
         Require(((PollutionLoad)Field(groundScan, "Load")!).Carrion == 1, "Ground-stored rotten carcass was ignored.");
+        organicContainers = new();
+        organicContainers[tanninBarrel.Pos] = tanninBarrel;
+        var tanninScan = Activator.CreateInstance(scanType, flags, null, [key, column, hours, new SeraphServerConfig()], null)!;
+        object?[] tanninArgs = [tanninScan, chunk, 64];
+        type.GetMethod("CaptureEntities", flags)!.Invoke(store, tanninArgs);
+        Require(((PollutionLoad)Field(tanninScan, "Load")!).Chemical == .25,
+            "Tannin contents were not captured as a local chemical pollution source.");
         var rottenBarrel = new BlockEntityBarrel { Pos = new BlockPos(2, 3, 2, 0) };
         rottenBarrel.Inventory[0].Itemstack = new ItemStack(rot, 16);
         organicContainers = new() { [rottenBarrel.Pos] = rottenBarrel };

@@ -24,6 +24,7 @@ internal static class Program
     {
         (string Name, Action Test)[] tests =
         [
+            ("Scent ranges, wind, storage, weather decay, fuel and animal cooldown", ScentChecks.Run),
             ("Release food carriers, body mass, empty-gut recovery and allocation budget", ReleaseDigestionChecks.Run),
             ("Three-day reserves, linear intake, timed deficiency and bounded immunity", DietarySettlementChecks.ReservesAndDeficiency),
             ("Independent digestion, throughput, blocked stores and partition conservation", DietarySettlementChecks.IndependentFlows),
@@ -133,6 +134,7 @@ internal static class Program
             ("Filtration flow respects receiver, water, media and tick bounds", FiltrationChecks.FlowBounds),
             ("Vegetation survey resumes within budget and sees ground under tall trees", PollutionChecks.VegetationSurvey),
             ("Fuel types produce distinct gases without biological exposure", PollutionChecks.FuelSignatures),
+            ("Tanning and colorant contents emit isolated chemical gas profiles", PollutionChecks.TanningAndColorantGas),
             ("Rain runoff and infiltration carry waste pathogens and nutrients", PollutionChecks.RunoffAndInfiltration),
             ("Wind, forest, rainfall and source removal clear pollution", PollutionChecks.DispersionAndRecovery),
             ("Measured smoke transports gas exposure without duplicate regional scrub or CO toxicity", PollutionChecks.SmokeCoupledGasTransport),

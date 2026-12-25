@@ -295,6 +295,8 @@ internal sealed partial class ServerCoordinator
         var bComplex = KnownBurden(s, "bcomplex");
         var vitaminA = KnownBurden(s, "a");
         var vitaminC = KnownBurden(s, "c");
+        var scentActive = scent?.HasScent(s.Player) == true;
+        var nearbyBait = scent?.HasNearbyBait(s.Player) == true;
         return [
         new() { Key = "blood", Available = true,
             Active = ClinicalBleeding(s) > 0 },
@@ -318,6 +320,13 @@ internal sealed partial class ServerCoordinator
             Detail = DiseaseSyndromes.Severity(s.Framework, SymptomKit.Dysentery) > 0 ? SyndromeSource(s, s.Framework, "dysentery") : "" },
         new() { Key = "soiled", Available = true, Active = s.Framework.Dirtiness >= Sanitation.DirtyThreshold,
             Detail = L(s.Player, "medical-wash-help") + "\n" + DirtinessDetail(s) },
+        new() { Key = "bait", Available = true, Active = nearbyBait },
+        new() { Key = "scent", Available = true, Active = scentActive || nearbyBait,
+            Detail = nearbyBait ? L(s.Player, "status-icon-help-bait") : scentActive ? L(s.Player, "status-icon-help-scent") : "" },
+        new() { Key = "smoke", Available = true, Active = s.SmokeExposureSeconds >= 30,
+            Detail = s.SmokeExposureSeconds >= 30 ? L(s.Player, "status-icon-help-smoke") : "" },
+        new() { Key = "chemical-gas", Available = true, Active = s.ChemicalExposure > 0 || s.Environment?.ToxicGas > 0,
+            Detail = s.ChemicalExposure > 0 || s.Environment?.ToxicGas > 0 ? L(s.Player, "status-icon-help-chemical-gas") : "" },
         .. new[] { "dehydration", "hypothermia", "heat-illness", "ketosis", "bone-weakness", "anemia" }.Select(key => new StatusIconSnapshot {
             Key = key, Available = true, Active = clinicalEffects.Any(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
                 : e.Key == key),

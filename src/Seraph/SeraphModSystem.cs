@@ -49,6 +49,8 @@ public sealed partial class SeraphModSystem : ModSystem
         sleepHooks = new();
         apiThread = Environment.CurrentManagedThreadId;
         LocalizedText.Logger = api.Logger;
+        api.RegisterItemClass("vsslssmodabsorber", typeof(World.ItemOdorBag));
+        api.Event.MatchesRecipe += World.ItemOdorBag.CheckIngredients;
         api.RegisterItemClass("vsslssmodmanure", typeof(World.ItemManure));
         api.RegisterEntityBehaviorClass("vsslssmodclosedeyerest", typeof(ClosedEyeRestBehavior));
         api.RegisterBlockEntityBehaviorClass("vsslssmodsaltresidue", typeof(World.SaltResidueBehavior));
@@ -142,6 +144,7 @@ public sealed partial class SeraphModSystem : ModSystem
     public override void Dispose()
     {
         PlayerStateChangedV1 = null;
+        if (coreApi != null) coreApi.Event.MatchesRecipe -= World.ItemOdorBag.CheckIngredients;
         pumpHandPose?.Dispose();
         addonEnvironment.Clear();
         ClientBridge?.Dispose();

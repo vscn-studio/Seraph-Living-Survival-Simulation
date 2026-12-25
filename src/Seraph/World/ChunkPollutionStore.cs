@@ -718,11 +718,19 @@ internal sealed partial class ChunkPollutionStore : IDisposable
                 {
                     // Inspection retains sealed organic contents without injecting any
                     // source, water reservoir, gas mass or regional source count.
-                    if (job.SealedSources.Count < 2048 && container.Inventory.Any(slot =>
+                    if (job.SealedSources.Count < 2048 && (OrganicPollutionSource.ChemicalContents(container) is not null
+                        || container.Inventory.Any(slot =>
                         LatrineWasteStorage.IsManure(slot.Itemstack)
-                        || OrganicPollutionSource.DecayQuantity(api.World, slot.Itemstack) > 0))
+                        || OrganicPollutionSource.DecayQuantity(api.World, slot.Itemstack) > 0)))
                         job.SealedSources.Add(be.Pos.Copy());
                     continue;
+                }
+                if (OrganicPollutionSource.ChemicalContents(container) is { } chemical)
+                {
+                    var chemicalLoad = new PollutionLoad(0, 0, 0, 0, chemical.Quantity);
+                    job.Load += chemicalLoad;
+                    AddSource(job, be.Pos.X, be.Pos.Y, be.Pos.Z, chemicalLoad,
+                        leaches: false, gasEscape: attenuation, kind: chemical.Kind, waterEscape: 0);
                 }
                 var leaks = PollutionTransport.Leaks(containment);
                 var quantity = container.Inventory.Where(slot => LatrineWasteStorage.IsManure(slot.Itemstack))
@@ -962,7 +970,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (pair.Value.Chunks.Values.All(c => c.Disposed)) continue;
             foreach (var p in pair.Value.Points.Values.SelectMany(p => p))
             {
-                var bio = p.Load.Fecal + p.Load.Carrion;
+                var bio = p.Load.Fecal + p.Load.Carrion + p.Load.Chemical;
                 if (bio > 0 && p.GasEscape > 0)
                 {
                     var gas = PollutionTransport.OrganicGas(p.Kind, bio * p.GasEscape);
@@ -987,7 +995,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             foreach (var p in column.Points.Values.SelectMany(p => p))
             {
                 var pos = new BlockPos(p.X, p.Y, p.Z, eye.dimension);
-                if (p.Load.Fecal + p.Load.Carrion <= 0 || !Visible(pos)) continue;
+                if (p.Load.Fecal + p.Load.Carrion + p.Load.Chemical <= 0 || !Visible(pos)) continue;
                 sources.Add((pos, p.GasEscape < 1 || !p.Leaches ? PollutionDebugKind.RestrictedSource
                     : PollutionDebugKind.Source, p.Leaches && p.WaterEscape > 0, p.GasEscape > 0));
             }

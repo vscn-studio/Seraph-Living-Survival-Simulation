@@ -49,6 +49,17 @@ internal static class PollutionChecks
         Check(smoke.Air.CO > 0 && smoke.AirbornePathogens == 0, "Smoke must not fabricate a biological source.");
     }
 
+    public static void TanningAndColorantGas()
+    {
+        var tanning = PollutionTransport.OrganicGas(OrganicWasteKind.Tanning, 1);
+        var colorant = PollutionTransport.OrganicGas(OrganicWasteKind.Colorant, 1);
+        Check(tanning.H2S > tanning.NH3 && tanning.Toxicity > colorant.Toxicity,
+            "Tanning contents must contribute a stronger sulfur-bearing chemical gas profile than dyes.");
+        Check(PollutionTransport.GasEscape(WasteContainment.SealedWatertight) == 0
+            && PollutionTransport.GasEscape(WasteContainment.ClosedStorage) < PollutionTransport.GasEscape(WasteContainment.OpenWatertight),
+            "Existing room/container isolation must attenuate or block processing gas.");
+    }
+
     public static void RunoffAndInfiltration()
     {
         var sources = new RegionalSources { Fecal = 6, Nitrogen = .2, Phosphorus = .1 };

@@ -1,0 +1,737 @@
+using Seraph.Server;
+using Seraph.Network;
+using Vintagestory.API.Client;
+using Seraph.Core.Framework;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
+using HarmonyLib;
+using static Seraph.Server.ScentCoordinator;
+using Vintagestory.API.Common;
+using System.Reflection;
+using Vintagestory.API.Server;
+using System.Runtime.Loader;
+
+internal static class ScentBridgeChecks
+{
+    internal static void Run(string? butchering)
+    {
+        static ItemStack Stack(string code) => new(new Item { Code = new AssetLocation(code) });
+        var meat = Stack("game:redmeat-raw");
+        meat.StackSize = 32;
+        if (FoodRange(meat, 1) is <= 40 or >= 56) throw new Exception("Diminishing quantities");
+        meat.StackSize = 1;
+        meat.Attributes.SetFloat("weightKg", 1);
+        if (FoodRange(meat, 1) <= 40) throw new Exception("Physical mass ignored");
+        meat.Attributes.RemoveAttribute("weightKg");
+        var temp = new Vintagestory.API.Datastructures.TreeAttribute();
+        temp.SetFloat("temperature", -5);
+        meat.Attributes["temperature"] = temp;
+        if (FoodRange(meat, 1) >= 40) throw new Exception("Cold meat did not lose odor");
+        meat.Attributes.RemoveAttribute("temperature");
+        meat.Attributes.SetFloat("freshness", .1f);
+        if (FoodRange(meat, 1) <= 40) throw new Exception("Decay ignored");
+        meat.Attributes.RemoveAttribute("freshness");
+        const double mask = .35;
+        if (ScentCoordinator.FoodRange(meat, 1, 1) != 40 || ScentCoordinator.FoodRange(meat, .7, 1) != 28
+            || Math.Abs(ScentCoordinator.FoodRange(meat, .2, mask) - 2.8) > 1e-6
+            || ScentCoordinator.FoodRange(Stack("butchering:deadwolf-skinned"), 1, 1) != 60
+            || ScentCoordinator.FoodRange(Stack("butchering:guts"), 1, 1) != 50
+            || ScentCoordinator.FoodRange(Stack("butchering:bloodportion"), 1, 1) != 45
+            || ScentCoordinator.FoodRange(Stack("game:fish-raw"), 1, 1) != 30
+            || ScentCoordinator.FoodRange(Stack("game:bonemarrow"), 1, 1) != 35)
+            throw new Exception("Inventory scent range or masking mismatch.");
+        foreach (var code in new[] { "redmeat-cooked", "fish-smoked", "fish-cured", "bushmeat-dried", "fish-salted",
+            "fishingrod", "creature-fish-reef", "bloodstone", "rot", "compost", "meathook" })
+            if (ScentCoordinator.FoodRange(Stack(code), 1, 1) != 0) throw new Exception("False scent from " + code);
+        Console.WriteLine("PASS raw food, preservation, nested storage and masking");
+        var pos = new EntityPos();
+        bool Responds(SourceKind kind, double range, double distance, ScentResponse response,
+            bool scavenger = false, double wind = 0, int dimension = 0)
+            => double.IsFinite(Rank(new(-distance, 0, 0, dimension, kind, range), pos, response, scavenger, wind, 0));
+        const ScentResponse hunter = ScentResponse.Aggressive, prey = ScentResponse.Avoid, curious = ScentResponse.Curious;
+        if (!Responds(SourceKind.Carrier, 40, 59, hunter, wind: 1)
+            || Responds(SourceKind.Carrier, 40, 21, hunter, wind: -1)
+            || !Responds(SourceKind.Trail, 18, 17, hunter)
+            || Responds(SourceKind.Trail, 18, 17, hunter, dimension: 1)
+            || !Responds(SourceKind.Blood, 30, 30, hunter)
+            || !Responds(SourceKind.Blood, 30, 31, hunter, wind: 1)
+            || Responds(SourceKind.Blood, 30, 31, hunter, wind: -1)
+            || Responds(SourceKind.Waste, 25, 20, curious, true, wind: -1)
+            || Responds(SourceKind.Blood, 30, 2, curious)
+            || !Responds(SourceKind.Carrier, 30, 5, curious)
+            || !Responds(SourceKind.Carcass, 60, 12, prey)
+            || Responds(SourceKind.Bait, 40, 5, prey)
+            || !Responds(SourceKind.Bait, 40, 5, hunter)
+            || !Responds(SourceKind.Waste, 25, 24, curious, true)
+            || Responds(SourceKind.Waste, 15, 16, curious, true)
+            || Responds(SourceKind.Fire, 12, 2, ScentResponse.Ignore, wind: 1)
+            || !Responds(SourceKind.Fire, 12, 17, prey, wind: 1)
+            || !double.IsFinite(Rank(new(-20, 0, 0, 0, SourceKind.Fire, 12), pos, prey, false, 1, 0, courage: 0))
+            || double.IsFinite(Rank(new(-20, 0, 0, 0, SourceKind.Fire, 12), pos, prey, false, 1, 0, courage: 1))
+            || Responds(SourceKind.Fire, 12, 17, hunter, wind: 1)
+            || double.IsFinite(Rank(new(0, 41, 0, 0, SourceKind.Carrier, 40), pos, hunter, false, 0, 0))
+            || double.IsFinite(Rank(new(30, 0, 0, 0, SourceKind.Carrier, 40), pos, hunter, false, 0, 0, .1)))
+            throw new Exception("Animal scent response mismatch.");
+        if (WindDirection(.3, 0) != "e" || WindDirection(-.3, 0) != "w" || WindDirection(0, -1) != "n"
+            || WindDirection(.3, .3) != "se" || WindDirection(0, 0) != "calm")
+            throw new Exception("Wind bearing mismatch.");
+        var view = new Vec3f(1, 0, 0);
+        if (!Seraph.Client.ScentHud.AimedAt(new(), view, new(3, .1, 0))
+            || Seraph.Client.ScentHud.AimedAt(new(), view, new(-1, 0, 0))
+            || Seraph.Client.ScentHud.AimedAt(new(), view, new(3, 1, 0))
+            || Seraph.Client.ScentHud.AimedAt(new(), view, new(7, 0, 0)))
+            throw new Exception("Bait targeting mismatch.");
+        var sealedAir = MicroclimateAdapter.DraftFactor(0, 64, 0);
+        var flue = MicroclimateAdapter.DraftFactor(0, 64, 1);
+        if (sealedAir >= .1 || flue < .6 || flue >= MicroclimateAdapter.DraftFactor(1, 64, 1))
+            throw new Exception("Flue draft did not respond to vents.");
+        if (!Edible(meat) || Edible(Stack("game:redmeat-cooked")) || Edible(Stack("butchering:deadwolf-skinned")))
+            throw new Exception("Unsafe animal meal selection.");
+        if (Seraph.Client.ScentDebugRenderer.SegmentDistanceSquared(5, 3, 0, 0, 10, 0) != 9
+            || Seraph.Client.ScentDebugRenderer.SegmentDistanceSquared(-1, 0, 0, 0, 10, 0) != 1)
+            throw new Exception("Scent curve picking extended beyond segment.");
+        var body = new Seraph.Client.ScentDebugRenderer.Box(400, 200, 600, 500);
+        if (!Seraph.Client.ScentDebugRenderer.PlaceAbove(body, 120, 36, 1280, 10, [body], out var tag)
+            || tag.Bottom > body.Top - 10 || tag.Overlaps(body)
+            || !Seraph.Client.ScentDebugRenderer.PlaceAbove(body, 120, 36, 1280, 10, [tag], out var higher)
+            || higher.Bottom >= tag.Top
+            || !Seraph.Client.ScentDebugRenderer.PlaceAbove(body, 300, 140, 1280, 10, [new(590, 10, 820, 190)], out var shifted)
+            || shifted.Right > 590 || shifted.Right < body.Mid
+            || Seraph.Client.ScentDebugRenderer.PlaceAbove(body with { Top = 5 }, 120, 36, 1280, 10, [], out _))
+            throw new Exception("Wildlife tag overlaps another label or the animal.");
+        var near = new Seraph.Client.ScentDebugRenderer.Clip(0, -1, -.1);
+        var far = new Seraph.Client.ScentDebugRenderer.Clip(0, .5, 8);
+        if (!Seraph.Client.ScentDebugRenderer.ClipSegment(ref near, ref far)
+            || near.W < .049 || Math.Abs(near.Y) > near.W + .0001) throw new Exception("Foot trail clipped at camera.");
+        near = new(-2, 0, 1); far = new(3, 0, 1);
+        if (!Seraph.Client.ScentDebugRenderer.ClipSegment(ref near, ref far) || near.X != -1 || far.X != 1)
+            throw new Exception("Trail crossing the whole viewport was lost.");
+        var crowded = Enumerable.Range(1, 85).Select(i => new Source(1, 0, 0, 0, SourceKind.Bait, 20))
+            .Append(new(50, 0, 0, 0, SourceKind.Carrier, 40, 3, "me"))
+            .Append(new(65, 0, 0, 0, SourceKind.Trail, 40, 3, "me"));
+        var visible = DebugSources(crowded, pos, "me").ToArray();
+        if (visible.Length != 64 || visible[^1].Kind != SourceKind.Carrier || visible[^2].Kind != SourceKind.Trail)
+            throw new Exception("Local trail crowded out or linked backwards.");
+        using var bytes = new MemoryStream();
+        ProtoBuf.Serializer.Serialize(bytes, new Seraph.Network.ScentDebugFrame { Dimension = 3, Status = "preview",
+            Markers = [new() { AnimalId = 45, Detail = "嗅闻", WindX = .25 }, new() { Previous = 1, Range = 48, Self = true }] });
+        bytes.Position = 0;
+        var frame = ProtoBuf.Serializer.Deserialize<Seraph.Network.ScentDebugFrame>(bytes);
+        if (frame.Dimension != 3 || frame.Status != "preview" || !frame.Markers[1].Self || frame.Markers.Length != 2 || frame.Markers[0].Detail != "嗅闻"
+            || frame.Markers[1].Previous != 1 || frame.Markers[0].WindX != .25) throw new Exception("Scent debug protocol.");
+        // Exercise the allocation-free inner loop with a full trail buffer.
+        var candidates = Enumerable.Range(0, 4096).Select(i =>
+            new Source(i % 128 - 64, i % 8, i / 128 - 16, 0, SourceKind.Trail, 40)).ToArray();
+        int Scan()
+        {
+            var hits = 0;
+            for (var j = 0; j < 100; j++)
+                foreach (var source in candidates)
+                    if (double.IsFinite(Rank(source, pos, hunter, true, .25, .1))) hits++;
+            return hits;
+        }
+        Scan();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var hits = Scan();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        watch.Stop();
+        if (hits == 0 || allocated > 1024) throw new Exception("Scent score allocation regression.");
+        Console.WriteLine($"PERF 100 x 4096 scent scores: {watch.Elapsed.TotalMilliseconds:F2} ms, {allocated} bytes");
+        CheckMovement();
+        CheckPigDefence();
+        CheckHooks(butchering);
+        CheckSources();
+        CheckWorldTicks();
+        Console.WriteLine("PASS independent trail, blood, prey, bait, scavenger, fire and navigation decisions");
+    }
+
+    private static void CheckHooks(string? path)
+    {
+        Assembly.Load("VSSurvivalMod");
+        if (path != null) AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
+        var coordinator = typeof(ScentCoordinator);
+        var instance = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(coordinator);
+        try
+        {
+            AccessTools.Method(coordinator, "InstallSourceHooks").Invoke(instance, null);
+            var hooks = Harmony.GetAllPatchedMethods().Where(m => Harmony.GetPatchInfo(m).Owners.Contains("vsslssmod.scent")).ToArray();
+            if (!hooks.Any(m => m.Name == "ReceiveDamage" && m.DeclaringType == typeof(EntityAgent))
+                || !hooks.Any(m => m.Name == "Die") || !hooks.Any(m => m.Name == "igniteWithFuel")
+                || path != null && hooks.Count(m => m.Name == "processItem") != 2)
+                throw new Exception("Missing scent source hook.");
+        }
+        finally { new Harmony("vsslssmod.scent").UnpatchAll("vsslssmod.scent"); }
+    }
+
+    private static void CheckSources()
+    {
+        T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
+        var air = new Block { BlockId = 0 };
+        var wall = new Block { BlockId = 1 };
+        wall.SideSolid[BlockFacing.UP.Index] = true;
+        var blocked = false;
+        var blocks = Proxy<IBlockAccessor>((m, a) => m.Name == "GetBlock" && blocked && a![0] is BlockPos { X: 2 } ? wall : air);
+        var world = Proxy<IServerWorldAccessor>((m, _) => m.Name == "get_BlockAccessor" ? blocks : null);
+        var loader = Proxy<IModLoader>((_, _) => null);
+        var server = Proxy<ICoreServerAPI>((m, _) => m.Name switch {
+            "get_World" => world, "get_ModLoader" => loader, _ => null });
+        var scent = (ScentCoordinator)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ScentCoordinator));
+        var sources = new List<Source>();
+        AccessTools.Field(typeof(ScentCoordinator), "api").SetValue(scent, server);
+        AccessTools.Field(typeof(ScentCoordinator), "sources").SetValue(scent, sources);
+        AccessTools.Field(typeof(ScentCoordinator), "localSources").SetValue(scent, sources);
+        var pit = new BlockEntityFirepit { Pos = new(3, 50, 0, 0), fuelBurnTime = 2 };
+        var state = new Vintagestory.API.Datastructures.TreeAttribute();
+        state.SetDouble("vsslssmod-scent-fuel", 1.4);
+        ReadFuel(pit, state);
+        var saved = new Vintagestory.API.Datastructures.TreeAttribute();
+        WriteFuel(pit, saved);
+        var restored = new BlockEntityFirepit { Pos = pit.Pos, fuelBurnTime = 1 };
+        ReadFuel(restored, saved);
+        scent.SampleBlock(restored);
+        restored.fuelBurnTime = 0;
+        scent.SampleBlock(restored);
+        if (sources.Count != 1 || Math.Abs(sources[0].Range - 16.8) > .001)
+            throw new Exception("Burning peat was lost on reload or continued after extinction.");
+        sources.Clear();
+        var player = new EntityPlayer();
+        player.Pos.SetPos(.5, 50, .5);
+        player.LocalEyePos.Set(0, 1.6, 0);
+        var barrel = new BlockEntityBarrel { Pos = new BlockPos(4, 50, 0, 0) };
+        void Sample(string code)
+        {
+            barrel.Inventory[0].Itemstack = new ItemStack(new Item { Code = new(code) });
+            scent.SampleBlock(barrel);
+        }
+        Sample("game:dye-blue");
+        if (scent.Exposure(player, false).Chemical != 0) throw new Exception("Dye exposure mismatch.");
+        Sample("game:weaktanninportion");
+        Sample("game:strongtanninportion");
+        Sample("game:limewaterportion");
+        if (sources.Count != 0) throw new Exception("Nonvolatile bath emitted fumes.");
+        Sample("mod:rottenhide");
+        Sample("mod:rottenhide");
+        if (scent.Exposure(player, false).Chemical != 1) throw new Exception("Tannin stacked incorrectly.");
+        blocked = true;
+        if (scent.Exposure(player, false).Chemical != 0) throw new Exception("Gas crossed a wall.");
+        sources.Clear();
+        barrel.Sealed = true;
+        Sample("game:rot");
+        Sample("game:strongtanninportion");
+        if (sources.Count != 0) throw new Exception("Sealed barrel leaked.");
+        barrel.Sealed = false;
+        Sample("game:rot");
+        Sample("game:compost");
+        if (sources.Count != 2 || sources[0].Range != 25 || sources[1].Range != 15) throw new Exception("Waste ranges lost.");
+        var ground = new BlockEntityGroundStorage { Pos = barrel.Pos };
+        ground.Inventory[0].Itemstack = new ItemStack(new Item { Code = new("game:fish-raw") });
+        scent.SampleBlock(ground);
+        if (IsBaitedTrap(ground)) throw new Exception("Ordinary ground storage labeled as trap.");
+        if (sources[^1].Kind != SourceKind.Bait || sources[^1].Range != 30) throw new Exception("Ground bait missed.");
+        Console.WriteLine("PASS barrel seals, walls, non-stacking fumes, rot, compost and ground storage");
+    }
+
+    private static void CheckWorldTicks()
+    {
+        T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
+        var hotbar = new InventoryGeneric(2, "hotbar-test", null);
+        var pack = new InventoryGeneric(2, "backpack-test", null);
+        var inventory = Proxy<IPlayerInventoryManager>((m, a) => m.Name switch {
+            "GetHotbarInventory" => hotbar,
+            "GetOwnInventory" when (string)a![0]! == Vintagestory.API.Config.GlobalConstants.backpackInvClassName => pack,
+            _ => null });
+        var entity = new EntityPlayer { Alive = true };
+        entity.Pos.SetPos(100, 60, 100);
+        var player = FixturePlayer.Make(entity, inventory);
+        player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : null);
+        IPlayer[] online = [player];
+        long now = 0;
+        double hours = 100;
+        var calls = new List<string>();
+        var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch {
+            "get_DaysPerMonth" => (object)9, "get_HoursPerDay" => 24f, _ => hours });
+        var ready = true;
+        var air = new Block { BlockId = 0 };
+        var blocks = Proxy<IBlockAccessor>((m, _) => m.Name switch {
+            "GetRainMapHeightAt" => (object)0, "GetBlock" => air, "GetWindSpeedAt" => new Vec3d(.5, 0, 0), _ => null });
+        var entities = new System.Collections.Concurrent.ConcurrentDictionary<long, Entity>();
+        var world = Proxy<IServerWorldAccessor>((m, args) => m.Name switch {
+            "PlaySoundAt" => LogSound((AssetLocation)args![0]!),
+            "GetEntityById" => entities.GetValueOrDefault((long)args![0]!),
+            "get_Calendar" => ready ? calendar : null, "get_BlockAccessor" => blocks, "get_LoadedEntities" => entities,
+            "get_AllOnlinePlayers" => online, "get_ElapsedMilliseconds" => now, _ => null });
+        object? LogSound(AssetLocation location) { calls.Add(location.Path); return null; }
+        entity.World = world;
+        byte[]? data = null;
+        var save = Proxy<ISaveGame>((m, a) => {
+            if (m.Name == "StoreData") data = (byte[])a![1]!;
+            return m.Name == "GetData" ? data : null;
+        });
+        var manager = Proxy<IWorldManagerAPI>((m, _) => m.Name == "get_SaveGame" ? save : null);
+        var loader = Proxy<IModLoader>((m, args) => m.Name == "IsModEnabled" ? (string)args![0]! == "downed" : null);
+        Action<float>? sample = null;
+        var events = Proxy<IServerEventAPI>((m, a) => {
+            if (m.Name == "RegisterGameTickListener") { sample = (Action<float>)a![0]!; return 1L; }
+            return null;
+        });
+        var log = Proxy<ILogger>((_, args) => throw new Exception("Unexpected scent failure: " + args![0], (args[1] as object[])?[0] as Exception));
+        var api = Proxy<ICoreServerAPI>((m, _) => m.Name switch {
+            "get_World" => world, "get_WorldManager" => manager, "get_Event" => events,
+            "get_Logger" => log, "get_ModLoader" => loader, _ => null });
+        static ItemStack ItemOf(string path) => new(new Item { Code = new(path) });
+        static List<Source> Snapshot(ScentCoordinator coordinator)
+            => (List<Source>)AccessTools.Field(typeof(ScentCoordinator), "sources").GetValue(coordinator)!;
+        using (var coordinator = new ScentCoordinator(api))
+        {
+            var absorber = new ItemStack(new Seraph.World.ItemOdorBag { Code = new("vsslssmod:charcoal-odor-bag") });
+            var contents = new[] { ItemOf("game:redmeat-raw"), absorber };
+            if (Math.Abs(coordinator.NestedRange(contents, null) - 2.8) > .001) throw new Exception("Missing adsorption");
+            hours += 9 * 24;
+            if (coordinator.NestedRange(contents, null) != 8) throw new Exception("Calendar expiry");
+            pack.Api = api;
+            pack[0] = new ItemSlotBagContent(pack, 0, 0, EnumItemStorageFlags.General) { Itemstack = ItemOf("game:redmeat-raw") };
+            pack[1] = new ItemSlotBagContent(pack, 0, 1, EnumItemStorageFlags.General) {
+                Itemstack = new ItemStack(new Seraph.World.ItemOdorBag { Code = new("vsslssmod:charcoal-odor-bag") }) };
+            sample!(1);
+            if (Math.Abs(Snapshot(coordinator).Single().Range - 9.8) > .001) throw new Exception("Equipped bag not isolated");
+            ((ItemSlotBagContent)pack[1]).BagIndex = 1;
+            hotbar[0].Itemstack = ItemOf("game:powder-charcoal");
+            pack[0].Itemstack = ItemOf("game:redmeat-raw");
+            sample!(1);
+            if (Math.Abs(Snapshot(coordinator).Single().Range - 28) > .001) throw new Exception("Hotbar charcoal changed backpack scent.");
+            hotbar[1].Itemstack = ItemOf("game:fish-raw");
+            ScentDebugFrame? received = null;
+            var channel = Proxy<IServerNetworkChannel>((m, args) =>
+            {
+                if (m.Name == "SendPacket" && args![0] is ScentDebugFrame packet)
+                    received = ProtoBuf.Serializer.DeepClone(packet);
+                return null;
+            });
+            player.Administrator = true;
+            coordinator.SetDebug(player, "trails", channel);
+            entity.Pos.X += 5;
+            now = 9999;
+            sample(1);
+            if (Snapshot(coordinator).Count != 1 || Snapshot(coordinator)[0].Range != 30) throw new Exception("Worst exposed range.");
+            if (received is not { Markers.Length: 2, Status.Length: > 0 }
+                || !received.Markers[1].Self || received.Markers[1].Previous != 1)
+                throw new Exception("Missing first sampling interval.");
+            CheckTrailDraw(received, entity);
+            now = 10000;
+            sample(1);
+            if (received.Markers.Length != 2 || received.Markers[0].Range != 30 || received.Markers[1].Previous != 1)
+                throw new Exception("Missing real trail on debug channel.");
+            coordinator.SetDebug(player, "off", channel);
+            if (received.Markers.Length != 0 || received.Status.Length != 0) throw new Exception("Debug frame not cleared.");
+            coordinator.RecordBlood(new(91, 60, 100, 0), player.PlayerUID);
+            online = [];
+            sample(1);
+            if (Snapshot(coordinator).Count != 2 || coordinator.HasScent(player)) throw new Exception("Offline scent source mismatch.");
+        }
+        ready = false;
+        using var restored = new ScentCoordinator(api);
+        ready = true;
+        sample!(1);
+        var points = Snapshot(restored);
+        if (points.Count != 2 || !points.Any(s => s.Kind == SourceKind.Trail && s.Range == 30 && s.X == 105)
+            || !points.Any(s => s.Kind == SourceKind.Blood && s.Range == 30)) throw new Exception("Lost offline scent after reload.");
+        restored.WashBlood(new(91, 59, 100, 1));
+        sample(1);
+        if (points.Count != 2) throw new Exception("Cross-dimensional wash.");
+        restored.WashBlood(new(91, 59, 100, 0));
+        sample(1);
+        if (points.Count != 1 || points[0].Kind != SourceKind.Trail) throw new Exception("Blood wash did not preserve trail.");
+        hours += 3;
+        sample(1);
+        if (points.Count != 0) throw new Exception("Expired scent was retained.");
+        var raw = ItemOf("game:redmeat-raw");
+        raw.StackSize = 2;
+        var drop = new EntityItem { World = world, Alive = true, EntityId = 90, OnGround = true, Itemstack = raw };
+        drop.Pos.SetPos(10, 60, 10);
+        entities[90] = drop;
+        foreach (var id in new long[] { 91, 92 })
+        {
+            var wolf = new FixtureWolf { World = world, Code = new("other:wolf-adult"), Alive = true, EntityId = id,
+                State = EnumEntityState.Active };
+            wolf.Pos.SetPos(11, 60, 10);
+            entities[id] = wolf;
+        }
+        using (var live = new ScentCoordinator(api))
+        {
+            sample!(1);
+            if (raw.StackSize != 1) throw new Exception("Two wolves must compete for one bite.");
+            now += 2500;
+            sample(1);
+            if (drop.Alive) throw new Exception("The second wolf failed to eat the last bite.");
+            var fed = entities.Values.Count(e => e.WatchedAttributes.HasAttribute("vsslssmodLastBite"));
+            if (fed != 2) throw new Exception("Fed animals monopolized the bait.");
+            hours += 4;
+            now += 10000;
+            drop.Alive = true;
+            drop.Pos.SetPos(15, 60, 10);
+            sample(1);
+            if (entities[91].Pos.HeadPitch >= 0 || entities[92].Pos.HeadPitch >= 0)
+                throw new Exception("Wolves did not lower heads for bait.");
+            drop.Alive = false;
+            entities[91].WatchedAttributes.SetBool("tamed", true);
+            entities[92].WatchedAttributes.SetBool("tamed", true);
+            now += 1000;
+            sample(1);
+            if (Snapshot(live).Any(s => s.Kind == SourceKind.Bait))
+                throw new Exception("Consumed meat still attracts animals before despawn.");
+            if (entities[91].Pos.HeadPitch != 0 || entities[92].Pos.HeadPitch != 0)
+                throw new Exception("A borrowed head pose leaked into another AI.");
+            online = [player];
+            entity.Pos.SetPos(16, 60, 10);
+            foreach (var id in new long[] { 91, 92 }) entities[id].WatchedAttributes.SetBool("tamed", false);
+            now += 10000;
+            sample(1);
+            if (entities[91].Pos.HeadPitch <= 0 || entities[92].Pos.HeadPitch <= 0)
+                throw new Exception("Wolves did not raise heads for a carrier.");
+        }
+        Console.WriteLine("PASS two external-AI wolves compete, consume actual portions and stop at satiation");
+        entities.Clear();
+        var hunter = new FixtureWolf { World = world, Code = new("game:wolf-eurasian-adult-male"),
+            Alive = true, EntityId = 101, State = EnumEntityState.Active };
+        hunter.Pos.SetPos(10,60,10);
+        var anims = new Dictionary<string, AnimationMetaData>();
+        hunter.AnimManager = Proxy<IAnimationManager>((m,args) => m.Name switch {
+            "get_ActiveAnimationsByAnimCode" => anims,
+            "IsAnimationActive" => ((string[])args![0]!).Any(anims.ContainsKey),
+            "StartAnimation" when args![0] is AnimationMetaData clip => anims.TryAdd(clip.Animation, clip),
+            "StopAnimation" => anims.Remove((string)args![0]!), _ => null });
+        var reserves = new Vintagestory.API.Datastructures.TreeAttribute();
+        hunter.WatchedAttributes["hunger"] = reserves;
+        reserves.SetFloat("saturation", 30);
+        if (Appetite(hunter,hours) != 1 || PortionFill(6,1) <= PortionFill(76,1)
+            || PortionFill(76,1) <= PortionFill(505,1)) throw new Exception("Animal mass or breeding portions confused with hunger.");
+        reserves.SetFloat("maxsaturation", 500);
+        reserves.SetFloat("currentsaturation", 300);
+        if (Math.Abs(Appetite(hunter,hours) - .4) > .001) throw new Exception("Native hunger ignored.");
+        online = [];
+        entities[101] = hunter;
+        drop.Alive = true;
+        drop.Pos.SetPos(11,60,10);
+        raw.StackSize = 4;
+        entities[90] = drop;
+        using (var meals = new ScentCoordinator(api))
+        {
+            now += 1000;
+            sample!(1);
+            if (!anims.ContainsKey("eat") || calls.Count != 1 || calls[0] != "sounds/creature/animal-eat1"
+                || raw.StackSize != 3 || Appetite(hunter,hours) > .15 || reserves.GetFloat("saturation") != 30)
+                throw new Exception("Missing meal, sound, or incorrect hunger credit.");
+            now += 1000;
+            sample(1);
+            if (!anims.ContainsKey("eat")) throw new Exception("Meal interrupted by the next sample.");
+            var ordinary = (AiTaskSeekEntity)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(AiTaskSeekEntity));
+            var tasks = hunter.GetBehavior<EntityBehaviorTaskAI>()!.TaskManager;
+            bool CanHunt() => (bool)AccessTools.Method(typeof(AiTaskManager),"ShouldExecuteTask").Invoke(tasks,[ordinary])!;
+            now += 9000;
+            sample(1);
+            if (anims.Count != 0 || raw.StackSize != 3 || CanHunt()) throw new Exception("Full predator kept hunting.");
+            reserves.SetFloat("currentsaturation", 10);
+            if (!CanHunt()) throw new Exception("Hungry wolf did not resume hunting.");
+            hunter.WatchedAttributes.RemoveAttribute("hunger");
+            if (Appetite(hunter,hours) >= Appetite(hunter,hours+2) || Appetite(hunter,hours+6) != 1)
+                throw new Exception("Stored meal did not decay with the calendar.");
+            hunter.WatchedAttributes.SetDouble("lastMealEatenTotalHours", hours+7);
+            if (Appetite(hunter,hours+7) != 0) throw new Exception("Stock feeding not recognized.");
+        }
+        entities.Remove(90, out _);
+        online = [player];
+        hunter.WatchedAttributes.RemoveAttribute("vsslssmodLastBite");
+        hunter.WatchedAttributes.RemoveAttribute("lastMealEatenTotalHours");
+        entity.Pos.SetPos(12,60,10);
+        entity.WatchedAttributes.SetBool("downed", true);
+        calls.Clear();
+        var second = new FixtureWolf { World = world, Code = hunter.Code, Alive = true, EntityId = 102, State = EnumEntityState.Active };
+        second.Pos.SetPos(13,60,10);
+        second.AnimManager = hunter.AnimManager;
+        entities[102] = second;
+        using (var falls = new ScentCoordinator(api))
+        {
+            now += 1000;
+            sample!(1);
+            var visitor = hunter.Pos.HeadPitch < 0 ? hunter : second;
+            if (!anims.ContainsKey("sniff") || calls.Count != 1 || calls[0] != "sounds/creature/wolf/growl1"
+                || Snapshot(falls).Single().Kind != SourceKind.Downed || visitor.Pos.HeadPitch >= 0)
+                throw new Exception("Missing downed investigation.");
+            now += 2200;
+            sample(1);
+            if (visitor.Pos.HeadPitch <= 0 || calls.Count != 1 || Appetite(visitor,hours) != 1)
+                throw new Exception("Downed player treated as food or repeated audio.");
+            entity.WatchedAttributes.SetBool("dragged", true);
+            now += 1000;
+            sample(1);
+            if (visitor.Pos.HeadPitch != 0 || anims.Count != 0 || Snapshot(falls).Count != 0)
+                throw new Exception("Dragging did not end investigation.");
+            entity.WatchedAttributes.SetBool("dragged", false);
+            now += 14000;
+            sample(1);
+            if (Snapshot(falls).Count != 0 || calls.Count != 1) throw new Exception("Repeated inspection.");
+            entities.Remove(102, out _);
+            entity.WatchedAttributes.SetBool("downed", false);
+            now += 1000;
+            sample(1);
+            if (Snapshot(falls).Single().Kind != SourceKind.Carrier) throw new Exception("Revival did not clear investigation.");
+        }
+        Console.WriteLine("PASS downed approach, sniff, growl, watch, rescue, no repeated feeding and recovery");
+        Console.WriteLine("PASS native reserves, breeding isolation, meal size, animation, sound, hunt inhibition and recovery");
+        entities.Clear();
+        online = [player];
+        var pig = new FixtureWolf { World = world, Code = new("game:pig-eurasian-adult-female"),
+            Alive = true, EntityId = 201, State = EnumEntityState.Active };
+        pig.Pos.SetPos(5, 60, 10);
+        entities[201] = pig;
+        using (var curiosity = new ScentCoordinator(api))
+        {
+            sample!(1);
+            if (pig.Pos.HeadPitch <= 0) throw new Exception("Pig did not notice carrier.");
+            var pigGuards = (Dictionary<long, PigDefence>)AccessTools.Field(typeof(ScentCoordinator),
+                "pigManagers").GetValue(curiosity)!;
+            var attack = (AiTaskSeekEntity)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(AiTaskSeekEntity));
+            AccessTools.Field(typeof(AiTaskSeekEntity), "targetEntity").SetValue(attack, entity);
+            var pigGuard = pigGuards[pig.EntityId];
+            var hit = AccessTools.Method(typeof(ScentCoordinator), "PigHurt");
+            var injury = new DamageSource { CauseEntity = entity, Type = EnumDamageType.PiercingAttack };
+            entity.Pos.X = 10;
+            hit.Invoke(null, [pig, injury, false]);
+            injury.TicksPerDuration = 3;
+            hit.Invoke(null, [pig, injury, true]);
+            if (pigGuard.Allow(attack)) throw new Exception("Rejected damage or a DoT triggered retaliation.");
+            injury.TicksPerDuration = 1;
+            hit.Invoke(null, [pig, injury, true]);
+            if (!pigGuard.Allow(attack)) throw new Exception("Accepted direct hit did not allow defence.");
+            now += 1000;
+            sample(1);
+            online = [];
+            now += 1000;
+            sample(1);
+            if (pig.Pos.HeadPitch != 0 || ((System.Collections.IDictionary)AccessTools.Field(typeof(ScentCoordinator),
+                "moves").GetValue(curiosity)!).Count != 0) throw new Exception("Pig followed a player scent.");
+        }
+        online = [];
+        entities.Clear();
+        for (long id = 1; id <= 161; id++)
+            entities[id] = new FixtureWolf { World = world, Code = new("other:wolf-adult"), Alive = true,
+                EntityId = id, State = EnumEntityState.Active };
+        using (var herd = new ScentCoordinator(api))
+        {
+            var minds = (System.Collections.IDictionary)AccessTools.Field(typeof(ScentCoordinator), "minds").GetValue(herd)!;
+            sample!(1);
+            if (minds.Count != 160) throw new Exception("Wildlife budget exceeded or underused.");
+            now += 1000;
+            sample(1);
+            if (minds.Count != 161) throw new Exception("Last animal starved by rotating cursor.");
+        }
+        Console.WriteLine("PASS bounded wildlife scheduling resumes at the next unprocessed animal");
+        Console.WriteLine("PASS server sampling, exposed range, 10-second interval, offline blood and trail reload, expiry");
+    }
+
+    private static void CheckTrailDraw(ScentDebugFrame packet, EntityPlayer player)
+    {
+        T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
+        var projection = Mat4d.Perspective(new double[16], Math.PI / 2, 16d/9, .05, 200);
+        // Look back along -X with the present position at the eye and the first
+        // marker five blocks away. The segment ending at the viewer must be clipped.
+        double[] view = [0,0,1,0, 0,1,0,0, -1,0,0,0, 100,-61.6,-105,1];
+        var strokes = 0; var pushes = 0;
+        var shader = Proxy<IShaderProgram>((_, _) => null);
+        var render = Proxy<IRenderAPI>((m, args) =>
+        {
+            if (m.Name == "GlPushMatrix") pushes++;
+            if (m.Name == "GlPopMatrix") pushes--;
+            if (m.Name == "RenderRectangle" && (float)args![2]! == 55) strokes++;
+            return m.Name switch {
+                "get_PerspectiveProjectionMat" => projection, "get_PerspectiveViewMat" => view,
+                "get_FrameWidth" => 1280, "get_FrameHeight" => 720, "get_CurrentActiveShader" or "GetEngineShader" => shader, _ => null };
+        });
+        var client = FixtureClientPlayer.Make(player);
+        var world = Proxy<IClientWorldAccessor>((m, _) => m.Name == "get_Player" ? client : (object)100L);
+        var input = Proxy<IInputAPI>((m, _) => m.Name == "get_MouseGrabbed");
+        var events = Proxy<IClientEventAPI>((_, _) => null);
+        var api = Proxy<ICoreClientAPI>((m, _) => m.Name switch {
+            "get_Render" => render, "get_World" => world, "get_Input" => input, "get_Event" => events, _ => null });
+        using var renderer = new Seraph.Client.ScentDebugRenderer(api);
+        renderer.Update(new ScentDebugFrame { Markers = packet.Markers });
+        renderer.OnRenderFrame(.016f, EnumRenderStage.Ortho);
+        if (strokes == 0 || pushes != 0) throw new Exception("No projected trail or leaked HUD transform.");
+        Console.WriteLine("PASS server carrier, live anchor, protobuf, perspective clip and client trail strokes");
+    }
+
+    private sealed class FixtureWolf : EntityAgent
+    {
+        private EntityBehaviorTaskAI? tasks;
+        public override T? GetBehavior<T>() where T : class
+        {
+            if (typeof(T) != typeof(EntityBehaviorTaskAI)) return null;
+            tasks ??= new EntityBehaviorTaskAI(this) { PathTraverser = (Vintagestory.Essentials.WaypointsTraverser)
+                System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Vintagestory.Essentials.WaypointsTraverser)) };
+            return tasks as T;
+        }
+    }
+
+    private static void CheckPigDefence()
+    {
+        long now = 1000;
+        var piglet = new EntityAgent { Alive = true, Code = new("game:pig-eurasian-baby-female"), HerdId = 7 };
+        var clock = (IGameCalendar)RoutingProxy.Make(typeof(IGameCalendar), (m, _) => 10d);
+        var profiler = new FrameProfilerUtil("pig");
+        var random = new Random(1);
+        var world = (IServerWorldAccessor)RoutingProxy.Make(typeof(IServerWorldAccessor), (m, args) => m.Name switch
+        {
+            "get_ElapsedMilliseconds" => now, "get_FrameProfiler" => profiler, "get_Calendar" => clock, "get_Rand" => random,
+            "GetNearestEntity" => ((ActionConsumable<Entity>)args![3]!)(piglet) ? piglet : null,
+            _ => null
+        });
+        var pig = new FixtureWolf { Code = new("game:pig-eurasian-adult-female"), HerdId = 9, Alive = true, World = world };
+        var player = new EntityPlayer { EntityId = 501, Alive = true, World = world };
+        var other = new EntityPlayer { EntityId = 502, Alive = true, World = world };
+        var ai = pig.GetBehavior<EntityBehaviorTaskAI>()!;
+        var manager = ai.TaskManager;
+        var path = ai.PathTraverser!;
+        AccessTools.Field(path.GetType(), "entity").SetValue(path, pig);
+        T Task<T>(float priority, string? state = null) where T : AiTaskBaseTargetable
+        {
+            var task = (T)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(T));
+            task.Priority = priority;
+            task.WhenInEmotionStates = state == null ? null : [state];
+            AccessTools.Field(typeof(T), "entity").SetValue(task, pig);
+            AccessTools.Field(typeof(T), "world").SetValue(task, world);
+            AccessTools.Field(typeof(T), "pathTraverser").SetValue(task, path);
+            AccessTools.Field(typeof(T), "targetEntity").SetValue(task, player);
+            manager.AllTasks.Add(task);
+            return task;
+        }
+        var ordinary = Task<AiTaskSeekEntity>(1.44f);
+        var defend = Task<AiTaskSeekEntity>(1.5f, "aggressivearoundentities");
+        var retaliate = Task<AiTaskSeekEntity>(1.5f, "aggressiveondamage");
+        var melee = Task<AiTaskMeleeAttack>(2);
+        var counter = Task<AiTaskMeleeAttack>(2.1f, "aggressiveondamage");
+        var flee = Task<AiTaskFleeEntity>(1.32f);
+        var bystander = Task<AiTaskSeekEntity>(1.5f, "aggressiveondamage");
+        AccessTools.Field(typeof(AiTaskSeekEntity), "targetEntity").SetValue(bystander, other);
+        var gate = AccessTools.Method(typeof(AiTaskManager), "ShouldExecuteTask");
+        bool Allowed(IAiTask task) => (bool)gate.Invoke(manager, [task])!;
+        void Start(IAiTask task)
+        {
+            manager.ActiveTasksBySlot[0] = task;
+            ((Action<IAiTask>)AccessTools.Field(typeof(AiTaskManager), "OnTaskStarted").GetValue(manager)!)(task);
+        }
+        var guards = new Dictionary<long, PigDefence>();
+        using var guard = new PigDefence(pig, manager, guards);
+        guards[1] = guard;
+        var peer = new FixtureWolf { Code = pig.Code, HerdId = pig.HerdId, Alive = true, World = world };
+        using var peerGuard = new PigDefence(peer, peer.GetBehavior<EntityBehaviorTaskAI>()!.TaskManager, guards);
+        guards[2] = peerGuard;
+        player.Pos.X = 2;
+        if (!PigDefence.Supported(pig) || PigDefence.Supported(piglet)
+            || PigDefence.Supported(new EntityAgent { Code = new("other:pig-eurasian-adult-male") }))
+            throw new Exception("Pig compatibility boundary.");
+        if (Allowed(ordinary) || Allowed(retaliate) || Allowed(defend) || Allowed(melee) || Allowed(counter) || !Allowed(flee))
+            throw new Exception("Proximity, unrelated piglets or herd alarms caused aggression.");
+        Start(ordinary);
+        if (manager.ActiveTasksBySlot[0] != null) throw new Exception("Forced seek bypassed defence gate.");
+        piglet.HerdId = pig.HerdId;
+        if (!Allowed(defend)) throw new Exception("Close threat to own piglet ignored.");
+        Start(defend);
+        if (!guard.ProtectingYoung || !peerGuard.Withdrawing || peerGuard.Allow(defend))
+            throw new Exception("Pig herd took turns charging.");
+        peerGuard.HurtBy(player);
+        if (!peerGuard.Allow(retaliate)) throw new Exception("New damage to a herd member was ignored.");
+        now += 400;
+        player.Pos.X = 1;
+        if (!Allowed(melee)) throw new Exception("Defensive rush did not hand off to melee.");
+        manager.StopTask(0);
+        Start(melee);
+        if (manager.ActiveTasksBySlot[0] != melee) throw new Exception("Melee handoff cancelled.");
+        manager.StopTask(0);
+        if (!(bool)AccessTools.Field(typeof(AiTaskFleeEntity), "instafleenow").GetValue(flee)!)
+            throw new Exception("No withdrawal after strike.");
+        pig.CollidedHorizontally = true;
+        for (int i = 0; i < 90; i++)
+        {
+            now += 1000;
+            player.Pos.X = i % 3 == 0 ? 5 : 1;
+            guard.Tick([player.Pos]);
+            if (Allowed(ordinary) || Allowed(retaliate) || Allowed(defend) || Allowed(melee) || Allowed(counter))
+                throw new Exception("Pig re-engaged while player remained nearby.");
+        }
+        guard.HurtBy(player);
+        if (!Allowed(retaliate) || Allowed(bystander)) throw new Exception("Retaliation targeted wrong player.");
+        Start(retaliate);
+        now += 4100;
+        guard.Tick([player.Pos]);
+        if (manager.ActiveTasksBySlot[0] != null || Allowed(retaliate) || !guard.Withdrawing)
+            throw new Exception("Retaliation failed to time out.");
+        now += 21000;
+        player.Pos.X = 18;
+        guard.Tick([player.Pos]);
+        now += 5000;
+        guard.Tick([player.Pos]);
+        player.Pos.X = 1;
+        if (!Allowed(melee) || !Allowed(defend)) throw new Exception("Fresh encounter never rearmed.");
+        Start(defend);
+        player.Pos.X = 7;
+        guard.Tick([player.Pos]);
+        if (manager.ActiveTasksBySlot[0] != null || !guard.Withdrawing)
+            throw new Exception("Pig chased player away from piglet.");
+        pig.WatchedAttributes.SetBool("tamed", true);
+        if (!Allowed(ordinary)) throw new Exception("Owned pig AI was restricted.");
+        pig.WatchedAttributes.SetBool("tamed", false);
+        guard.Dispose();
+        if (!Allowed(ordinary)) throw new Exception("Pig task subscription leaked.");
+        Console.WriteLine("PASS native pig tasks: forced charge, one strike, withdrawal, 90s no repeat, attacker, leash, reset");
+    }
+
+    private static void CheckMovement()
+    {
+        var animal = new EntityAgent();
+        var manager = new AiTaskManager(animal);
+        object Empty(Type t) => System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t);
+        var wolf = new AssetLocation("game:wolf-eurasian-adult-male");
+        if (VerifiedWolf(wolf, manager)) throw new Exception("Empty task list unexpectedly eligible.");
+        manager.AllTasks.Add((IAiTask)Empty(typeof(AiTaskSeekEntity)));
+        manager.AllTasks.Add((IAiTask)Empty(typeof(AiTaskWander)));
+        if (!VerifiedWolf(wolf, manager) || VerifiedWolf(new AssetLocation("other:wolf-eurasian-adult-male"), manager))
+            throw new Exception("Wolf task compatibility gate failed.");
+        var bait = new Source(20, 0, 0, 0, SourceKind.Bait, 40);
+        if (!UnsafeApproach(animal.Pos, bait, new EntityPos { X = 6 }, 5)
+            || UnsafeApproach(animal.Pos, bait, new EntityPos { X = 30 }, 5)
+            || ScentModel.ResponseForAnimal("game:pig-eurasian-baby-female") != ScentResponse.Avoid)
+            throw new Exception("Piglet or unguarded bait policy.");
+        var path = new TestPath(animal);
+        var point = new Vec3d(12, 1, 3);
+        var move = new Movement(animal, manager, path, point, false, true, 0, false);
+        if (!move.Begin() || path.Goal != point || manager.AllTasks.Count != 2)
+            throw new Exception("External movement did not seek point independently.");
+        move.Detach();
+        if (path.Active) throw new Exception("External movement was not released.");
+        var native = new Movement(animal, manager, path, point, true, true, 0, true);
+        if (!native.Begin() || !manager.AllTasks.Contains(native) || !native.ShouldExecute())
+            throw new Exception("Wolf task registration failed.");
+        native.StartExecute();
+        if (!path.Flee || !native.ContinueExecute(.1f)) throw new Exception("Wolf did not flee.");
+        native.FinishExecute(false);
+        native.Detach();
+        AiTaskRegistry.TaskCodes.Remove(typeof(Movement));
+        if (manager.AllTasks.Count != 2 || path.Active) throw new Exception("Native movement cleanup failed.");
+    }
+
+    private sealed class TestPath(EntityAgent animal) : PathTraverserBase(animal)
+    {
+        internal Vec3d? Goal;
+        internal bool Flee;
+        protected override bool BeginGo() => true;
+        public override void Stop() => Active = false;
+        public override bool NavigateTo_Async(Vec3d target, float speed, float distance, Action reached, Action stuck,
+            Action noPath, int depth, int tolerance, EnumAICreatureType? type)
+        { Goal = target; return Active = true; }
+        public override bool Flee_Async(Vec3d target, float distance, float speed, Action reached, Action stuck,
+            Action noPath, int depth, EnumAICreatureType? type)
+        { Goal = target; Flee = true; return Active = true; }
+    }
+}

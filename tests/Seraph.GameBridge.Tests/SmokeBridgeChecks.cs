@@ -17,6 +17,12 @@ internal static class SmokeBridgeChecks
         const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
         void Require(bool c, string why) { if (!c) throw new Exception(why); }
+        Require(ServerCoordinator.EquipmentProtection("clothes-face-leather-reinforced-mask") == .60
+            && ServerCoordinator.EquipmentProtection("clothes-shoulder-blacksmith-apron") == 0
+            && ServerCoordinator.EquipmentProtection("clothes-shoulder-miner") == 0
+            && ServerCoordinator.EquipmentProtection("clothes-face-surgeon") == .35
+            && ServerCoordinator.EquipmentProtection("clothes-face-hunter-mask") == .35
+            && ServerCoordinator.EquipmentProtection("respirator-filtered") == .35, "Fume equipment mismatch");
         var mod = typeof(SeraphModSystem).Assembly;
         var adapterType = mod.GetType("Seraph.Server.MeasuredSmokeAdapter", true)!;
         var source = new RealSmoke.ModSystem();
@@ -63,13 +69,28 @@ internal static class SmokeBridgeChecks
         serverType.GetField("capabilities", flags)!.SetValue(server, CapabilityRegistry.Create(new(), []));
         var tick = serverType.GetMethod("TickSmoke", flags)!;
         FrameworkState Frame() => (FrameworkState)sessionType.GetProperty("Framework")!.GetValue(session)!;
-        for (var i = 0; i < 240; i++) { now += 250; tick.Invoke(server, [session, true, .25d]); }
+        double Value(string name) => (double)sessionType.GetField(name, flags)!.GetValue(session)!;
+        void Advance(int steps)
+        {
+            for (var i = 0; i < steps; i++) { now += 250; tick.Invoke(server, [session, true, .25d]); }
+        }
+        Advance(120);
+        Require(Value("SmokeExposureSeconds") == 30, "Early smoke penalty");
+        Advance(120);
         Require(Math.Abs(Frame().SmokeDose - 60) < 1e-8, "Dose charged calendar time or missed actual active seconds");
         for (var i = 0; i < 10; i++) tick.Invoke(server, [session, false, .25d]);
         Require(Frame().SmokeDose == 60, "Inactive physiology accumulated dose");
         source.SmokeController.Amount = 0;
         for (var i = 0; i < 720; i++) { now += 250; tick.Invoke(server, [session, true, .25d]); }
         Require(Math.Abs(Frame().SmokeDose - 30) < 1e-7, "Clean-air half-life diverged in coordinator");
+        Require(Value("SmokeExposureSeconds") == 0, "Smoke exposure did not recede");
+        source.SmokeController.Amount = 8;
+        Advance(359);
+        Require(Value("SmokeExposureSeconds") == 89.75, "Smoke duration drift");
+        Advance(1);
+        Require(Value("SmokeExposureSeconds") == 90 && Frame().SmokeDose > 30, "Missing respiratory dose");
+        source.SmokeController.Amount = 0;
+        sessionType.GetProperty("Framework")!.SetValue(session, Frame() with { SmokeDose = 30 });
         CheckSanitationSampling(serverType, server, sessionType, session);
         var settle = serverType.GetMethod("SettleSmokeInjury", flags)!;
         var pendingDamage = sessionType.GetField("SmokeDamageThisTick", flags)!;
