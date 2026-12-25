@@ -154,13 +154,13 @@ internal static class ProgressRedesignChecks
                     lang["scent-debug-response-curious"], lang["scent-debug-pig-distance"], lang["scent-debug-external"], "AiTaskSeekEntity", 1.25,
                     string.Format(lang["scent-debug-target"], lang["scent-debug-kind-carrier"], 512123.2, 120, 512321.5, 19.2, 35),
                     string.Format(lang["scent-debug-wind"],lang["scent-debug-wind-sw"],1.01,-.62,.8),
-                    .8, .3, 32, 0, 1, 4, 0, 0, 4.8);
+                    .8, .3, 32, 0, 1, 4, 0, 0, 4.8, "leader", 3, 1, .21, string.Format(lang["scent-debug-route"], .5, 12, .8), "cave (512130, 120, 512321)", "—");
                 using var info = Seraph.Client.ScentDebugRenderer.ComposePanel(api, 241, scentText, true);
                 var bodyBox = new Seraph.Client.ScentDebugRenderer.Box(w*.45, h*.45, w*.55, h*.65);
                 Require(info.Bounds.OuterHeight > 100*scale && info.Bounds.OuterWidth < w*.55
                     && Seraph.Client.ScentDebugRenderer.PlaceAbove(bodyBox, info.Bounds.OuterWidth, info.Bounds.OuterHeight,
                         w, 6*scale, [bodyBox], out var overhead) && overhead.Bottom < bodyBox.Top && overhead.Mid == bodyBox.Mid,
-                    "Wildlife details must fit above the animal.");
+                    $"Wildlife details must fit above the animal ({locale} {w}x{h} scale {scale}, {info.Bounds.OuterWidth}x{info.Bounds.OuterHeight}).");
                 images[nextId].WriteToPng(System.IO.Path.Combine(output, $"scent-{locale}-{w}-{scale}.png"));
                 var labels = new[] { "stamina", "fatigue", "sleeppressure" }.Select(k => lang["metric-" + k]).ToArray();
                 double?[] values = [72.5, 28.3, 63.1]; string[] text = ["72.5%", "28.3%", "63.1%"];

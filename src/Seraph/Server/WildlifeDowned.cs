@@ -69,7 +69,7 @@ internal sealed partial class ScentCoordinator
     private bool NearFall(Source s)
     {
         if (fallen.Count == 0 || s.Kind is SourceKind.Downed or SourceKind.Fire) return false;
-        if (s.Kind is SourceKind.Carrier or SourceKind.Trail && s.Owner != null && fallen.ContainsKey(s.Owner)) return true;
+        if (s.Kind is SourceKind.Carrier or SourceKind.Trail or SourceKind.Blood && s.Owner != null && fallen.ContainsKey(s.Owner)) return true;
         foreach (var site in fallen.Values)
             if (s.Dimension == site.Dimension && s.DistanceSquared(site.Player.Pos) <= 5 * 5) return true;
         return false;

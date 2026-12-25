@@ -132,7 +132,7 @@ internal sealed partial class ScentCoordinator
             {
                 var wildlife = tracked.Values.OfType<EntityAgent>()
                     .Where(a => a.Code != null && a.Pos.Dimension == pos.Dimension && a.Pos.SquareDistanceTo(pos) < 32 * 32
-                        && a.State == EnumEntityState.Active && !a.ShouldDespawn && a.MountedOn == null
+                        && a.Alive && a.State == EnumEntityState.Active && !a.ShouldDespawn && a.MountedOn == null
                         && a is not EntityPlayer
                         && !a.WatchedAttributes.GetBool("tamed")
                         && string.IsNullOrEmpty(a.WatchedAttributes.GetString("ownerUid")))
@@ -150,7 +150,7 @@ internal sealed partial class ScentCoordinator
                     var m = minds.GetValueOrDefault(id) ?? new Mind(id);
                     var path = moves.TryGetValue(id, out var move) ? (move.Native ? "WolfTask" : "External") : "-";
                     var task = a.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.ActiveTasksBySlot[0]?.GetType().Name ?? "-";
-                    var (response, scavenger) = ProfileFor(a);
+                    var (response, _) = ProfileFor(a);
                     // A native task or the per-tick AI budget can skip Think.
                     var airflow = api.World.BlockAccessor.GetWindSpeedAt(a.Pos.AsBlockPos);
                     var hunger = Appetite(a, api.World.Calendar.TotalHours);
@@ -158,40 +158,30 @@ internal sealed partial class ScentCoordinator
                     var packMembers = a.WatchedAttributes.GetInt("vsslssmodPackMembers", a.HerdId > 0 ? 1 : 0);
                     var packYoung = a.WatchedAttributes.GetInt("vsslssmodPackYoung", 0);
                     var fatigue = a.WatchedAttributes.GetDouble("vsslssmodFatigue", 0);
-                    var migration = a.WatchedAttributes.GetFloat("vsslssmodMigrationPressure", 0);
+                    var migration = a.WatchedAttributes.GetBool("vsslssmodMigrationActive")
+                        ? Label("route", a.WatchedAttributes.GetFloat("vsslssmodMigrationProgress"),
+                            a.WatchedAttributes.GetFloat("vsslssmodMigrationDistance"),
+                            a.WatchedAttributes.GetFloat("vsslssmodMigrationPressure")) : "—";
                     var den = a.WatchedAttributes.GetString("vsslssmodDenKind", "none");
-                    var sensed = double.NegativeInfinity;
-                    Source? sensedSource = null;
-                    foreach (var source in sources)
+                    if (den != "none" && a.WatchedAttributes.HasAttribute("vsslssmodDenX"))
+                        den += $" ({a.WatchedAttributes.GetInt("vsslssmodDenX")}, {a.WatchedAttributes.GetInt("vsslssmodDenY")}, {a.WatchedAttributes.GetInt("vsslssmodDenZ")})";
+                    var attack = a.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager.ActiveTasksBySlot
+                        .FirstOrDefault(t => t is AiTaskMeleeAttack);
+                    if (attack != null) task = attack.GetType().Name;
+                    var state = task switch
                     {
-                        if (source.Dimension != a.Pos.Dimension) continue;
-                        var candidate = Rank(source, a.Pos, response, scavenger, airflow.X, airflow.Z, hunger, m.Courage);
-                        if (!double.IsFinite(candidate)) continue;
-                        if (candidate <= sensed) continue;
-                        sensed = candidate;
-                        sensedSource = source;
-                    }
-                    if (sensedSource is { Kind: SourceKind.Carrier or SourceKind.Trail or SourceKind.Blood } odor
-                        && !ClearPath(api.World.BlockAccessor,
-                            new Vec3d(a.Pos.X, a.Pos.InternalY + Math.Max(.25, a.LocalEyePos.Y), a.Pos.Z),
-                            new Vec3d(odor.X, odor.Y + a.Pos.InternalY - a.Pos.Y + .45, odor.Z)))
-                    { sensed = double.NegativeInfinity; sensedSource = null; }
-                    var state = m.State switch
-                    {
-                        "Idle" or "Flee" or "Watch" or "Alert" or "AirSniff" or "GroundSniff" or "Investigate"
-                            or "Track" or "Search" or "PackHunt" or "Feeding" or "Contested" or "NoPath"
-                            or "Inspect" or "Approach" or "Withdraw" => m.State,
-                        _ when task.Contains("SeekFoodAndEat") => "Feeding",
                         _ when task.Contains("MeleeAttack") => "Attack",
+                        _ when task.Contains("SeekFoodAndEat") => "Feeding",
                         _ when task.Contains("SeekEntity") => "Pursue",
                         _ when task.Contains("Flee") => "Flee",
-                        _ => "Other"
+                        _ when a.AnimManager?.IsAnimationActive("sleep") == true => "Rest",
+                        _ => m.State
                     };
-                    var activity = Label("state-" + state.ToLowerInvariant());
-                    if (m.State is not ("Idle" or "Flee" or "Watch" or "Alert" or "AirSniff" or "GroundSniff" or "Investigate"
-                        or "Track" or "Search" or "PackHunt" or "Feeding" or "Contested" or "NoPath" or "Inspect" or "Approach" or "Withdraw"))
-                        activity = Label("native-task", ShortTaskName(task));
-                    if (orders.TryGetValue(id, out var order) && order.Action == m.State) activity = Label("state-" + m.State.ToLowerInvariant());
+                    var activity = state is "Idle" or "Flee" or "Watch" or "Alert" or "AirSniff" or "GroundSniff"
+                        or "Investigate" or "Track" or "Search" or "PackHunt" or "Feeding" or "Contested" or "NoPath"
+                        or "Inspect" or "Approach" or "Withdraw" or "Attack" or "Pursue" or "Rest" or "DenFeed"
+                        or "Carry" or "Drag" or "Retrieve" or "Migrate" or "Probe" or "Evade" or "Startle" ? Label("state-" + state.ToLowerInvariant())
+                        : Label("native-task", ShortTaskName(task));
                     if (pigManagers.TryGetValue(id, out var guard))
                     {
                         if (guard.Striking) activity = Label("pig-strike");
@@ -199,19 +189,26 @@ internal sealed partial class ScentCoordinator
                         else if (guard.Withdrawing) activity = guard.Cooldown > 0
                             ? Label("pig-withdraw", guard.Cooldown) : Label("pig-distance");
                     }
-                    var targetSource = m.Target ?? sensedSource;
+                    var targetSource = m.Target;
+                    if (targetSource == null && orders.TryGetValue(id, out var order)) targetSource = order.Goal;
+                    var sensed = m.Score;
+                    if (targetSource is { Kind: SourceKind.LivePrey } prey && tracked.GetValueOrDefault(prey.ItemId) is { } victim)
+                    {
+                        targetSource = At(victim, SourceKind.LivePrey) with { Range = 18 };
+                        sensed = 3 / (1 + Math.Sqrt(targetSource.Value.DistanceSquared(a.Pos)) / 18);
+                    }
                     var target = targetSource is { } t ? Label("target", Kind(t.Kind), t.X, t.Y, t.Z, Math.Sqrt(t.DistanceSquared(a.Pos)),
-                        t.Kind == SourceKind.Search ? t.Range : DetectionRadius(t, a.Pos, response, airflow.X, airflow.Z, hunger, m.Courage)) : "-";
+                        t.Kind == SourceKind.Search || Alarmed(id, seconds) ? t.Range : DetectionRadius(t, a.Pos, response, airflow.X, airflow.Z, hunger, m.Courage)) : "-";
                     var cd = Math.Max(0, animalCooldowns.GetValueOrDefault(id, -10) + ScentModel.DefaultAnimalCooldownSeconds - seconds);
                     markers.Add(new ScentMarker
                     {
                         AnimalId = id, X = a.Pos.X, Y = a.Pos.InternalY + a.SelectionBox.Y2 + .25, Z = a.Pos.Z,
                         Detail = Label("animal", id, a.Code, Label("response-" + response.ToString().ToLowerInvariant()), activity,
-                            path == "-" ? path : Label(move!.Native ? "native" : "external"), task, double.IsFinite(sensed) ? sensed : 0, target, Wind(airflow.X, airflow.Z),
+                            path == "-" ? path : Label(move!.Native ? "native" : "external"), task, double.IsFinite(sensed) && sensed > 0 ? sensed.ToString("F2") : "—", target, Wind(airflow.X, airflow.Z),
                             hunger, m.Courage, a.HerdId, m.Shared ? 1 : 0, m.Attempts, cd, m.Failures,
                             Math.Max(0, m.Retry - seconds), Math.Max(0, m.NextBite - seconds), packRole,
                             packMembers, packYoung, fatigue, migration, den,
-                            a.WatchedAttributes.GetBool("vsslssmodTerritoryConflict") ? 1 : 0)
+                            a.WatchedAttributes.GetBool("vsslssmodTerritoryConflict") ? a.WatchedAttributes.GetString("vsslssmodConflictDecision", "—") : "—")
                     });
 
                     // Perception overlays are administrator-only because they
@@ -220,8 +217,8 @@ internal sealed partial class ScentCoordinator
                     // client, so no entity is hidden by the debug layer.
                     // EntityPos yaw points along +sin/+cos. The previous
                     // negative vector rendered every cone behind the animal.
-                    var forwardX = Math.Sin(a.Pos.Yaw);
-                    var forwardZ = Math.Cos(a.Pos.Yaw);
+                    var forwardX = Math.Sin(a.Pos.Yaw + a.Pos.HeadYaw);
+                    var forwardZ = Math.Cos(a.Pos.Yaw + a.Pos.HeadYaw);
                     var moving = moves.ContainsKey(id) || m.State is "Track" or "Pursue" or "Flee" or "PackHunt" or "Migrate";
                     var eyeY = a.Pos.InternalY + Math.Max(.35, a.LocalEyePos.Y);
                     void Cone(string kind, double range, double halfAngle)
@@ -262,7 +259,7 @@ internal sealed partial class ScentCoordinator
                             X = a.Pos.X, Y = eyeY, Z = a.Pos.Z,
                             EndX = visionTargetEntity.Pos.X, EndY = targetY, EndZ = visionTargetEntity.Pos.Z,
                             Color = blocked ? ColorUtil.ToRgba(230, 230, 45, 45) : ColorUtil.ToRgba(230, 45, 220, 65),
-                            Kind = "vision-link", Blocked = blocked,
+                            Kind = "vision-link", Blocked = blocked, TargetId = visionTargetEntity.EntityId,
                             Detail = ""
                         });
                     }
@@ -285,7 +282,7 @@ internal sealed partial class ScentCoordinator
                     var den = family.Den!;
                     markers.Add(new ScentMarker
                     {
-                        X = den.X + .5, Y = den.Y + .08 + offset, Z = den.Z + .5,
+                        X = den.X + .5, Y = den.Y + .55 + offset, Z = den.Z + .5,
                         Color = ColorUtil.ToRgba(255, 255, 184, 64), Kind = "den",
                         Detail = Label("den-marker", family.Kind ?? "natural", den.X, den.Y, den.Z, family.Members.Count)
                     });

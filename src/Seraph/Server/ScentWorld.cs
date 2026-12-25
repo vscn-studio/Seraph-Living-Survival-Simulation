@@ -9,7 +9,8 @@ namespace Seraph.Server;
 
 internal sealed partial class ScentCoordinator
 {
-    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed, LivePredator, LivePrey }
+    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed, LivePredator, LivePrey,
+        HeldTorch, GroundTorch, Weapon, Heat, Smoke }
     internal readonly record struct Source(double X, double Y, double Z, int Dimension, SourceKind Kind,
         double Range, double Created = 0, string? Owner = null, long ItemId = 0, int Slot = -1, double Expires = 0)
     {
@@ -24,7 +25,7 @@ internal sealed partial class ScentCoordinator
 
     private readonly List<Source> sources = [];
     private readonly List<Source> localSources = [];
-    private readonly List<EntityAgent> animals = [];
+    private readonly List<EntityAgent> animals = [], animalsForHunt = [];
     private readonly Dictionary<long, (string Owner, double Created)> visited = [];
     private double nextWarning;
 
@@ -32,34 +33,58 @@ internal sealed partial class ScentCoordinator
         && !OrganicPollutionSource.IsFantasy(code) && !OrganicPollutionSource.IsPlayerCorpse(code)
         && !code.Path.StartsWith("trader") && !code.Path.StartsWith("villager");
 
-    private void Emit(EntityPos pos, SourceKind kind, double range)
-        => sources.Add(new(pos.X, pos.Y, pos.Z, pos.Dimension, kind, range));
-
+    private readonly Dictionary<string, long> playerSources = new(StringComparer.Ordinal);
     private readonly List<EntityPos> playerPositions = [];
+    private readonly SlowCallbackProbe sampleProbe = new("server.wildlife.sample", 80);
+    private readonly SlowCallbackProbe ecologyProbe = new("server.wildlife.ecology", 40);
+    private readonly SlowCallbackProbe decisionProbe = new("server.wildlife.decisions", 40);
+    private readonly Dictionary<string, FoodChainRole> roles = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Hunter, string Prey), bool> diets = [];
+
+    private FoodChainRole RoleOf(string path)
+    {
+        if (!roles.TryGetValue(path, out var role)) roles[path] = role = ScentModel.FoodRole(path);
+        return role;
+    }
+
+    private bool Hunts(string? hunter, string? prey)
+    {
+        if (hunter == null || prey == null) return false;
+        var key = (hunter, prey);
+        if (!diets.TryGetValue(key, out var result)) diets[key] = result = ScentModel.CanHunt(hunter, prey);
+        return result;
+    }
 
     private void SampleWorld(double seconds)
     {
-        ReapMoves(seconds);
+        using var sampling = sampleProbe.Measure(api);
+        portions.Clear();
         ReapWolfPackCooldowns((long)(seconds * 1000));
         playerPositions.Clear();
+        playerSources.Clear();
         foreach (var player in api.World.AllOnlinePlayers)
             if (player.WorldData?.CurrentGameMode == EnumGameMode.Survival && player.Entity is { Alive: true } living)
+            {
                 playerPositions.Add(living.Pos);
+                playerSources[player.PlayerUID] = living.EntityId;
+            }
         SampleFalls(seconds);
         foreach (var n in trails)
             sources.Add(new(n.X, n.Y, n.Z, n.Dimension, n.BloodSite ? SourceKind.Blood : SourceKind.Trail,
-                n.Range > 0 ? n.Range : ScentModel.RawMeatRange, n.CreatedHours, n.PlayerUid, Expires: n.CreatedHours + n.LifetimeHours));
+                n.Range > 0 ? n.Range : ScentModel.RawMeatRange, n.CreatedHours, n.PlayerUid, n.BloodSite ? 0 : playerSources.GetValueOrDefault(n.PlayerUid), Expires: n.CreatedHours + n.LifetimeHours));
 
         RefreshBlocks();
+        animalsForHunt.Clear();
         var hasLivePrey = tracked.Values.OfType<EntityAgent>().Any(candidate => candidate.Alive && candidate.Code is not null
-            && (ScentModel.FoodRole(candidate.Code.ToString()) & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0);
+            && (RoleOf(candidate.Code.Path) & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0);
         foreach (var entity in tracked.Values)
         {
-            if (entity.ShouldDespawn) continue;
+            if (entity.ShouldDespawn || entity.WatchedAttributes.GetBool("vsslssmodCarried")) continue;
             // BloodTrail and the player bleeding bridge publish this same synchronized flag.
             if (entity is EntityAgent { Alive: true } && entity.WatchedAttributes.GetBool("isBleeding")
                 && (entity is EntityPlayer { Player.WorldData.CurrentGameMode: EnumGameMode.Survival } || Biological(entity)))
-                Emit(entity.Pos, SourceKind.Blood, 30);
+                sources.Add(new(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, entity.Pos.Dimension, SourceKind.Blood, 30,
+                    Owner: (entity as EntityPlayer)?.PlayerUID, ItemId: entity.EntityId));
             if (entity is EntityItem { Alive: true, OnGround: true, Itemstack: { StackSize: > 0 } stack } item)
             {
                 if (TryClassify(stack, out var kind)) sources.Add(new(item.Pos.X, item.Pos.Y, item.Pos.Z, item.Pos.Dimension,
@@ -74,8 +99,8 @@ internal sealed partial class ScentCoordinator
                     var harvest = animal.GetBehavior<EntityBehaviorHarvestable>();
                     var weight = harvest?.AnimalWeight ?? 1;
                     var bodyMass = Math.Max(.1, (animal.Properties?.Weight ?? 0) / 50d);
-                    Emit(animal.Pos, SourceKind.Carcass,
-                        60 * ScentModel.QuantityFactor(1, bodyMass) * Math.Clamp(weight, .05, 1));
+                    sources.Add(At(animal, SourceKind.Carcass) with
+                    { Range = 60 * ScentModel.QuantityFactor(1, bodyMass) * Math.Clamp(weight, .05, 1) });
                 }
                 continue;
             }
@@ -92,26 +117,34 @@ internal sealed partial class ScentCoordinator
                 WatchWolf(animal);
             if (wolfManagers.TryGetValue(animal.EntityId, out wolfGuard)) wolfGuard.Tick(seconds);
             if (animal.State != EnumEntityState.Active || animal.MountedOn != null || animal.Swimming
-                || animal.WatchedAttributes.GetBool("tamed")
+                || animal.WatchedAttributes.GetInt("generation") > 0 || animal.WatchedAttributes.GetBool("tamed")
                 || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))) continue;
-            var role = ScentModel.FoodRole(animal.Code.ToString());
+            WatchStride(animal, seconds);
+            var role = RoleOf(animal.Code.Path);
             if (hasLivePrey && (role & (FoodChainRole.Predator | FoodChainRole.Omnivore)) != 0)
                 sources.Add(new(animal.Pos.X, animal.Pos.Y, animal.Pos.Z, animal.Pos.Dimension,
                     SourceKind.LivePredator, 20, Owner: animal.Code.Path, ItemId: animal.EntityId));
             if ((role & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0)
+            {
+                animalsForHunt.Add(animal);
                 sources.Add(new(animal.Pos.X, animal.Pos.Y, animal.Pos.Z, animal.Pos.Dimension,
                     SourceKind.LivePrey, 18, Owner: animal.Code.Path, ItemId: animal.EntityId));
+            }
             if (ProfileFor(animal).Response != ScentResponse.Ignore && ProfileFor(animal).Scavenger
                 && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-"))
                 WatchMeals(animal);
             if (ProfileFor(animal).Response != ScentResponse.Ignore) animals.Add(animal);
         }
-        UpdateEcology(seconds);
+        using (ecologyProbe.Measure(api))
+        {
+            RefreshHuntLimits(seconds);
+            UpdateEcology(seconds);
+        }
         localSources.Clear();
         foreach (var s in sources)
             if (s.Kind is SourceKind.Fire or SourceKind.Chemical or SourceKind.Bait or SourceKind.Trap or SourceKind.GroundCarcass)
                 localSources.Add(s);
-        ProcessAnimals(seconds);
+        using (decisionProbe.Measure(api)) ProcessAnimals(seconds);
         PublishDebug(seconds);
         foreach (var pair in animalCooldowns.Where(p => seconds - p.Value > 60).ToArray())
             animalCooldowns.Remove(pair.Key);

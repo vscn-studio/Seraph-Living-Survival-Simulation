@@ -9,26 +9,33 @@ namespace Seraph.Server;
 internal sealed partial class ScentCoordinator
 {
     private readonly Dictionary<long, WolfDefence> wolfManagers = [];
-    private readonly Dictionary<(int Dimension, long Herd), (long PlayerId, long Until)> wolfPackCooldowns = [];
-
-    private static (int Dimension, long Herd)? WolfPackKey(EntityAgent wolf)
-        => wolf.HerdId > 0 ? (wolf.Pos.Dimension, wolf.HerdId) : null;
+    private readonly Dictionary<(int Dimension, long Herd, long Player), long> wolfPackCooldowns = [];
 
     private void RecordWolfPackStrike(EntityAgent wolf, EntityPlayer player, long now)
     {
-        if (WolfPackKey(wolf) is { } key) wolfPackCooldowns[key] = (player.EntityId, now + 26000);
+        wolfPackCooldowns[(wolf.Pos.Dimension, PackId(wolf), player.EntityId)] = now + 26000;
     }
 
     private long WolfPackCooldown(EntityAgent wolf, EntityPlayer player, long now)
     {
-        if (WolfPackKey(wolf) is not { } key || !wolfPackCooldowns.TryGetValue(key, out var state)
-            || state.PlayerId != player.EntityId || now >= state.Until) return 0;
-        return state.Until;
+        var until = wolfPackCooldowns.GetValueOrDefault((wolf.Pos.Dimension, PackId(wolf), player.EntityId));
+        return now < until ? until : 0;
     }
+
+    private static long PackId(EntityAgent wolf) => wolf.HerdId > 0 ? wolf.HerdId : -wolf.EntityId;
+
+    // A stock bite also produces a blood plume. Do not let the scent task
+    // immediately reacquire the player that the native task just released.
+    private bool CoolingScent(EntityAgent wolf, Source source, double now)
+        => wolfPackCooldowns.Count > 0 && source.ItemId != 0
+            && source.Kind is SourceKind.Blood or SourceKind.Trail or SourceKind.Carrier
+            && wolf.Code?.Path.StartsWith("wolf-", StringComparison.Ordinal) == true
+            && wolfPackCooldowns.GetValueOrDefault((wolf.Pos.Dimension, PackId(wolf), source.ItemId)) > now * 1000;
 
     private void ReapWolfPackCooldowns(long now)
     {
-        foreach (var key in wolfPackCooldowns.Where(pair => pair.Value.Until <= now).Select(pair => pair.Key).ToArray())
+        if (wolfPackCooldowns.Count == 0) return;
+        foreach (var key in wolfPackCooldowns.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToArray())
             wolfPackCooldowns.Remove(key);
     }
 
@@ -90,10 +97,11 @@ internal sealed partial class ScentCoordinator
 
         private bool Allow(IAiTask task)
         {
+            if (!Wild) return true;
             if (PlayerTarget(task) is not { } player) return true;
             if (!WolfCanTargetPlayer(Wild, true, Now, blockedUntil, false)
                 || !player.Alive || player.Pos.Dimension != wolf.Pos.Dimension) return false;
-            if (Now < blockedUntil || Now < forcedFleeUntil) return false;
+            if (player.WatchedAttributes.GetBool("downed") || Now < forcedFleeUntil) return false;
             if (strike != null) return task == strike;
             if (!WolfPackMayStartAttack(Now, owner.WolfPackCooldown(wolf, player, Now))) return false;
             if (task is AiTaskMeleeAttack)
@@ -115,6 +123,7 @@ internal sealed partial class ScentCoordinator
             if (target == null)
             {
                 target = player;
+                forcedFleeUntil = 0;
                 chaseUntil = Now + 6500;
             }
             if (task is AiTaskMeleeAttack)
@@ -142,25 +151,39 @@ internal sealed partial class ScentCoordinator
         internal void Tick(double seconds)
         {
             if (!Wild) return;
-            if (target is { Alive: true } packTarget && playerTaskBlocked(packTarget))
+            if (Now >= forcedFleeUntil && target is { Alive: true } packTarget && playerTaskBlocked(packTarget))
             {
                 if (manager.ActiveTasksBySlot[0] is AiTaskSeekEntity seek && PlayerTarget(seek) == packTarget)
                     manager.StopTask(0);
-                target = null;
-                chaseUntil = 0;
-                nextEncounter = Math.Max(nextEncounter, owner.WolfPackCooldown(wolf, packTarget, Now));
+                // Pack mates already in pursuit break away once. Do not
+                // keep switching between the player's position and wander.
+                if (forcedFleeUntil == 0 && packTarget.Pos.Dimension == wolf.Pos.Dimension
+                    && wolf.Pos.SquareDistanceTo(packTarget.Pos) < 64)
+                {
+                    forcedFleeUntil = Now + 4000;
+                    nextFlee = Now;
+                }
+                else
+                {
+                    target = null;
+                    chaseUntil = 0;
+                }
             }
             if (target is { Alive: true } player && player.Pos.Dimension == wolf.Pos.Dimension
                 && Now >= nextFlee && Now < forcedFleeUntil)
             {
                 nextFlee = forcedFleeUntil + 1;
-                if (manager.ActiveTasksBySlot[0] is { } active && active is not Movement)
+                if (manager.ActiveTasksBySlot[0] is AiTaskSeekEntity pursuit && PlayerTarget(pursuit) == player)
                     manager.StopTask(0);
                 var source = new Source(player.Pos.X, player.Pos.Y, player.Pos.Z, player.Pos.Dimension,
                     SourceKind.Search, 14);
                 if (owner.minds.TryGetValue(wolf.EntityId, out var mind))
                 {
-                    mind.WithdrawUntil = blockedUntil / 1000d;
+                    mind.WithdrawUntil = Math.Max(blockedUntil, forcedFleeUntil) / 1000d;
+                    mind.Last = mind.Reaction = null;
+                    mind.ReactionUntil = 0;
+                    mind.Shared = false;
+                    mind.Score = 0;
                     mind.State = "Withdraw";
                     mind.Target = source;
                 }

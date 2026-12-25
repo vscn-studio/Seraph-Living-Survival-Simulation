@@ -51,6 +51,10 @@ internal sealed partial class ScentCoordinator
         foreach (var guard in pigManagers.Values) guard.Dispose();
         pigManagers.Clear();
         wolfManagers.Clear();
+        foreach (var id in carried.Keys.ToArray()) Drop(id);
+        strides.Clear();
+        strideChecks.Clear();
+        gestures.Clear(); fireChecks.Clear(); fireCells.Clear();
         tracked.Clear();
         blocks.Clear();
         dirty.Clear();
@@ -64,6 +68,8 @@ internal sealed partial class ScentCoordinator
     {
         if (entity is not (EntityItem or EntityAgent)) return;
         tracked[entity.EntityId] = entity;
+        if (entity.WatchedAttributes.GetBool("vsslssmodCarried") && !carried.ContainsValue(entity.EntityId))
+            ClearCarrier(entity);
         if (entity is EntityAgent animal && animal is not EntityPlayer)
         {
             if (PigDefence.Supported(animal)) WatchPig(animal);
@@ -87,6 +93,17 @@ internal sealed partial class ScentCoordinator
 
     private void Forget(Entity entity, EntityDespawnData reason)
     {
+        var id = entity.EntityId;
+        Drop(id);
+        if (entity.WatchedAttributes.GetLong("vsslssmodCarriedBy") is var carrier && carrier != 0) Drop(carrier);
+        CancelMove(id);
+        pendingBites.Remove(id);
+        disengaged.Remove(id);
+        retreats.Remove(id);
+        lastStrike.Remove(id);
+        recovering.Remove(id);
+        // CheckStrides retires unloaded IDs when dequeued, avoiding duplicates on rapid reload.
+        gestures.Remove(id);
         ecologyPositions.Remove(entity.EntityId);
         pathWalkers.Remove(entity.EntityId);
         ReleasePig(entity.EntityId);
@@ -101,8 +118,13 @@ internal sealed partial class ScentCoordinator
 
     private static void ObserveBlock(BlockEntity __instance)
     {
-        if (current is not { disposed: false } server || __instance.Api?.Side != EnumAppSide.Server
-            || __instance is not BlockEntityContainer && __instance.GetType().FullName != "CottageIndustry.BECompostBay") return;
+        if (current is not { disposed: false } server || __instance.Api?.Side != EnumAppSide.Server) return;
+        if (__instance is BlockEntityTorch or BlockEntityTorchHolder || __instance.Block?.BlockMaterial == EnumBlockMaterial.Fire)
+        {
+            server.IndexFlame(__instance.Pos);
+            return;
+        }
+        if (__instance is not BlockEntityContainer && __instance.GetType().FullName != "CottageIndustry.BECompostBay") return;
         if (server.dirty.Add(__instance)) server.urgent.Enqueue(__instance);
     }
 

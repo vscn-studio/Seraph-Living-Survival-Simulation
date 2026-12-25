@@ -36,4 +36,5 @@ public sealed class ScentMarker
     [ProtoMember(17)] public double EndY { get; set; }
     [ProtoMember(18)] public double EndZ { get; set; }
     [ProtoMember(19)] public bool Blocked { get; set; }
+    [ProtoMember(20)] public long TargetId { get; set; }
 }

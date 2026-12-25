@@ -23,7 +23,9 @@ internal sealed partial class ScentCoordinator
     private static void WildlifeHurt(EntityAgent __instance, DamageSource __0, bool __result)
     {
         if (!__result || Current is not { } server || __instance.World != server.api.World
-            || !Biological(__instance) || !__instance.Alive) return;
+            || !Biological(__instance) || !WildAnimal(__instance)
+            || __0 is not { Type: not EnumDamageType.Heal, TicksPerDuration: <= 1 }
+            || server.pigManagers.ContainsKey(__instance.EntityId) && __0.GetCauseEntity() is EntityPlayer) return;
         server.ReactToAnimalDamage(__instance, __0);
     }
 

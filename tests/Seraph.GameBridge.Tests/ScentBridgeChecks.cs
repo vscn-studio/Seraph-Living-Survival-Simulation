@@ -83,6 +83,15 @@ internal static class ScentBridgeChecks
             || ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), hunter, SourceKind.Carcass)
             || ScentCoordinator.StopsShortForJuvenile(new AssetLocation("game:wolf-eurasian-baby-male"), curious, SourceKind.Trail))
             throw new Exception("Juvenile carrion inspection distance mismatch.");
+        if (NeedsDragging(4, 76) || !NeedsDragging(150, 76) || !NeedsDragging(double.NaN, 76)
+            || PullLength(2, 0) != 0 || PullLength(1, .3) != 0 || PullLength(3, 1) > .45)
+            throw new Exception("Carcass grip did not respect weight, slack or actual displacement.");
+        if (ReadyToHunt(.25, 0, false) || ReadyToHunt(1, .92, false) || ReadyToHunt(1, .9, true)
+            || !ReadyToHunt(1, .54, true) || ReadyToHunt(double.NaN, 0, false))
+            throw new Exception("Hunting ignored satiety or exhaustion recovery.");
+        if (AttackGeometry(0, 3, 0, 0, 1, true) || AttackGeometry(0, -1, 0, 0, 1, true)
+            || AttackGeometry(0, 1, 2, 0, 1, true) || !AttackGeometry(0, 1.2, .2, 0, 1, true))
+            throw new Exception("A bite ignored reach, height, or facing.");
         if (!WolfCanTargetPlayer(true, true, 100, 100, false)
             || WolfCanTargetPlayer(false, true, 100, 0, false)
             || WolfCanTargetPlayer(true, false, 100, 0, false)
@@ -123,6 +132,9 @@ internal static class ScentBridgeChecks
             || TrailPreference(new Block { Code = new("desirepaths:soilpath-medium-0"), WalkSpeedMultiplier = 1.2f }) < 1.9
             || TrailPreference(new Block { Code = new("game:stone"), WalkSpeedMultiplier = 1.2f }) != 0)
             throw new Exception("Age, migration or DesirePaths preference mismatch.");
+        if (MigrationProgress(24, 24) != 0 || MigrationProgress(24, 3) != 1
+            || MigrationProgress(24, 13.5) != .5f || MigrationProgress(0, 0) != 0)
+            throw new Exception("Migration progress is not the remaining distance to this leg's arrival radius.");
         var view = new Vec3f(1, 0, 0);
         if (!Seraph.Client.ScentHud.AimedAt(new(), view, new(3, .1, 0))
             || Seraph.Client.ScentHud.AimedAt(new(), view, new(-1, 0, 0))
@@ -200,11 +212,43 @@ internal static class ScentBridgeChecks
         if (hits == 0 || allocated > 1024) throw new Exception("Scent score allocation regression.");
         Console.WriteLine($"PERF 100 x 4096 scent scores: {watch.Elapsed.TotalMilliseconds:F2} ms, {allocated} bytes");
         CheckMovement();
+        CheckThreats();
         CheckPigDefence();
         CheckHooks(butchering);
         CheckSources();
         CheckWorldTicks();
         Console.WriteLine("PASS independent trail, blood, prey, bait, scavenger, fire and navigation decisions");
+    }
+
+    private static void CheckThreats()
+    {
+        if (!LitTorch("torch-basic-lit-up") || !LitTorch("torchholder-brass-filled-north")
+            || LitTorch("torch-basic-extinct-up") || LitTorch("torch-basic-burnedout-up")
+            || LitTorch("torchholder-aged-empty-west") || LitTorch("lamp-lit-up") || LitTorch(null))
+            throw new Exception("Invalid torch state.");
+        static (double Radius, bool Probe) Fear(string species = "wolf", double courage = .6, double hunger = .55,
+            int allies = 0, double learned = 0, bool waved = false, bool placed = false)
+            => TorchResponse(species, ScentResponse.Aggressive, courage, hunger, allies, learned, waved, placed);
+        var held = Fear();
+        if (held.Probe || !Fear(hunger: 1).Probe || !Fear("hyena", allies: 2).Probe
+            || Fear(hunger: .1, allies: 2).Probe || Fear(waved: true, allies: 2).Probe
+            || Fear(waved: true).Radius <= held.Radius || Fear(placed: true).Radius >= held.Radius
+            || Fear("bear").Radius >= held.Radius || Fear(courage: .1).Radius <= held.Radius
+            || Fear(learned: 1).Radius >= held.Radius || Fear(learned: 1, waved: true).Radius <= held.Radius)
+            throw new Exception("Torch response missing temperament, hunger, pack support, or wave.");
+        if (Learned(0, 0, .08) <= 0 || Learned(1, 0, 1) != 1 || Learned(.5, 24, 0) >= .5
+            || Learned(0, 72, 0) != 0 || Learned(0, 0, 72) >= .01)
+            throw new Exception("Unobserved time must not grant familiarity.");
+        Console.WriteLine("PASS torch variants, stand-off, cautious approach, pack support, wave, learning and decay");
+        var spear = WeaponRisk(EnumTool.Spear);
+        var alarm = ArmedRange(ScentResponse.Aggressive, false, spear, true, true, false, false, .3, 1);
+        if (spear <= WeaponRisk(EnumTool.Knife) || WeaponRisk(EnumTool.Wrench) != 0 || alarm <= 0
+            || ArmedRange(ScentResponse.Aggressive, false, spear, false, true, false, false, .3, 1) != 0
+            || ArmedRange(ScentResponse.Aggressive, false, spear, true, false, false, false, .3, 1) != 0
+            || alarm <= ArmedRange(ScentResponse.Aggressive, false, spear, true, true, false, false, .9, 1)
+            || alarm >= ArmedRange(ScentResponse.Avoid, false, spear, true, true, false, false, .3, 1))
+            throw new Exception("Weapon pressure ignores action or resolve.");
+        Console.WriteLine("PASS weapon type, action, facing, species and courage");
     }
 
     private static void CheckHooks(string? path)
@@ -375,7 +419,11 @@ internal static class ScentBridgeChecks
         var loader = Proxy<IModLoader>((m, args) => m.Name == "IsModEnabled" ? (string)args![0]! == "downed" : null);
         Action<float>? sample = null;
         var events = Proxy<IServerEventAPI>((m, a) => {
-            if (m.Name == "RegisterGameTickListener") { sample = (Action<float>)a![0]!; return 1L; }
+            if (m.Name == "RegisterGameTickListener")
+            {
+                if ((int)a![1]! == 1000) sample = (Action<float>)a[0]!;
+                return (long)(int)a[1]!;
+            }
             return null;
         });
         var log = Proxy<ILogger>((_, args) => throw new Exception("Unexpected scent failure: " + args![0], (args[1] as object[])?[0] as Exception));
@@ -521,6 +569,45 @@ internal static class ScentBridgeChecks
         entities[90] = drop;
         using (var meals = new ScentCoordinator(api))
         {
+            var activeTasks = hunter.GetBehavior<EntityBehaviorTaskAI>()!.TaskManager.ActiveTasksBySlot;
+            var flee = (AiTaskFleeEntity)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(AiTaskFleeEntity));
+            activeTasks[0] = flee;
+            var run = new AnimationMetaData { Animation = "run", Code = "run" }.Init();
+            anims["run"] = run;
+            AccessTools.Method(typeof(ScentCoordinator), "WatchStride").Invoke(meals, [hunter, 2d]);
+            var check = AccessTools.Method(typeof(ScentCoordinator), "CheckStrides");
+            check.Invoke(meals, [2.4]);
+            if (anims.ContainsKey("run") || activeTasks[0] != flee) throw new Exception("Pinned escape kept running or lost its task.");
+            anims["run"] = run;
+            check.Invoke(meals, [2.5]);
+            if (anims.ContainsKey("run")) throw new Exception("A restarted clip bypassed the stationary guard.");
+            hunter.Pos.X += .2;
+            check.Invoke(meals, [2.6]);
+            if (!anims.ContainsKey("run")) throw new Exception("Moving animal failed to resume its stride.");
+            hunter.Pos.X -= .2;
+            activeTasks[0] = null;
+            anims.Clear();
+            if (ScentHeading(.1f, -.05, -.1) != .1f || ScentHeading(0, .04, 3) != 0
+                || Math.Abs(ScentHeading(0, 2, 0) - .18) > .001 || ScentHeading(3, -1, -3) <= 3)
+                throw new Exception("Scent orientation jittered at close range, snapped, or took the long turn.");
+            var guardWolf = new EntityAgent { HerdId = 83, Code = new("game:wolf-eurasian-adult-male") };
+            var firstPlayer = new EntityPlayer { EntityId = 401 };
+            var secondPlayer = new EntityPlayer { EntityId = 402 };
+            var record = AccessTools.Method(typeof(ScentCoordinator), "RecordWolfPackStrike");
+            var cooldown = AccessTools.Method(typeof(ScentCoordinator), "WolfPackCooldown");
+            record.Invoke(meals, [guardWolf, firstPlayer, 1000L]);
+            record.Invoke(meals, [guardWolf, secondPlayer, 2000L]);
+            long Until(EntityPlayer target, long at) => (long)cooldown.Invoke(meals, [guardWolf, target, at])!;
+            if (Until(firstPlayer, 3000) != 27000 || Until(secondPlayer, 3000) != 28000
+                || Until(firstPlayer, 27000) != 0)
+                throw new Exception("Switching players reset an existing wolf pack cooldown.");
+            var cooling = AccessTools.Method(typeof(ScentCoordinator), "CoolingScent");
+            bool Skip(SourceKind kind, long id, double time) => (bool)cooling.Invoke(meals,
+                [guardWolf, new Source(0,0,0,0,kind,20, ItemId: id), time])!;
+            if (!Skip(SourceKind.Blood, 401, 3) || !Skip(SourceKind.Carrier, 402, 3)
+                || !Skip(SourceKind.Trail, 401, 26) || Skip(SourceKind.Blood, 403, 3)
+                || Skip(SourceKind.Blood, 401, 27) || Skip(SourceKind.Bait, 401, 4))
+                throw new Exception("The pack reacquired a retreating player or ignored unrelated food.");
             now += 1000;
             sample!(1);
             if (!anims.ContainsKey("eat") || calls.Count != 1 || calls[0] != "sounds/creature/animal-eat1"
@@ -675,7 +762,7 @@ internal static class ScentBridgeChecks
             || Math.Abs(turnedHead.X - 1) > .00001 || Math.Abs(turnedHead.Z) > .00001
             || Math.Abs(raisedHead.Y - Math.Sqrt(.5)) > .00001
             || Seraph.Client.ScentDebugRenderer.MarkerHalfSize("trail", 2) != 14
-            || Seraph.Client.ScentDebugRenderer.MarkerHalfSize("den", 2) != 10
+            || Seraph.Client.ScentDebugRenderer.MarkerHalfSize("den", 2) != 20
             || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("", "Wolf status") == false
             || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("vision-link", "vision-blocked")
             || Seraph.Client.ScentDebugRenderer.ShouldDrawAnimalPanel("vision-static", "")
@@ -887,7 +974,7 @@ internal static class ScentBridgeChecks
         move.Detach();
         if (path.Active) throw new Exception("External movement was not released.");
         var stuck = new Movement(animal, manager, path, point, false, true, 100, false);
-        if (!stuck.Begin() || stuck.Expired(106) || !stuck.Expired(107) || !stuck.Failed)
+        if (!stuck.Begin() || stuck.Expired(102.4) || !stuck.Expired(102.5) || !stuck.Failed)
             throw new Exception("Stationary animal navigation was not released as stuck.");
         stuck.Detach();
         var native = new Movement(animal, manager, path, point, true, true, 0, true);

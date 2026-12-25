@@ -14,6 +14,7 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
     private readonly SlowCallbackProbe updateProbe = new("client.survival-hud.update", 50);
     private ServerSnapshot? current;
     private bool isStale;
+    private string? lastLocale;
     private PressureStatus? pressure;
     private readonly ActionProgressPresentation actionView = new();
     private readonly ActionRingRenderer actionRing = new(api);
@@ -42,6 +43,9 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
     public void Update(ServerSnapshot? snapshot, bool stale)
     {
         using var timing = updateProbe?.Measure(capi);
+        if (snapshot != null && ReferenceEquals(current, snapshot) && isStale == stale
+            && lastLocale == Lang.CurrentLocale && IsOpened()) return;
+        lastLocale = Lang.CurrentLocale;
         current = snapshot; isStale = stale;
         statusIcons.Update(stale ? null : snapshot, darkStage?.Invoke() ?? 0);
         BodyHud.Update(snapshot, stale);
@@ -87,8 +91,12 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
                     _ => $" {value:0.0}/{maximum:0.0}"
                 };
             var next = (value, maximum, tooltip);
-            if (barValues[i] == next) continue;
+            var previous = barValues[i];
+            if (previous == next) continue;
             barValues[i] = next;
+            // Tiny numeric differences do not require a new Cairo bar texture.
+            if (previous.Maximum == maximum && previous.Tooltip == tooltip
+                && MathF.Round(previous.Value * 350 / maximum) == MathF.Round(value * 350 / maximum)) continue;
             SingleComposer.GetStatbar("bar" + i).SetValues(value, 0, maximum);
         }
         if (!IsOpened()) TryOpen();

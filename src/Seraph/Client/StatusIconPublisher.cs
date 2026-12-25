@@ -14,6 +14,8 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
         "vitamina-deficiency", "vitaminc-deficiency", "bloodtoxicity", "bug", "soiled",
         "dehydration", "hypothermia", "heat-illness", "dysentery", "ketosis", "bone-weakness", "anemia", "darkadaptation"];
     private ServerSnapshot? lastSnapshot;
+    private Icon[] published = [];
+    private Action<string, Icon[]>? publisher;
     private int lastStage;
     private string? lastLocale;
 
@@ -25,7 +27,7 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
         lastStage = darkStage;
         lastLocale = Lang.CurrentLocale;
         if (api.ObjectCache?.GetValueOrDefault(PublishKey) is not Action<string, Icon[]> publish) return;
-        if (snapshot == null) { publish("vsslssmod", []); return; }
+        if (snapshot == null) { published = []; publish("vsslssmod", []); return; }
 
         var icons = new List<Icon>();
         foreach (var key in IconKeys)
@@ -74,6 +76,9 @@ internal sealed class StatusIconPublisher(ICoreClientAPI api)
             var tooltip = LocalizedText.Get("vsslssmod:hud-tea-alert", snapshot.TeaPressureOffset * 100);
             icons.Add(("tea-alert", Root + "herbalinfusions/tea-alert.png", tooltip, false, false));
         }
-        publish("vsslssmod", icons.ToArray());
+        if (publisher == publish && icons.SequenceEqual(published)) return;
+        publisher = publish;
+        published = icons.ToArray();
+        publish("vsslssmod", published);
     }
 }

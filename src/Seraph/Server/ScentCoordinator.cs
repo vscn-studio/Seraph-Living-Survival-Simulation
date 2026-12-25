@@ -26,7 +26,7 @@ internal sealed partial class ScentCoordinator : IDisposable
     private readonly Dictionary<long, double> animalCooldowns = [];
     private const string FuelKey = "vsslssmod-scent-fuel";
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BlockEntityFirepit, Fuel> Fuels = new();
-    private readonly long listener;
+    private readonly long listener, motionListener;
     private Harmony? harmony;
     private double nextWeather;
     private bool disposed;
@@ -45,6 +45,22 @@ internal sealed partial class ScentCoordinator : IDisposable
         InstallSourceHooks();
         TrackSources();
         listener = api.Event.RegisterGameTickListener(Tick, 1000);
+        motionListener = api.Event.RegisterGameTickListener(MotionTick, 100);
+    }
+
+    private void MotionTick(float dt)
+    {
+        if (disposed || api.World.Calendar == null) return;
+        try
+        {
+            var now = api.World.ElapsedMilliseconds / 1000d;
+            ReadGestures(now);
+            MoveCarcasses(now);
+            ResolveBites(now);
+            ReapMoves(now);
+            CheckStrides(now);
+        }
+        catch (Exception ex) { WarnSource(ex); }
     }
 
     private void Tick(float dt)
@@ -87,7 +103,7 @@ internal sealed partial class ScentCoordinator : IDisposable
                 continue;
             }
             carriers.Add(player.PlayerUID);
-            sources.Add(new(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, entity.Pos.Dimension, SourceKind.Carrier, range, now, player.PlayerUID));
+            sources.Add(new(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, entity.Pos.Dimension, SourceKind.Carrier, range, now, player.PlayerUID, entity.EntityId));
             if (!lastNode.TryGetValue(player.PlayerUID, out var previous))
             {
                 lastNode[player.PlayerUID] = (realSeconds, entity.Pos.XYZ.Clone());
@@ -291,6 +307,8 @@ internal sealed partial class ScentCoordinator : IDisposable
             }
             catch (Exception ex) { api.Logger.Warning("[vsslssmod] Scent hook {0}.{1} unavailable: {2}", type.Name, name, ex.Message); }
         }
+        if (AccessTools.DeclaredMethod(typeof(AiTaskMeleeAttack), "attackTarget", Type.EmptyTypes) is { } attack)
+            harmony.Patch(attack, prefix: new HarmonyMethod(typeof(ScentCoordinator), nameof(BeforeNativeBite)));
         Observe(typeof(BlockEntity), nameof(BlockEntity.Initialize), [typeof(ICoreAPI)], nameof(ObserveBlock));
         Observe(typeof(BlockEntity), nameof(BlockEntity.MarkDirty), [typeof(bool), typeof(IPlayer)], nameof(ObserveBlock));
         Observe(typeof(EntityAgent), nameof(EntityAgent.ReceiveDamage), [typeof(DamageSource), typeof(float)], nameof(PigHurt));
@@ -432,6 +450,7 @@ internal sealed partial class ScentCoordinator : IDisposable
         disposed = true;
         Save();
         api.Event.UnregisterGameTickListener(listener);
+        api.Event.UnregisterGameTickListener(motionListener);
         harmony?.UnpatchAll(PatchId);
         if (ReferenceEquals(current, this)) current = null;
         UntrackSources();

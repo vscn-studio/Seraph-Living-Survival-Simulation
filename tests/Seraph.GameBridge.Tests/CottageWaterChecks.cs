@@ -72,9 +72,13 @@ internal static class CottageWaterChecks
                 : ((AssetLocation)a![0]!).Path == "waterportion" ? water : ((AssetLocation)a[0]!).Path == "saltwaterportion" ? saltwater : juice,
             _ => null
         });
+        // Cottage Industry 1.4.3 queries evaporation assets after a pour.
+        // This fixture contains only the native water-transfer ingredients.
+        var assets = Proxy<IAssetManager>((m, _) => m.Name == "GetMany" ? new List<IAsset>() : null);
         api = Proxy<ICoreServerAPI>((m, _) => m.Name switch
         {
             "get_World" => world, "get_Side" => side, "get_ModLoader" => loader, "get_ObjectCache" => worldCache,
+            "get_Assets" => assets,
             "get_ClassRegistry" => Proxy<IClassRegistryAPI>((_, _) => null),
             "get_Event" => events, "get_Logger" => logger, _ => null
         });

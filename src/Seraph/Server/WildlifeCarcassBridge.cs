@@ -35,18 +35,11 @@ internal sealed partial class ScentCoordinator
     private bool TryConsumeCarcassBody(EntityAgent animal, Source source, Mind mind, double seconds)
     {
         if (source.Kind != SourceKind.Carcass) return false;
-        var body = tracked.Values.OfType<EntityAgent>()
-            .Where(entity => !entity.Alive && !entity.WatchedAttributes.GetBool(CarcassConsumedKey)
-                && entity.Pos.Dimension == source.Dimension
-                && (entity.Pos.X - source.X) * (entity.Pos.X - source.X)
-                    + (entity.Pos.Y - source.Y) * (entity.Pos.Y - source.Y)
-                    + (entity.Pos.Z - source.Z) * (entity.Pos.Z - source.Z) <= 4
-                && entity.Pos.SquareDistanceTo(animal.Pos) <= 16)
-            .OrderBy(entity => entity.Pos.SquareDistanceTo(animal.Pos))
-            .FirstOrDefault();
-        var harvest = body?.GetBehavior<EntityBehaviorHarvestable>();
-        if (body is null || harvest is null || harvest.IsHarvested) return false;
-        if (!portions.Add(source))
+        if (source.ItemId == 0 || tracked.GetValueOrDefault(source.ItemId) is not EntityAgent { Alive: false } body
+            || !AvailableCorpse(body) || !Contact(animal, body, false)) return false;
+        var harvest = body.GetBehavior<EntityBehaviorHarvestable>();
+        if (harvest is null || harvest.IsHarvested) return false;
+        if (!portions.Add(source with { Range = 0 }))
         {
             mind.State = "Contested";
             mind.NextBite = seconds + 2 - mind.Courage;
@@ -88,14 +81,13 @@ internal sealed partial class ScentCoordinator
         if (source.ItemId != 0)
         {
             if (api.World.GetEntityById(source.ItemId) is not EntityItem { Alive: true, OnGround: true } item
-                || item.Pos.Dimension != animal.Pos.Dimension || item.Pos.SquareDistanceTo(animal.Pos) > 4) return false;
+                || !AvailableCorpse(item) || !Contact(animal, item, false)) return false;
             stack = item.Itemstack;
             replace = value =>
             {
                 item.Itemstack = value;
-                item.WatchedAttributes.MarkPathDirty("itemstack");
             };
-            dirty = () => { };
+            dirty = () => item.WatchedAttributes.MarkPathDirty("itemstack");
         }
         else if (source.Slot >= 0)
         {
@@ -109,8 +101,8 @@ internal sealed partial class ScentCoordinator
             replace = value => slot.Itemstack = value;
             dirty = () => { slot.MarkDirty(); storage.MarkDirty(true); };
         }
-        if (!IsCarcassStack(stack) || replace is null || dirty is null) return false;
-        if (!portions.Add(source))
+        if (!IsCarcassStack(stack) || stack!.StackSize != 1 || replace is null || dirty is null) return false;
+        if (!portions.Add(source with { Range = 0 }))
         {
             mind.State = "Contested";
             mind.NextBite = seconds + 2 - mind.Courage;

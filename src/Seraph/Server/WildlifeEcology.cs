@@ -12,7 +12,7 @@ internal sealed partial class ScentCoordinator
         internal readonly List<EntityAgent> Members = [];
         internal EntityAgent? Leader;
         internal int Young;
-        internal double Radius, NextRoute, NextDen;
+        internal double Radius, NextRoute, NextDen, Pressure, StartDistance, RouteUntil;
         internal BlockPos? Den;
         internal string? Kind;
         internal Source? Route;
@@ -24,8 +24,7 @@ internal sealed partial class ScentCoordinator
     private readonly Dictionary<Group, Family> families = [];
     private readonly Dictionary<long, (Vec3d Position, double Time)> ecologyPositions = [];
     private readonly Dictionary<long, (string Action, Source Goal)> orders = [];
-    private readonly Dictionary<long, long> carried = [];
-    private readonly Dictionary<Group, double> conflictCooldowns = [];
+    private readonly Dictionary<long, (Source Goal, double Until)> retreats = [];
     private double nextSupplement;
     private int routeCursor;
 
@@ -81,7 +80,16 @@ internal sealed partial class ScentCoordinator
             foreach (var a in f.Members)
             {
                 var attrs = a.WatchedAttributes;
-                attrs.SetBool("vsslssmodTerritoryConflict", false);
+                if (attrs.GetBool("vsslssmodTerritoryConflict"))
+                {
+                    attrs.SetBool("vsslssmodTerritoryConflict", false);
+                    attrs.SetString("vsslssmodConflictDecision", "");
+                }
+                if (attrs.GetLong("vsslssmodPackHuntTarget") != 0)
+                {
+                    attrs.SetLong("vsslssmodPackHuntTarget", 0);
+                    attrs.SetBool("vsslssmodPackHuntLeader", false);
+                }
                 var role = a == f.Leader ? "leader" : Young(a.Code.Path) ? "juvenile" : "adult";
                 if (attrs.GetString("vsslssmodPackRole") != role) attrs.SetString("vsslssmodPackRole", role);
                 if (attrs.GetLong("vsslssmodPackLeader") != (f.Leader?.EntityId ?? 0)) attrs.SetLong("vsslssmodPackLeader", f.Leader?.EntityId ?? 0);
@@ -98,10 +106,22 @@ internal sealed partial class ScentCoordinator
                 }
                 if (f.Route is { } route && f.Leader != null && route.Dimension == a.Pos.Dimension)
                 {
-                    if (a != f.Leader && a.Pos.SquareDistanceTo(f.Leader.Pos) > 49)
-                        route = At(f.Leader);
-                    if (route.DistanceSquared(a.Pos) > 9) orders[a.EntityId] = ("Migrate", route);
+                    var remaining = Math.Sqrt(route.DistanceSquared(a.Pos));
+                    attrs.SetFloat("vsslssmodMigrationDistance", (float)remaining);
+                    attrs.SetFloat("vsslssmodMigrationProgress", MigrationProgress(f.StartDistance, remaining));
+                    attrs.SetBool("vsslssmodMigrationActive", remaining > 3);
+                    if (a != f.Leader && a.Pos.SquareDistanceTo(f.Leader.Pos) > 49) route = At(f.Leader);
+                    if (route.DistanceSquared(a.Pos) > 9 && !recovering.Contains(a.EntityId))
+                        orders[a.EntityId] = ("Migrate", route);
                 }
+                else if (attrs.GetBool("vsslssmodMigrationActive") || attrs.GetFloat("vsslssmodMigrationDistance") > 0)
+                {
+                    attrs.SetBool("vsslssmodMigrationActive", false);
+                    attrs.SetFloat("vsslssmodMigrationDistance", 0);
+                    attrs.SetFloat("vsslssmodMigrationProgress", 0);
+                }
+                if (attrs.GetFloat("vsslssmodMigrationPressure") != (float)f.Pressure)
+                    attrs.SetFloat("vsslssmodMigrationPressure", (float)f.Pressure);
             }
         }
         routeCursor = active.Length == 0 ? 0 : (routeCursor + 5) % active.Length;
@@ -186,171 +206,109 @@ internal sealed partial class ScentCoordinator
 
     private bool IsWolf(Family f) => f.Leader?.Code?.Path.StartsWith("wolf-", StringComparison.OrdinalIgnoreCase) == true;
 
-    private void UpdateCarriers(double seconds)
-    {
-        foreach (var pair in carried.ToArray())
-        {
-            if (tracked.GetValueOrDefault(pair.Key) is not EntityAgent carrier
-                || tracked.GetValueOrDefault(pair.Value) is not Entity target
-                || !carrier.Alive || target.ShouldDespawn)
-            { carried.Remove(pair.Key); continue; }
-            target.Pos.SetPos(carrier.Pos.X - Math.Sin(carrier.Pos.Yaw) * 1.15,
-                carrier.Pos.InternalY + .35, carrier.Pos.Z - Math.Cos(carrier.Pos.Yaw) * 1.15);
-            target.Pos.Yaw = carrier.Pos.Yaw;
-            target.PositionBeforeFalling.Set(target.Pos.X, target.Pos.InternalY, target.Pos.Z);
-            target.WatchedAttributes.SetLong("vsslssmodCarriedBy", carrier.EntityId);
-            var family = families.Values.FirstOrDefault(f => f.Members.Contains(carrier));
-            if (family?.Den is not { } den
-                || carrier.Pos.SquareDistanceTo(new Vec3d(den.X + .5, den.Y, den.Z + .5)) > 16) continue;
-            target.WatchedAttributes.SetBool("vsslssmodCarried", false);
-            target.WatchedAttributes.SetInt("vsslssmodDenX", den.X);
-            target.WatchedAttributes.SetInt("vsslssmodDenY", den.Y);
-            target.WatchedAttributes.SetInt("vsslssmodDenZ", den.Z);
-            carried.Remove(carrier.EntityId);
-            carrier.WatchedAttributes.SetBool("vsslssmodDenFeeding", true);
-        }
-        foreach (var family in families.Values)
-        {
-            if (!IsWolf(family) || family.Leader is not { } leader || family.Den is not { } den) continue;
-            var existing = carried.ContainsKey(leader.EntityId);
-            if (!existing && leader.Pos.SquareDistanceTo(new Vec3d(den.X + .5, den.Y, den.Z + .5)) < 16)
-                FeedDen(family, leader, seconds);
-            if (existing) continue;
-            var body = tracked.Values.Where(e => (e is EntityAgent { Alive: false } corpse && Biological(corpse)
-                    || e is EntityItem { Alive: true, OnGround: true } item && IsCarcassStack(item.Itemstack))
-                    && !e.WatchedAttributes.GetBool("vsslssmodCarried")
-                    && e.Pos.Dimension == leader.Pos.Dimension && e.Pos.SquareDistanceTo(leader.Pos) < 144
-                    && !e.WatchedAttributes.GetBool("vsslssmodCarcassConsumed"))
-                .OrderBy(e => e.Pos.SquareDistanceTo(leader.Pos)).FirstOrDefault();
-            if (body is null) continue;
-            carried[leader.EntityId] = body.EntityId;
-            body.WatchedAttributes.SetBool("vsslssmodCarried", true);
-            orders[leader.EntityId] = ("Carry", new Source(den.X + .5, den.Y, den.Z + .5, den.dimension, SourceKind.Search, 8));
-            PlayEcologyAnimation(leader, "carry");
-        }
-        foreach (var family in families.Values)
-            foreach (var member in family.Members.Where(a => a.WatchedAttributes.GetBool("vsslssmodDenFeeding")))
-                if (seconds - member.WatchedAttributes.GetDouble("vsslssmodDenFeedAnimAt") > 5)
-                    member.WatchedAttributes.SetBool("vsslssmodDenFeeding", false);
-    }
-
-    private void FeedDen(Family family, EntityAgent leader, double seconds)
-    {
-        var corpse = tracked.Values.Where(e => (e is EntityAgent { Alive: false } || e is EntityItem { Alive: true, OnGround: true })
-            && e.WatchedAttributes.GetInt("vsslssmodDenX") == family.Den!.X
-            && e.WatchedAttributes.GetInt("vsslssmodDenZ") == family.Den!.Z).OrderByDescending(e => e.EntityId).FirstOrDefault();
-        if (corpse is null) return;
-        if (!minds.TryGetValue(leader.EntityId, out var mind)) minds[leader.EntityId] = mind = new Mind(leader.EntityId);
-        var source = At(corpse, corpse is EntityItem ? SourceKind.GroundCarcass : SourceKind.Carcass);
-        if (!(corpse is EntityItem ? TryConsumeCarcassItem(leader, source, mind, seconds) : TryConsumeCarcassBody(leader, source, mind, seconds))) return;
-        leader.WatchedAttributes.SetDouble("vsslssmodDenFeedAnimAt", seconds);
-        foreach (var pup in family.Members.Where(a => Young(a.Code.Path)))
-        {
-            pup.WatchedAttributes.SetDouble("vsslssmodLastMealTotalHours", api.World.Calendar.TotalHours);
-            pup.WatchedAttributes.SetBool("vsslssmodDenFed", true);
-            PlayEcologyAnimation(pup, "eat");
-        }
-        PlayEcologyAnimation(leader, "eat");
-    }
-
     private static void PlayEcologyAnimation(EntityAgent animal, string requested)
     {
         if (animal.AnimManager is not { } manager) return;
         var available = animal.Properties?.Client?.Animations?.FirstOrDefault(a =>
-            string.Equals(a.Code, requested, StringComparison.OrdinalIgnoreCase)
-            || requested == "carry" && (a.Code.Equals("Walk", StringComparison.OrdinalIgnoreCase)
-                || a.Code.Equals("walk", StringComparison.OrdinalIgnoreCase)));
+            string.Equals(a.Code, requested, StringComparison.OrdinalIgnoreCase));
         if (available is not null) manager.StartAnimation(available.Clone().Init());
     }
 
     private void PlanPackHunts(double seconds)
     {
-        foreach (var family in families.Values.Where(IsWolf))
+        var sightBudget = 36;
+        foreach (var family in families.Values)
         {
-            if (family.Leader is not { } leader || family.Young > 0 && family.Members.Count < 3
-                || carried.ContainsKey(leader.EntityId)) continue;
-            if (leader.WatchedAttributes.GetDouble("vsslssmodFatigue") > .72 || Appetite(leader, api.World.Calendar.TotalHours) < .35) continue;
-            var prey = tracked.Values.OfType<EntityAgent>().Where(p => p.Alive && p.Code is not null
-                    && p.Pos.Dimension == leader.Pos.Dimension && ScentModel.CanHunt(leader.Code.Path, p.Code.Path)
-                    && p.Pos.SquareDistanceTo(leader.Pos) < 900)
-                .OrderBy(p => p.Pos.SquareDistanceTo(leader.Pos)).FirstOrDefault();
-            if (prey is null) continue;
-            var target = At(prey, SourceKind.LivePrey);
-            leader.WatchedAttributes.SetLong("vsslssmodPackHuntTarget", prey.EntityId);
-            leader.WatchedAttributes.SetBool("vsslssmodPackHuntLeader", true);
-            var adults = family.Members.Where(a => !Young(a.Code.Path)).ToArray();
-            for (var i = 0; i < adults.Length; i++)
+            if (sightBudget <= 0) break;
+            if (!IsWolf(family) || family.Leader is not { } leader || !Available(leader)
+                || family.Young > 0 && family.Adults < 2) continue;
+            EntityAgent? prey = null;
+            var best = 30d * 30;
+            foreach (var p in animalsForHunt)
             {
-                if (orders.ContainsKey(adults[i].EntityId)) continue;
-                var angle = Math.PI * 2 * i / Math.Max(1, adults.Length);
-                var flank = new Source(prey.Pos.X + Math.Cos(angle) * 2.3, prey.Pos.Y,
-                    prey.Pos.Z + Math.Sin(angle) * 2.3, prey.Pos.Dimension, SourceKind.LivePrey, 18,
+                if (p.Pos.Dimension != leader.Pos.Dimension || !WildAnimal(p)) continue;
+                var d = p.Pos.SquareDistanceTo(leader.Pos);
+                if (d >= best || !Hunts(leader.Code.Path, p.Code.Path)) continue;
+                if (--sightBudget < 0) break;
+                if (!ClearPath(api.World.BlockAccessor, leader.Pos.XYZ.Add(0, .8, 0),
+                    p.Pos.XYZ.Add(0, p.SelectionBox.Y2 * .55, 0), collision: true)) continue;
+                prey = p;
+                best = d;
+            }
+            if (prey == null) continue;
+            var index = 0;
+            var dx = prey.Pos.X - leader.Pos.X;
+            var dz = prey.Pos.Z - leader.Pos.Z;
+            var length = Math.Max(1, Math.Sqrt(dx*dx + dz*dz));
+            foreach (var hunter in family.Members)
+            {
+                if (hunter != leader && (!Available(hunter) || hunter.Pos.SquareDistanceTo(leader.Pos) > 32 * 32)) continue;
+                var distance = hunter.Pos.SquareDistanceTo(prey.Pos);
+                var side = hunter == leader || distance <= 25 ? 0 : (++index % 2 == 1 ? 1 : -1);
+                var spread = Math.Min(4, length * .25) * side;
+                var flank = new Source(prey.Pos.X + dz / length * spread, prey.Pos.Y,
+                    prey.Pos.Z - dx / length * spread, prey.Pos.Dimension, SourceKind.LivePrey, 18,
                     ItemId: prey.EntityId, Owner: prey.Code.Path);
-                orders[adults[i].EntityId] = ("PackHunt", flank);
-                adults[i].WatchedAttributes.SetLong("vsslssmodPackHuntTarget", prey.EntityId);
-                adults[i].WatchedAttributes.SetBool("vsslssmodPackHuntLeader", adults[i] == leader);
-                if (adults[i].Pos.SquareDistanceTo(prey.Pos) <= 16) PackAttack(adults[i], prey, seconds);
+                orders[hunter.EntityId] = ("PackHunt", flank);
+                hunter.WatchedAttributes.SetLong("vsslssmodPackHuntTarget", prey.EntityId);
+                hunter.WatchedAttributes.SetBool("vsslssmodPackHuntLeader", hunter == leader);
+                if (distance < 6) QueueBite(hunter, prey, seconds);
             }
         }
-    }
 
-    private static bool Ready(EntityAgent a, double seconds, string key, double cooldown)
-    {
-        var last = a.WatchedAttributes.GetDouble(key, double.NegativeInfinity);
-        if (seconds - last < cooldown) return false;
-        a.WatchedAttributes.SetDouble(key, seconds);
-        return true;
-    }
-
-    private void PackAttack(EntityAgent hunter, EntityAgent prey, double seconds)
-    {
-        if (!Ready(hunter, seconds, "vsslssmodLastPackBite", 2.2) || !prey.Alive
-            || prey.GetBehavior<Vintagestory.GameContent.EntityBehaviorHealth>() is null) return;
-        var damage = Math.Clamp((hunter.Properties?.Weight ?? 30) / 45f, .8f, 3.5f);
-        prey.ReceiveDamage(new DamageSource { Source = EnumDamageSource.Entity, Type = EnumDamageType.SlashingAttack,
-            SourceEntity = hunter, CauseEntity = hunter, DamageTier = 1, KnockbackStrength = .3f }, damage);
-        PlayEcologyAnimation(hunter, "attack-withwindup");
-        hunter.World.PlaySoundAt(new AssetLocation("game:sounds/creature/wolf/attack*"), hunter, null, true, 12, .45f);
+        bool Available(EntityAgent a) => !orders.ContainsKey(a.EntityId) && CanHuntNow(a, seconds)
+            && !a.WatchedAttributes.GetBool("vsslssmodTerritoryConflict")
+            && !(minds.TryGetValue(a.EntityId, out var mind) && (mind.ReactionUntil > seconds || mind.Retry > seconds));
     }
 
     private void ResolveConflicts(double seconds)
     {
-        var groups = families.Where(a => a.Value.Leader != null).ToArray();
+        foreach (var (id, retreat) in retreats.ToArray())
+        {
+            if (retreat.Until <= seconds || !tracked.ContainsKey(id)) retreats.Remove(id);
+            else orders[id] = ("Withdraw", retreat.Goal);
+        }
+        var groups = families.Where(p => p.Value.Leader != null && (p.Key.Id > 0 || p.Value.Den != null) && ConflictSpecies(p.Key.Species)).ToArray();
         for (var i = 0; i < groups.Length; i++)
         for (var j = i + 1; j < groups.Length; j++)
         {
-            var first = groups[i];
-            var second = groups[j];
-            var firstLeader = first.Value.Leader;
-            var secondLeader = second.Value.Leader;
-            if (first.Key.Dimension != second.Key.Dimension || first.Key.Species != second.Key.Species
-                || !ConflictSpecies(first.Key.Species)
-                || firstLeader is null || secondLeader is null
-                || firstLeader.Pos.SquareDistanceTo(secondLeader.Pos)
-                    >= Math.Pow((first.Value.Radius + second.Value.Radius) * .65, 2)) continue;
+            var first = groups[i]; var second = groups[j];
+            if (first.Key.Dimension != second.Key.Dimension || first.Key.Species != second.Key.Species) continue;
             var a = first.Value; var b = second.Value;
-            foreach (var member in a.Members.Concat(b.Members)) member.WatchedAttributes.SetBool("vsslssmodTerritoryConflict", true);
-            var strongest = a.Adults > b.Adults ? a : b.Adults > a.Adults ? b
-                : (a.Leader!.EntityId & 1) == 0 ? a : b;
-            var weaker = strongest == a ? b : a;
-            var key = weakestKey(strongest, weaker);
-            if (conflictCooldowns.GetValueOrDefault(key) > seconds) continue;
-            conflictCooldowns[key] = seconds + 4;
-            var leader = strongest.Leader!; var opponent = weaker.Leader!;
+            if (b.Adults > a.Adults || b.Adults == a.Adults && b.Leader!.EntityId < a.Leader!.EntityId) (a,b) = (b,a);
+            var leader = a.Leader!; var opponent = b.Leader!;
             var distance = leader.Pos.SquareDistanceTo(opponent.Pos);
-            leader.WatchedAttributes.SetString("vsslssmodConflictDecision", distance < 25 ? "fight" : "challenge");
-            opponent.WatchedAttributes.SetString("vsslssmodConflictDecision", weaker.Young > 0 ? "protect-and-yield" : "yield");
-            if (distance < 16 && weaker.Young == 0) PackAttack(leader, opponent, seconds);
-            else
+            if (distance > Math.Min(18*18, Math.Pow((a.Radius + b.Radius) * .4, 2))
+                || Busy(leader, seconds) || Busy(opponent, seconds)
+                || leader.WatchedAttributes.GetBool("vsslssmodTerritoryConflict")
+                || opponent.WatchedAttributes.GetBool("vsslssmodTerritoryConflict")
+                || !ClearPath(api.World.BlockAccessor, leader.Pos.XYZ.Add(0,.6,0), opponent.Pos.XYZ.Add(0,.6,0), collision: true)) continue;
+
+            var fight = a.Adults == b.Adults && a.Young + b.Young == 0 && wolfManagers.ContainsKey(leader.EntityId)
+                && CanHuntNow(leader, seconds) && CanHuntNow(opponent, seconds) && Contact(leader, opponent, false);
+            foreach (var member in a.Members) SetDecision(member, fight ? "fight" : "challenge");
+            foreach (var member in b.Members) SetDecision(member, fight ? "fight" : b.Young > 0 ? "protect-and-yield" : "yield");
+            if (fight)
             {
-                var dx = opponent.Pos.X - leader.Pos.X; var dz = opponent.Pos.Z - leader.Pos.Z;
-                var length = Math.Max(1, Math.Sqrt(dx * dx + dz * dz));
-                var retreat = new Source(opponent.Pos.X + dx / length * (weaker.Radius + 8), opponent.Pos.Y,
-                    opponent.Pos.Z + dz / length * (weaker.Radius + 8), opponent.Pos.Dimension, SourceKind.Search, 10);
-                foreach (var member in weaker.Members.Where(x => !Young(x.Code.Path))) orders[member.EntityId] = ("Withdraw", retreat);
+                QueueBite(leader, opponent, seconds, territorial: true);
+                continue;
+            }
+            var dx = opponent.Pos.X - leader.Pos.X; var dz = opponent.Pos.Z - leader.Pos.Z;
+            var length = Math.Max(.1, Math.Sqrt(dx * dx + dz * dz));
+            var retreat = new Source(opponent.Pos.X + dx / length * 12, opponent.Pos.Y,
+                opponent.Pos.Z + dz / length * 12, opponent.Pos.Dimension, SourceKind.Search, 10);
+            foreach (var member in b.Members)
+            {
+                Disengage(member, seconds);
+                retreats[member.EntityId] = (retreat, seconds + 10);
+                orders[member.EntityId] = ("Withdraw", retreat);
             }
         }
-        static Group weakestKey(Family a, Family b) => new(0, a.Leader?.Code?.Path ?? "", b.Leader?.EntityId ?? 0);
+        static void SetDecision(EntityAgent a, string decision)
+        {
+            a.WatchedAttributes.SetBool("vsslssmodTerritoryConflict", true);
+            a.WatchedAttributes.SetString("vsslssmodConflictDecision", decision);
+        }
     }
 
     private void SupplementWildlife(double seconds)
@@ -362,54 +320,89 @@ internal sealed partial class ScentCoordinator
             .Where(p => p.Alive && p.Pos.Dimension >= 0).OrderBy(p => p.EntityId % 7).FirstOrDefault();
         if (source is null) return;
         var rng = new Random(unchecked((int)(source.EntityId ^ (long)api.World.Calendar.TotalDays)));
-        var preyCount = tracked.Values.OfType<EntityAgent>().Count(a => a.Alive && a.Pos.Dimension == source.Pos.Dimension
+        var preyCount = tracked.Values.OfType<EntityAgent>().Count(a => WildAnimal(a) && a.Pos.Dimension == source.Pos.Dimension
             && a.Pos.SquareDistanceTo(source.Pos) < 16384 && (ScentModel.FoodRole(a.Code?.ToString())
                 & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0);
-        var predatorCount = tracked.Values.OfType<EntityAgent>().Count(a => a.Alive && a.Pos.Dimension == source.Pos.Dimension
+        var predatorCount = tracked.Values.OfType<EntityAgent>().Count(a => WildAnimal(a) && a.Pos.Dimension == source.Pos.Dimension
             && a.Pos.SquareDistanceTo(source.Pos) < 16384 && ScentModel.FoodRole(a.Code?.ToString()).HasFlag(FoodChainRole.Predator));
-        var predatorAttraction = preyCount >= 8 && predatorCount < 2 && rng.NextDouble() < .35;
+        var predatorAttraction = preyCount >= 8 && predatorCount == 0 && rng.NextDouble() < .35
+            && api.World.Config.GetString("creatureHostility", "aggressive") != "off";
         var regionalPreyCodes = tracked.Values.OfType<EntityAgent>()
             .Where(a => a.Alive && WildAnimal(a) && a.Code is not null && a.Pos.Dimension == source.Pos.Dimension
                 && a.Pos.SquareDistanceTo(source.Pos) < 16384
                 && (ScentModel.FoodRole(a.Code.ToString()) & (FoodChainRole.Herbivore | FoodChainRole.SmallPrey)) != 0)
             .Select(a => a.Code!.ToString()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var spawnCodes = predatorAttraction ? new[] { "game:wolf-eurasian-adult-male" }
-            : regionalPreyCodes.Concat(new[] { "game:hare-european-baby-male", "game:chicken-hen" })
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (!predatorAttraction && preyCount >= 12 || predatorAttraction && predatorCount >= 2) return;
-        for (var attempt = 0; attempt < 8; attempt++)
+            : regionalPreyCodes.Concat(new[] { "game:hare-european-adult-male", "game:chicken-rooster" })
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(_ => rng.Next()).Take(6).ToArray();
+        if (!predatorAttraction && preyCount >= 12) return;
+        var candidates = spawnCodes.Select(code => api.World.GetEntityType(new AssetLocation(code)))
+            .Where(t => t?.Server?.SpawnConditions?.Runtime != null && !Young(t.Code.Path)).ToArray();
+        for (var attempt = 0; attempt < 14; attempt++)
         {
-            var distance = predatorAttraction ? 128 : 72;
-            var p = source.Pos.AsBlockPos.AddCopy(rng.Next(-distance, distance + 1), 0, rng.Next(-distance, distance + 1));
-            if (!SpawnPointAllowed(p, source)) continue;
-            var ddx = p.X - source.Pos.X; var ddz = p.Z - source.Pos.Z;
-            var minDistance = predatorAttraction ? 9216 : 4096;
-            if (ddx * ddx + ddz * ddz < minDistance || api.World.Claims?.Get(p)?.Length > 0) continue;
-            if (api.World.DefaultSpawnPosition is { } spawn)
+            var angle = rng.NextDouble() * Math.PI * 2;
+            var radius = predatorAttraction ? rng.Next(100, 125) : rng.Next(68, 105);
+            var p = source.Pos.AsBlockPos.AddCopy((int)(Math.Cos(angle)*radius), 0, (int)(Math.Sin(angle)*radius));
+            foreach (var type in candidates)
             {
-                var sx = p.X - spawn.X; var sz = p.Z - spawn.Z;
-                if (sx * sx + sz * sz < 9216) continue;
-            }
-            p.Y = api.World.BlockAccessor.GetRainMapHeightAt(p) + 1;
-            var floor = api.World.BlockAccessor.GetBlock(p.DownCopy());
-            if (api.World.BlockAccessor.GetBlock(p).Id != 0 || floor.IsLiquid() || !floor.SideSolid[BlockFacing.UP.Index]) continue;
-            foreach (var code in spawnCodes.OrderBy(_ => rng.Next()))
-            {
-                var properties = api.World.GetEntityType(new AssetLocation(code));
-                if (properties is null) continue;
-                var entity = api.ClassRegistry.CreateEntity(properties) as EntityAgent;
-                if (entity is null) continue;
-                entity.Pos.SetPosWithDimension(new Vec3d(p.X + .5, p.Y, p.Z + .5));
-                entity.HerdId = api.World.Rand.Next(1, int.MaxValue);
-                entity.Attributes.SetString("origin", "seraph-ecology");
-                api.World.SpawnEntity(entity);
+                var rules = type!.Server!.SpawnConditions!.Runtime!;
+                if (!ValidBirthplace(p, type, rules, predatorAttraction)) continue;
+                var group = new List<(EntityProperties Type, BlockPos Position)> { (type, p.Copy()) };
+                var limit = predatorAttraction ? 3 : Math.Min(3, 12 - preyCount);
+                if (rules.Companions != null)
+                    foreach (var code in rules.Companions.OrderBy(code => Young(code.Path)))
+                    {
+                        if (group.Count >= limit) break;
+                        var companion = api.World.GetEntityType(code);
+                        if (companion == null || Young(code.Path) && group.Count < 2) continue;
+                        for (int k = 0; k < 5; k++)
+                        {
+                            var q = p.AddCopy(rng.Next(-4,5),0,rng.Next(-4,5));
+                            if (group.Any(g => Math.Abs(g.Position.X - q.X) + Math.Abs(g.Position.Z - q.Z) < 2)
+                                || !ValidBirthplace(q, companion, rules, predatorAttraction) || Math.Abs(p.Y - q.Y) > 2) continue;
+                            group.Add((companion, q));
+                            break;
+                        }
+                    }
+                if (predatorAttraction && group.Count < 2) continue;
+                var herd = api.World.Rand.Next(1, int.MaxValue);
+                foreach (var member in group)
+                {
+                    if (api.ClassRegistry.CreateEntity(member.Type) is not EntityAgent entity) continue;
+                    var site = member.Position;
+                    entity.Pos.SetPosWithDimension(new Vec3d(site.X + .5, site.InternalY, site.Z + .5));
+                    entity.HerdId = herd;
+                    entity.Attributes.SetString("origin", "seraph-ecology");
+                    api.World.SpawnEntity(entity);
+                }
                 return;
             }
         }
     }
 
-    internal static bool SpawnPointAllowed(BlockPos p, EntityAgent reference)
-        => p.dimension == reference.Pos.Dimension && p.Y > 1 && p.Y < 250;
+    private bool ValidBirthplace(BlockPos p, EntityProperties type, RuntimeSpawnConditions rules, bool predator)
+    {
+        var blocks = api.World.BlockAccessor;
+        if (p.dimension != 0 || blocks.GetChunkAtBlockPos(p) == null) return false;
+        p.Y = blocks.GetRainMapHeightAt(p) + 1;
+        if (p.Y < 2 || p.Y + 2 >= blocks.MapSizeY || blocks.GetChunkAtBlockPos(p) == null) return false;
+        var floor = p.DownCopy();
+        if (api.World.Claims?.Get(p)?.Length > 0 || api.World.Claims?.Get(floor)?.Length > 0) return false;
+        if (api.World.DefaultSpawnPosition is { } spawn
+            && (p.X - spawn.X)*(p.X - spawn.X) + (p.Z - spawn.Z)*(p.Z - spawn.Z) < 96*96) return false;
+        var place = new Vec3d(p.X+.5,p.InternalY,p.Z+.5);
+        foreach (var player in api.World.AllOnlinePlayers)
+            if (player.Entity is { } other && other.Pos.Dimension == p.dimension
+                && (other.Pos.SquareDistanceTo(place) < (predator ? 96*96 : 64*64)
+                    || !other.CanSpawnNearby(type, place, rules))) return false;
+        var substrate = blocks.GetBlock(floor);
+        if (!substrate.SideSolid[BlockFacing.UP.Index] || substrate.IsLiquid()
+            || !substrate.CanCreatureSpawnOn(blocks, floor, type, rules) || !rules.CanSpawnInside(blocks.GetBlock(p))
+            || blocks.GetBlock(p.UpCopy()).GetCollisionBoxes(blocks, p.UpCopy()) is { Length: > 0 }) return false;
+        var light = blocks.GetLightLevel(p, rules.LightLevelType);
+        var climate = blocks.GetClimateAt(p, rules.ClimateValueMode);
+        return light >= rules.MinLightLevel && light <= rules.MaxLightLevel && climate != null && rules.MatchesClimate(climate) && rules.MatchesForestation(climate);
+    }
 
     private void UpdateFatigue(EntityAgent animal, double seconds)
     {
@@ -424,9 +417,9 @@ internal sealed partial class ScentCoordinator
                 ? Math.Clamp(health.GetFloat("currenthealth") / health.GetFloat("maxhealth"), 0, 1) : 1;
             var age = ScentModel.AgeMobility(animal.Code?.ToString());
             var speed = distance / Math.Max(.25, dt);
-            var effort = Math.Clamp(speed / (.035 * age), 0, 1.5);
+            var effort = Math.Clamp(speed / (4.5 * age), 0, 1.5);
             var next = Math.Clamp(old + (distance > .02
-                ? dt * (.004 + .012 * effort + (bleeding ? .006 : 0) + (1 - healthRatio) * .01)
+                ? dt * (.004 + (hauls.GetValueOrDefault(animal.EntityId)?.Drag == true ? .024 : .012) * effort + (bleeding ? .006 : 0) + (1 - healthRatio) * .01)
                 : -dt * .02), 0, 1);
             if (old != next) animal.WatchedAttributes.SetDouble("vsslssmodFatigue", next);
             var mobility = Math.Clamp(age * (.55 + .45 * healthRatio) * (bleeding ? .72 : 1) * (1 - .35 * next), .25, 1);
@@ -472,6 +465,9 @@ internal sealed partial class ScentCoordinator
         return Math.Clamp((block.WalkSpeedMultiplier - 1) * 10, 0, 2);
     }
 
+    internal static float MigrationProgress(double initial, double remaining)
+        => initial > 3 && double.IsFinite(remaining) ? (float)Math.Clamp((initial - remaining) / (initial - 3), 0, 1) : 0;
+
     private void PlanMigration(Family family, EntityAgent leader, double seconds)
     {
         var pos = leader.Pos.AsBlockPos;
@@ -481,31 +477,23 @@ internal sealed partial class ScentCoordinator
         var yearDays = Math.Max(1, calendar.DaysPerYear);
         var month = Math.Clamp(1 + (int)Math.Floor(calendar.DayOfYear * 12d / yearDays), 1, 12);
         var currentTemp = blocks.GetClimateAt(pos, EnumGetClimateMode.NowValues)?.Temperature ?? 10;
-        // Keep a route until the family reaches it. Replanning every sample
-        // used to replace the destination before the first path request could
-        // complete, which made migration appear stuck at zero progress.
-        if (family.Route is { } existing && existing.Dimension == leader.Pos.Dimension
-            && existing.DistanceSquared(leader.Pos) > 36)
+        var temp = currentTemp;
+        family.Pressure = MigrationPressure(leader.Code.Path, month, temp);
+        if (family.Route is { } existing && existing.Dimension == leader.Pos.Dimension)
         {
-            foreach (var member in family.Members)
+            if (existing.DistanceSquared(leader.Pos) <= 9)
             {
-                member.WatchedAttributes.SetFloat("vsslssmodMigrationPressure",
-                    (float)MigrationPressure(leader.Code.Path, month, currentTemp));
-                member.WatchedAttributes.SetBool("vsslssmodMigrationActive", true);
-                member.WatchedAttributes.SetFloat("vsslssmodMigrationDistance",
-                    (float)Math.Sqrt(existing.DistanceSquared(member.Pos)));
+                // Allow stragglers to reach the same waypoint before the next leg.
+                family.NextRoute = seconds + 15 + (1 - family.Pressure) * 50;
+                family.Route = null;
+                return;
             }
-            return;
+            if (seconds < family.RouteUntil && !(minds.GetValueOrDefault(leader.EntityId)?.Failures >= 2)) return;
         }
         family.Route = null;
-        var temp = currentTemp;
-        var pressure = MigrationPressure(leader.Code.Path, month, temp);
-        // Even a mild seasonal pressure can produce a short relocation. The
-        // old .65 gate meant healthy herds never received a route in ordinary
-        // seasons, so the debug value stayed nonzero while entities never moved.
-        if (pressure >= .10)
+        if (family.Pressure >= .10)
         {
-            var warming = temp < 9 || month is 3 or 4 or 5 || month is 10 or 11 && temp < 18;
+            var warming = temp < 9 || temp < 18 && month is 3 or 4 or 5 or 10 or 11;
             var south = calendar.GetHemisphere(pos) == EnumHemisphere.South;
             var bearing = warming != south ? 0d : Math.PI;
             var best = double.NegativeInfinity;
@@ -521,20 +509,28 @@ internal sealed partial class ScentCoordinator
                 if (floor.IsLiquid() || !floor.SideSolid[BlockFacing.UP.Index] && TrailPreference(floor) == 0
                     || blocks.GetBlock(p).Id != 0 || blocks.GetBlock(p.UpCopy()).Id != 0) continue;
                 var t = blocks.GetClimateAt(p, EnumGetClimateMode.NowValues)?.Temperature ?? temp;
-                var score = (warming ? t-temp : temp-t) + Math.Cos(angle-bearing)*3
+                if (temp > 27 && t > temp + .5 || temp < -5 && t < temp - .5) continue;
+                var score = Math.Abs(temp - 12) - Math.Abs(t - 12) + Math.Cos(angle-bearing)*2
                     + TrailPreference(floor) - Math.Abs(p.Y - pos.Y)*.3;
+                if (!disablePaths)
+                {
+                    // Score the travelled corridor too. A trail need not end
+                    // exactly under the final waypoint to be useful.
+                    for (var step = 1; step <= 3; step++)
+                    {
+                        var via = pos.AddCopy((p.X - pos.X)*step/4, 0, (p.Z - pos.Z)*step/4);
+                        if (blocks.GetChunkAtBlockPos(via) == null) continue;
+                        via.Y = blocks.GetRainMapHeightAt(via);
+                        score += TrailPreference(blocks.GetBlock(via)) * .6;
+                    }
+                }
                 if (score <= best) continue;
                 best = score;
                 family.Route = new(p.X+.5, p.Y, p.Z+.5, p.dimension, SourceKind.Search, 16);
             }
         }
-        foreach (var a in family.Members)
-        {
-            a.WatchedAttributes.SetFloat("vsslssmodMigrationPressure", (float)pressure);
-            a.WatchedAttributes.SetBool("vsslssmodMigrationActive", family.Route != null);
-            a.WatchedAttributes.SetFloat("vsslssmodMigrationDistance", family.Route is { } route
-                ? (float)Math.Sqrt(route.DistanceSquared(a.Pos)) : 0);
-        }
+        family.StartDistance = family.Route is { } route ? Math.Sqrt(route.DistanceSquared(leader.Pos)) : 0;
+        family.RouteUntil = seconds + 55;
     }
 
     private readonly Dictionary<long, EntityBehavior> pathWalkers = [];
@@ -545,7 +541,13 @@ internal sealed partial class ScentCoordinator
             || a.EntityId % 4 != (long)(api.World.ElapsedMilliseconds / 1000) % 4) return;
         try
         {
-            if (!api.ModLoader.IsModEnabled("desirepaths")) { disablePaths = true; return; }
+            if (!api.ModLoader.IsModEnabled("desirepaths")
+                || api.ClassRegistry.GetEntityBehaviorClass("desirepaths.CreatePaths") == null)
+            {
+                // Removal mode intentionally unregisters the behaviour.
+                disablePaths = true;
+                return;
+            }
             var p = a.Pos.AsBlockPos;
             if (api.World.Claims.Get(p)?.Length > 0 || api.World.Claims.Get(p.DownCopy())?.Length > 0) return;
             foreach (var side in BlockFacing.HORIZONTALS)
@@ -567,18 +569,30 @@ internal sealed partial class ScentCoordinator
         var id = a.EntityId;
         if (!orders.TryGetValue(id, out var order)) return false;
         var (action, goal) = order;
+        var approach = action is "Retrieve" or "DenFeed" or "PackHunt";
+        var close = approach ? tracked.TryGetValue(goal.ItemId, out var body) && Contact(a, body, false)
+            : goal.DistanceSquared(a.Pos) <= 4;
         if (moves.ContainsKey(id))
         {
-            if (mind.State == action && mind.Target is { } old && old.ItemId == goal.ItemId
-                && Math.Abs(old.X-goal.X)+Math.Abs(old.Z-goal.Z) < 6) return true;
+            if (!close && mind.State == action && mind.Target is { } old && old.ItemId == goal.ItemId
+                && Math.Abs(old.X-goal.X)+Math.Abs(old.Z-goal.Z) < (approach ? 1.5 : 6)) return true;
             CancelMove(id);
         }
+        mind.Score = goal.Kind == SourceKind.LivePrey ? 3 / (1 + Math.Sqrt(goal.DistanceSquared(a.Pos)) / 18) : 0;
+        mind.Shared = action == "PackHunt" && !a.WatchedAttributes.GetBool("vsslssmodPackHuntLeader");
         mind.State = action;
         mind.Last = null;
         mind.Target = goal;
-        if (starts <= 0 || goal.DistanceSquared(a.Pos) <= 4) return true;
+        if (close)
+        {
+            mind.Failures = 0;
+            if (action == "DenFeed" && tracked.TryGetValue(goal.ItemId, out var food))
+                TakeDenPortion(a, food, goal, mind, now);
+            return true;
+        }
+        if (starts <= 0 || mind.Retry > now && action != "Withdraw") return true;
         starts--;
-        StartMove(a, goal, ScentResponse.Curious, now);
+        StartMove(a, goal, action == "PackHunt" ? ScentResponse.Aggressive : ScentResponse.Curious, now, approach);
         return true;
     }
 }

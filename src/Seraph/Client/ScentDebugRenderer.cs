@@ -161,7 +161,7 @@ internal sealed class ScentDebugRenderer : IRenderer
         => kind is "vision-static" or "vision-moving" or "vision-link";
 
     internal static float MarkerHalfSize(string kind, float scale)
-        => (kind is "trail" or "preview" ? 7 : 5) * scale;
+        => (kind == "den" ? 10 : kind is "trail" or "preview" ? 7 : 5) * scale;
 
     internal static (double X, double Y, double Z) ViewDirection(double bodyYaw, double headYaw, double headPitch)
     {
@@ -403,6 +403,19 @@ internal sealed class ScentDebugRenderer : IRenderer
             }
             var start = CameraRelative(startX, startY, startZ, camera);
             var end = CameraRelative(marker.EndX, marker.EndY, marker.EndZ, camera);
+            if (marker.TargetId != 0)
+            {
+                if (api.World.GetEntityById(marker.TargetId) is not EntityAgent { Alive: true } target
+                    || api.World.GetEntityById(marker.AnimalId) is not EntityAgent source
+                    || !Visible(Project(startX, startY, startZ))) continue;
+                var aim = AnimalHeadOrigin(target);
+                var dir = ViewDirection(source.Pos.Yaw, source.Pos.HeadYaw, source.Pos.HeadPitch);
+                var dx = aim.X - startX; var dy = aim.Y - startY; var dz = aim.Z - startZ;
+                var length = Math.Sqrt(dx*dx + dy*dy + dz*dz);
+                var (range, angle) = Server.ScentCoordinator.VisionFor(source.Code);
+                if (length > range * 1.05 || dir.X*dx + dir.Y*dy + dir.Z*dz < length * Math.Cos(angle)) continue;
+                end = CameraRelative(aim.X, aim.Y, aim.Z, camera);
+            }
             AddVertex(mesh, start.X, start.Y, start.Z, marker.Color);
             mesh.AddIndex(index++);
             AddVertex(mesh, end.X, end.Y, end.Z, marker.Color);
@@ -501,11 +514,27 @@ internal sealed class ScentDebugRenderer : IRenderer
         }
         // Reserve the available overhead space for wildlife first. Only scent
         // sources need pointer inspection. No animal detail is docked to the HUD.
+        // Compose at most two changed overhead textures per frame. Animals
+        // closest to the reticle retain priority in crowded herds.
+        var focus = screen * .5;
+        visible.Sort((a,b) => Math.Abs(a.Body.Mid - focus).CompareTo(Math.Abs(b.Body.Mid - focus)));
+        int composed = 0, painted = 0;
         foreach (var (marker, body) in visible)
         {
-            var panel = Panel(marker.AnimalId, marker.Detail, true);
+            if (painted >= 5) break;
+            var detail = marker.Detail;
+            if (!labels.TryGetValue(marker.AnimalId, out var cached) || cached.Text != detail)
+            {
+                if (composed >= 2)
+                {
+                    if (cached.Panel == null) continue;
+                    detail = cached.Text;
+                }
+                else composed++;
+            }
+            var panel = Panel(marker.AnimalId, detail, true);
             if (PlaceAbove(body, panel.Bounds.OuterWidth, panel.Bounds.OuterHeight, screen, gap, occupied, out var tag))
-                Paint(panel, tag, dt);
+                { Paint(panel, tag, dt); painted++; }
         }
         if (hovered >= 0) Dock(Panel(0, data.Markers[hovered].Detail, true), mx >= screen / 2d, height * .22, dt);
         if (data.Status.Length > 0) Dock(Panel(-1, data.Status, false), true, gap, dt);
@@ -568,10 +597,10 @@ internal sealed class ScentDebugRenderer : IRenderer
         var scale = Math.Max(.1, RuntimeEnv.GUIScale);
         var pad = GuiStyle.ElementToDialogPadding / 2;
         var overhead = id > 0;
-        var font = CairoFont.WhiteSmallText().WithFontSize(overhead ? 14 : detailed ? 15 : 14);
+        var font = CairoFont.WhiteSmallText().WithFontSize(overhead ? 13 : detailed ? 15 : 14);
         var lines = text.Split('\n');
         var width = Math.Ceiling(lines.Max(line => font.GetTextExtents(line).XAdvance) / scale) + 6;
-        var lineHeight = Math.Ceiling(font.GetFontExtents().Height * font.LineHeightMultiplier / scale) + (overhead ? 1 : 3);
+        var lineHeight = Math.Ceiling(font.GetFontExtents().Height * font.LineHeightMultiplier / scale) + (overhead ? 0 : 3);
         var height = lineHeight * lines.Length;
         var vertical = detailed && !overhead ? pad : pad * .5;
         var w = width + pad * 2; var h = height + vertical * 2;

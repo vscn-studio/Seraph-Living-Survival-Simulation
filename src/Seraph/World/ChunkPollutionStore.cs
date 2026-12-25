@@ -44,6 +44,8 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         internal RegionalEnvironment? Region;
         internal double RegionalHour, WorldHour, ExtractedL;
         internal long SimulationDue;
+        internal float Rainfall;
+        internal double WindX, WindZ;
         internal Dictionary<(int X, int Z), List<LocalSource>> Points = new();
         internal List<BlockPos> SealedSources = new();
         internal ushort[] Heights = [];
@@ -840,8 +842,16 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (column.PondCells.Count > 0) pondColumns.Add(job.Key);
             column.RegionalHour = column.WorldHour = WorldCalendarTime.Hours(api.World);
         }
+        // Sample weather once with the terrain snapshot. Neither the yielded
+        // regional pass nor an overdue column needs a second map/weather lookup.
+        var weather = api.World.BlockAccessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
+        var airflow = api.World.BlockAccessor.GetWindSpeedAt(pos);
+        column.Rainfall = weather?.Rainfall ?? 0;
+        column.WindX = airflow?.X ?? 0;
+        column.WindZ = airflow?.Z ?? 0;
+        var temperature = weather?.Temperature is { } t && float.IsFinite(t) ? Math.Clamp(t, -80, 80) : 15;
         column.Snapshot = new(job.Key, now, job.Load, job.Manure, job.Fires, job.Carrion, job.Animals,
-            WaterQuality.Ambient(api.World, pos), job.Fresh, job.Salt)
+            temperature, job.Fresh, job.Salt)
             { Sources = source, Region = column.Region, SourceCount = job.SourceIds.Count };
         column.Points = job.Points;
         column.SealedSources = job.SealedSources;
@@ -896,10 +906,7 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             if (hour < column.RegionalHour || hour < column.WorldHour) column.RegionalHour = column.WorldHour = hour;
             if (hour - column.RegionalHour < RegionalEnvironmentModel.RegionalIntervalHours) continue;
             var key = nextDue.Key;
-            var pos = new BlockPos(key.X * 32 + 16, 0, key.Z * 32 + 16, key.Dimension);
-            pos.Y = api.World.BlockAccessor.GetTerrainMapheightAt(pos) + 1;
-            var climate = api.World.BlockAccessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
-            var wind = api.World.BlockAccessor.GetWindSpeedAt(pos);
+            var wind = (X: column.WindX, Z: column.WindZ);
             var speed = Math.Sqrt(wind.X * wind.X + wind.Z * wind.Z);
             var incoming = default(AirChemistry);
             var magnitude = Math.Abs(wind.X) + Math.Abs(wind.Z);
@@ -915,26 +922,33 @@ internal sealed partial class ChunkPollutionStore : IDisposable
             yield return true;
             var elapsed = Math.Min(.25, hour - column.RegionalHour);
             var next = RegionalEnvironmentModel.Regional(old, sample.Sources, elapsed,
-                climate?.Rainfall ?? 0, speed, incoming, climate?.Temperature ?? 15);
+                column.Rainfall, speed, incoming, sample.TemperatureC);
+            yield return true;
             var changes = new List<((int X, int Y, int Z) Site, Residue Old, Residue? Next)>();
             foreach (var pair in column.Residues.ToArray())
             {
                 if (column.Revision != revision) break;
-                var current = (column.Points.GetValueOrDefault((pair.Key.X >> 2, pair.Key.Z >> 2)) ?? [])
-                    .Where(p => p.X == pair.Key.X && p.Y == pair.Key.Y && p.Z == pair.Key.Z && p.Leaches).ToArray();
                 var localAgents = PathogenLoads.Empty;
-                foreach (var point in current) localAgents = PathogenLoads.Add(localAgents, PathogenLoads.Scale(point.Agents, point.WaterEscape));
-                var localBio = current.Sum(p => (p.Load.Fecal + p.Load.Animals * .12 + p.Load.Carrion * .75) * p.WaterEscape);
+                var localBio = 0d;
+                var active = false;
+                if (column.Points.TryGetValue((pair.Key.X >> 2, pair.Key.Z >> 2), out var points))
+                    foreach (var point in points)
+                    {
+                        if (!point.Leaches || point.X != pair.Key.X || point.Y != pair.Key.Y || point.Z != pair.Key.Z) continue;
+                        active = true;
+                        localAgents = PathogenLoads.Add(localAgents, PathogenLoads.Scale(point.Agents, point.WaterEscape));
+                        localBio += (point.Load.Fecal + point.Load.Animals * .12 + point.Load.Carrion * .75) * point.WaterEscape;
+                    }
                 var state = RegionalEnvironmentModel.Regional(pair.Value.State,
                     new RegionalSources { Fecal = localBio, Pathogens = localAgents }, elapsed,
-                    climate?.Rainfall ?? 0, 0, temperatureC: climate?.Temperature ?? 15);
+                    column.Rainfall, 0, temperatureC: sample.TemperatureC);
                 var aquatic = Plants.At(new(pair.Key.X, pair.Key.Y, pair.Key.Z, key.Dimension), now, water: true).Aquatic;
                 var retention = PollutionTransport.AquaticRetention(aquatic, elapsed);
                 // Only persistent extra pollution decays here. Natural source
                 // baselines are added at withdrawal and never purified by this sink.
                 state = state with { SurfacePathogens = state.SurfacePathogens * retention,
                     SurfaceAgents = PathogenLoads.Scale(state.SurfaceAgents, retention) };
-                var removed = current.Length == 0 && state.SoilPathogens + state.SurfacePathogens + state.GroundPathogens
+                var removed = !active && state.SoilPathogens + state.SurfacePathogens + state.GroundPathogens
                     + state.SoilAgents.Values.Sum() + state.SurfaceAgents.Values.Sum() + state.GroundAgents.Values.Sum() < 1e-6;
                 changes.Add((pair.Key, pair.Value, removed ? null : pair.Value with { State = state }));
                 yield return true;

@@ -73,24 +73,40 @@ internal sealed partial class ScentCoordinator
         }
     }
 
-    // Only known vanilla foragers opt into the start check. Never veto
-    // defensive tasks, a forced task, another mod's task or a fleeing animal.
     private readonly Dictionary<long, MealGuard> mealGuards = [];
+
+    // Recheck both slots, including forced or already running tasks. Never
+    // take ownership of another mod's derived task or a native escape.
     private sealed class MealGuard(ScentCoordinator owner, EntityAgent animal, AiTaskManager manager)
     {
         internal AiTaskManager Manager => manager;
+        internal bool Forced(IAiTask task, IAiTask? previous) => Allow(task);
         internal bool Allow(IAiTask task)
         {
-            if (task.Slot != 0 || !WildAnimal(animal)) return true;
+            if (!WildAnimal(animal)) return true;
+            if (task.GetType() == typeof(AiTaskSeekEntity) || task.GetType() == typeof(AiTaskMeleeAttack))
+            {
+                var now = animal.World.ElapsedMilliseconds / 1000d;
+                return ((AiTaskBaseTargetable)task).TargetEntity is { } victim
+                    ? owner.PermitAttack(animal, victim, now, false)
+                    : task is AiTaskSeekEntity && owner.CanHuntNow(animal, now);
+            }
+            if (task.GetType() == typeof(AiTaskStayCloseToEntity) && owner.orders.TryGetValue(animal.EntityId, out var route)
+                && route.Action == "DenFeed") return false;
+            if ((task.GetType() == typeof(AiTaskWander) || task.GetType() == typeof(AiTaskStayCloseToEntity)
+                || task.GetType() == typeof(AiTaskSeekFoodAndEat))
+                && owner.Alarmed(animal.EntityId, animal.World.ElapsedMilliseconds / 1000d)) return false;
             if (Movement.Ambient(task))
                 return !owner.minds.TryGetValue(animal.EntityId, out var m) || !m.Eating && m.InspectUntil <= animal.World.ElapsedMilliseconds / 1000d;
-            if (task.GetType() == typeof(AiTaskSeekEntity))
-            {
-                if (task is AiTaskSeekEntity { WhenInEmotionStates.Length: > 0 }
-                    || animal.GetBehavior<EntityBehaviorEmotionStates>()?.IsInEmotionState("aggressiveondamage") == true) return true;
-            }
-            else if (task.GetType() != typeof(AiTaskSeekFoodAndEat)) return true;
-            return Appetite(animal, animal.World.Calendar.TotalHours) > Full;
+            return task.GetType() != typeof(AiTaskSeekFoodAndEat)
+                || !owner.carried.ContainsKey(animal.EntityId) && Appetite(animal, animal.World.Calendar.TotalHours) > Full;
+        }
+
+        internal void Recheck()
+        {
+            for (var slot = 0; slot < manager.ActiveTasksBySlot.Length; slot++)
+                if (manager.ActiveTasksBySlot[slot] is AiTaskSeekEntity or AiTaskMeleeAttack or AiTaskStayCloseToEntity or AiTaskSeekFoodAndEat
+                    && !Allow(manager.ActiveTasksBySlot[slot]!)) manager.StopTask(slot);
         }
     }
 
@@ -106,12 +122,15 @@ internal sealed partial class ScentCoordinator
         if (manager == null) return;
         var guard = new MealGuard(this, animal, manager);
         manager.OnShouldExecuteTask += guard.Allow;
+        manager.OnExecuteTask += guard.Forced;
         mealGuards[animal.EntityId] = guard;
     }
 
     private void ReleaseMeals(long id)
     {
-        if (mealGuards.Remove(id, out var guard)) guard.Manager.OnShouldExecuteTask -= guard.Allow;
+        if (!mealGuards.Remove(id, out var guard)) return;
+        guard.Manager.OnShouldExecuteTask -= guard.Allow;
+        guard.Manager.OnExecuteTask -= guard.Forced;
     }
 
     private void KilledPrey(Entity victim, DamageSource damage)

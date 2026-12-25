@@ -61,6 +61,7 @@ public sealed partial class SeraphClientBridge : IDisposable
     private readonly NativeFoodTooltips foodTooltips;
     private readonly SmithingTooltipCompatibility smithingTooltips;
     private readonly GroundwaterParticleRenderer groundwaterParticles;
+    private readonly CarcassPose carcassPose;
     private NutritionHandbookDialog? nutritionHandbook;
     internal Server.FoodCatalog? Foods { get; private set; }
     private readonly Dictionary<(int X, int Y, int Z, int D), (long At, WaterHoverSnapshot Water)> waterCache = new();
@@ -101,6 +102,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         TooltipText.InitializeMainThread();
         Trends = new(api);
         api.Event.OnEntityLoaded += ScentPose.Listen;
+        carcassPose = new(api);
         hud = new(api, () => HasFreshSnapshot, () => darkAdaptation?.IconStage ?? 0);
         activityHud = new(api);
         nativeHud = new(api);
@@ -587,6 +589,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         api.Event.UnregisterGameTickListener(listener);
         api.Event.UnregisterGameTickListener(holdListener);
         api.Event.OnEntityLoaded -= ScentPose.Listen;
+        carcassPose.Dispose();
         hud.Dispose();
         activityHud.Dispose();
         adrenalineHud.Dispose();

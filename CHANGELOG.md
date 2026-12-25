@@ -1,6 +1,26 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.32 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.33 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.33 — 2026-12-26
+
+**中文**
+- 统一捕食者攻击、撤退、疲劳、饥饿和群体目标判定，降低连续扑咬，支持受击后的反击、脱战和救援中止。
+- 完善尸体处理。小型尸体可叼运，大型尸体以拖拽为主，移动过程中保持单次抓取，受阻或遇到危险时释放。首领可把猎物带回巢穴并喂养幼崽，进食会实际减少尸体重量并兼容原版和 Butchering 屠体。
+- 完善族群生态。巢穴、领地隔离、族群冲突、狼群围猎、季节迁徙、温度适应、DesirePaths 路径权重和区域种群自然补充共同工作。
+- 修复动物动作漂移、休息时移动、步频与速度不同步、寻路卡住、原地跑和狼群反复转向。原版狼保持原生移动和攻击任务，其他动物继续使用外挂兼容行为。
+- 增加火源威胁行为。手持火把、挥舞火把、地面火把、森林火灾、余烬、熔岩、沸水和危险高温区域会按物种、胆量、饥饿、群体优势和距离触发警戒、试探或避让。
+- 接入 Real Smoke 浓度。浓烟中的动物会寻找低烟路线。长期平静接触人类会逐渐降低对火光的恐惧，但不会降低对真实火灾和高温的回避。武器威胁会结合动作、朝向、武器类型和距离判断。
+- 管理员调试信息补充火源、浓烟、武器、避险、试探、族群、巢穴和迁徙状态。危险扫描采用共享预算、分批调度和缓存，减少大型动物群体的服务器开销。
+
+**English**
+- Unified predator attack, withdrawal, fatigue, hunger and pack-target checks to reduce repeated bites and support retaliation, disengagement and rescue interruption after damage.
+- Improved carcass handling. Small bodies can be carried, while large bodies are dragged by default. A single grip is kept during transport and released when blocked or threatened. Leaders can bring prey to dens and feed pups. Feeding reduces actual carcass weight and works with vanilla and Butchering carcasses.
+- Expanded group ecology with dens, separated territories, group conflicts, wolf hunts, seasonal migration, temperature suitability, DesirePaths weighting and regional wildlife replenishment.
+- Fixed animation drift, resting movement, mismatched stride speed, stalled navigation, running in place and repeated wolf turning. Vanilla adult wolves retain native movement and attack tasks. Other animals use compatible external behavior.
+- Added fire-threat behavior. Held torches, torch swings, placed torches, wildfires, embers, lava, boiling water and dangerous heat trigger warning, probing or avoidance according to species, courage, hunger, pack support and distance.
+- Connected animal behavior to Real Smoke concentration. Animals in dense smoke seek cleaner routes. Calm long-term contact with people gradually reduces fear of firelight, while real fire and heat remain dangerous. Weapon threat uses actions, facing, weapon type and distance.
+- Administrator diagnostics now include fire, smoke, weapons, evasion, probing, packs, dens and migration. Shared budgets, staggered scans and caches reduce server work around large herds.
 
 ## 1.0.32 — 2026-12-26
 

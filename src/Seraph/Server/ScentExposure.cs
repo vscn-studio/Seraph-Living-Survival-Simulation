@@ -41,7 +41,7 @@ internal sealed partial class ScentCoordinator
         return ClearPath(api.World.BlockAccessor, eye, new Vec3d(source.X, air.InternalY + .1, source.Z));
     }
 
-    internal static bool ClearPath(IBlockAccessor blocks, Vec3d eye, Vec3d end)
+    internal static bool ClearPath(IBlockAccessor blocks, Vec3d eye, Vec3d end, bool collision = false)
     {
         // Traverse each crossed voxel once, including vertical boundaries. Coordinates use InternalY.
         var p = eye.AsBlockPos;
@@ -66,7 +66,7 @@ internal sealed partial class ScentCoordinator
             else if (ty <= tz) { p.Y += Math.Sign(dy); ty += Step(dy); }
             else { p.Z += Math.Sign(dz); tz += Step(dz); }
             var b = blocks.GetBlock(p);
-            if (b.Id != 0 && (b.SideSolid[0] || b.SideSolid[1] || b.SideSolid[2]
+            if (b.Id != 0 && (collision && b.GetCollisionBoxes(blocks, p) is { Length: > 0 } || b.SideSolid[0] || b.SideSolid[1] || b.SideSolid[2]
                 || b.SideSolid[3] || b.SideSolid[4] || b.SideSolid[5])) return false;
         }
         return true;
