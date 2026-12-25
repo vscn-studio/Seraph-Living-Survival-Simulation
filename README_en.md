@@ -8,28 +8,26 @@
 
 Install the main package `vsslssmod-1.0.33.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.33.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
-When players first join after the update, the server automatically frees stomach space left occupied by absorbed alcohol or spoiled food. Undigested food and water stay intact. No command or respawn is needed.
-
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
 Install the optional `seraphstatushud-1.0.0.zip` (Seraph Status HUD) on the client to see status icons such as bleeding, drowsiness, dark adaptation and tea alertness in the upper right. The gauges, body diagram and character panel also work without it.
 
 ## Compatibility
 
-All mods below are optional. Interface tests on Vintage Story 1.22.7 cover Potter's Wheel 1227.0.8, Herbal Infusions 1.48.2, Herbal Medicinals 1.3.0 and the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Interface tests on Vintage Story 1.22.8 cover Potter's Wheel 1227.0.8, Herbal Infusions 1.48.2, Herbal Medicinals 1.3.0 and the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
 | QP Chisel Tools 1.17.9 | Planing | Each hand planer or mega pantograph stroke counts as one work action. |
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
 | Butchering 1.14.3 | Food, pollution and scent | Smoking on hooks preserves nutrition. Carcasses, offal, blood and marrow carry scent. Skinning on hooks, cutting on tables and native harvesting leave blood scent. |
-| Cottage Industry 1.4.1 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
+| Cottage Industry 1.4.3 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Potter's Wheel 1227.0.8 | Pottery | Only newly filled clay voxels count as light crafting. Mechanical power halves the cost per voxel. |
 | Herbal Infusions 1.32.4 / 1.34.0 / 1.48.2 | Herbal treatment | Horsetail tinctures modestly speed the recovery phase of wound infections. Horsetail poultices clean one contaminated Seraph wound and support its healing. Use the strong poultice in 1.48.2. Hover over healing rate to check the remaining duration. Non-alcoholic herbal teas temporarily reduce visual symptoms of drowsiness. |
 | Herbal Medicinals 1.3.0 | Medication | Requires Herbal Infusions 1.48.2. Pain follows relief and withdrawal. Medicinals handles healing and overdose damage once. In Immunity, hover over poisoning, withdrawal, dependence or tolerance entries to see the drug family and symptoms. Internal poisoning causes no open wounds. |
 | Rustic Cookery | Food-nutrition integration | Reads ingredient information from supported meal servings for the nutrition simulation. |
 | Real Smoke 2.0.0 | Smoke and gases | Reads smoke exposure and integrates chimney ventilation and gas transport. Test results apply only to the stable release. |
-| Smoke and Scent 2.3.2 | Firepit smoke | Prevents a second saturation penalty when Seraph accounts for firepit smoke. Other fume effects remain active. |
+| Smoke and Scent 2.3.2 | Firepit smoke | Connects firepit smoke exposure sampling with Seraph without double-counting. Seraph does not directly reduce satiety for smoke exposure. Other fume effects remain active. |
 | Komet | Performance-sampling integration | Optional diagnostics API with no effect on survival simulation. Version 2.0.0 in the compatibility catalogue is still marked untested. |
 | Player Status HUD | Unsupported alongside Seraph | Version 1.0.1 is marked unsupported in the compatibility catalogue. Seraph includes its own body-part diagram and native character-panel integration. |
 
@@ -105,7 +103,7 @@ The character panel shows “Syncing” while waiting for the first update. Duri
 
 ## Configuration
 
-Configuration paths are relative to the game data directory. Restart the server after manual edits. Invalid configuration is rejected and the original file is retained. Saves and configuration from older test builds are not migrated automatically.
+Configuration paths are relative to the game data directory. Restart the server after manual edits. Invalid configuration is rejected and the original file is retained. 
 
 | File | Purpose |
 | --- | --- |
@@ -137,4 +135,3 @@ Addon and compatibility-mod developers can use the [API v1 reference and example
 Authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2, and KitamuraEri.
 
 Project code is licensed under the [MIT License](LICENSE). Models, icons, audio, game-derived assets, and data sources are documented in [Asset Credits](ASSET-CREDITS.md) and [Third-Party Notices](THIRD-PARTY-NOTICES). Third-party assets retain their respective licenses and notices in distributed packages. This README is not included in the release package.
-- **Torches and wildlife** — A lit torch in either hand usually keeps wolves and hyenas at a wary distance. Hunger and nearby pack support can lead to cautious probing, while bears are less wary. Attacking with a lit torch in the main hand briefly strengthens the deterrent. Placed torches and filled holders are weaker. Animals weigh weapons, facing, movement, distance and individual courage before retreating or watching. Calm contact with people gradually reduces fear of firelight, but not avoidance of wildfires, lava, embers or dangerous heat. Dense Real Smoke makes animals seek a cleaner route.
