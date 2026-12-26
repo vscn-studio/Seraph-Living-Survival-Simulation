@@ -7,7 +7,9 @@ $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $pages = @(Get-ChildItem -LiteralPath (Join-Path $workspace 'assets/vsslssmod/config/handbook') -Filter '*.json' | Sort-Object Name | ForEach-Object {
     Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
 })
-if ($pages.Count -lt 22) { throw 'Missing handbook chapters.' }
+if ($pages.Count -lt 23 -or 'vsslssmod:wildlife' -cnotin $pages.pageCode) { throw 'Missing handbook chapters.' }
+$externalPages = @('flocks-birds', 'butcheringguide', 'butcheringinfo', 'foodshelvesguide',
+    'gamemechanicinfo-animalhusbandry', 'gamemechanicinfo-foodpreservation')
 $codes = @($pages.pageCode)
 if (@($codes | Sort-Object -Unique).Count -ne $pages.Count) { throw 'Duplicate handbook page code.' }
 foreach ($locale in @('en', 'zh-cn')) {
@@ -26,8 +28,19 @@ foreach ($locale in @('en', 'zh-cn')) {
         foreach ($node in $xml.SelectNodes('//*')) {
             if ($node.Name -notin @('root', 'strong', 'br', 'a')) { throw "Unsupported handbook markup: $($node.Name)" }
         }
-        $links = @($xml.SelectNodes('//a') | ForEach-Object { $_.GetAttribute('href').Replace('handbook://', '') })
-        foreach ($link in $links) { if ($link -cnotin $codes) { throw "Broken handbook link: $link" } }
+        $links = @($xml.SelectNodes('//a') | ForEach-Object {
+            $href = $_.GetAttribute('href')
+            if (-not $href.StartsWith('handbook://')) { throw "Invalid handbook URL: $href" }
+            $href.Substring('handbook://'.Length)
+        })
+        foreach ($link in $links) {
+            if ($link -cin $codes -or $link -cin $externalPages) { continue }
+            if ($link -cmatch '^(block|item)-vsslssmod:([a-z0-9-]+)$') {
+                $asset = Join-Path $workspace "assets/vsslssmod/$($Matches[1])types/$($Matches[2]).json"
+                if ((Get-Content -LiteralPath $asset -Raw | ConvertFrom-Json).code -ceq $Matches[2]) { continue }
+            }
+            throw "Broken handbook link: $link"
+        }
         if ($page.pageCode -eq 'vsslssmod:start' -and @($codes | Where-Object { $_ -ne 'vsslssmod:start' -and $_ -cnotin $links }).Count -gt 0) { throw 'Overview does not link every chapter.' }
         if ($page.pageCode -ne 'vsslssmod:start' -and 'vsslssmod:start' -cnotin $links) { throw 'Missing overview return link.' }
     }

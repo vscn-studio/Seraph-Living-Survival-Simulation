@@ -323,7 +323,8 @@ internal sealed partial class ScentCoordinator
                     || site.Visitor != 0 && site.Visitor != id)) continue;
                 if (response == ScentResponse.Aggressive && rescueArea.Count != 0 && rescueArea.Contains(s)) continue;
                 if (s.Kind == SourceKind.Trail && progress.Owner == s.Owner && progress.Created >= s.Created) continue;
-                var rank = Rank(s, pos, response, scavenger, wind.X, wind.Z, m.Appetite, m.Courage);
+                var liveHunter = s.Kind == SourceKind.LivePrey && Hunts(animal.Code?.Path, s.Owner);
+                var rank = Rank(s, pos, response, scavenger, wind.X, wind.Z, m.Appetite, m.Courage, liveHunter);
                 if (!double.IsFinite(rank)) continue;
                 if (s.Kind == SourceKind.Trail) rank -= Math.Min(.8, (hours - s.Created) * .2);
                 // Evaluate strength before spending the ray budget. Earlier cells and old

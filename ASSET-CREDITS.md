@@ -2,6 +2,14 @@
 
 Project code and project-created assets are copyright HansJack under the MIT License in LICENSE, except where stated below. Project MIT does not relicense third-party assets. Mod authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2 and KitamuraEri.
 
+## Wildlife food web illustrations
+
+- images/food-chain-zh-cn.svg and images/food-chain-en.svg are project-created diagrams. Their layouts, text, arrows and backgrounds are by HansJack and released under the project MIT License.
+- The embedded animal renders use the Vintage Story 1.22.8 game shapes and textures (Anego Studios), Flocks 0.22.3 assets (Dright), Primitive Survival 5.1.4 assets (SpearAndFang) and Equus: Wild Horses 2.0 1.0.6 (Shintharo12 and Freakyuser396). The animal renders include rasterized, posed, scaled and/or mirrored source models. Source shape and texture rights remain with their respective authors and are not relicensed under MIT.
+- Visible species include vanilla bear, deer, wolf, fox, raccoon, hyena, hare, gazelle, sheep, goat, pig, chicken, fish, panda and the installed Flocks and Primitive Survival species, plus the installed Equus horse.
+- No standalone Fancy Rat model is installed. The Flocks mouse illustrates the compatible small-rodent rule. The reference projects E:\vintagestory\Seraph Achievements and E:\vintagestory\Seraph Technology Tree informed the geometry and texture rendering approach.
+- Sources were read from the local Vintage Story 1.22.8 game installation and the installed mod archives. See each original project for its notices and terms before reusing its assets.
+
 ## Models
 
 - The charcoal odor absorber references the installed Vintage Story linen sack shape and both of its original textures. These assets remain the property of Anego Studios.

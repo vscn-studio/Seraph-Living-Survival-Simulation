@@ -228,8 +228,9 @@ internal sealed partial class ScentCoordinator
             var dx = point.X - animal.Pos.X;
             var dz = point.Z - animal.Pos.Z;
             var sprinting = flee || escape || hunter && !inspect && dx * dx + dz * dz > 64;
-            var baseSpeed = sprinting ? .042f : drag ? .012f : .02f;
-            expectedSpeed = sprinting ? 5.5 : 2.3;
+            var mobility = Math.Clamp(animal.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1), .25f, 1f);
+            var baseSpeed = (sprinting ? .042f : drag ? .012f : .02f) * mobility;
+            expectedSpeed = (sprinting ? 5.5 : drag ? 1.35 : 2.3) * mobility;
             running = true;
             var accepted = flee
                 ? path.Flee_Async(point, Math.Min(28, radius * 1.5f + 2), baseSpeed, Finish, NoPath, NoPath, 400)

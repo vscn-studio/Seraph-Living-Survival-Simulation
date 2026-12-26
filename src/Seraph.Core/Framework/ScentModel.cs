@@ -49,10 +49,10 @@ public static class ScentModel
     {
         if (string.IsNullOrWhiteSpace(code)) return FoodChainRole.None;
         var path = code[(code.IndexOf(':') + 1)..].ToLowerInvariant();
-        if (Has(path, "mouse", "rat", "vole", "squirrel", "rabbit", "hare", "pigeon", "mallard", "duck", "goose", "chicken", "quail", "pheasant", "fish", "crab", "frog"))
+        if (Has(path, "mouse", "rat", "vole", "shrew", "mole", "hamster", "gerbil", "guinea", "chipmunk", "jerboa", "muskrat", "nutria", "prairie-dog", "marmot", "squirrel", "rabbit", "hare", "pigeon", "mallard", "duck", "goose", "chicken", "quail", "pheasant", "fish", "crab", "frog"))
             return FoodChainRole.SmallPrey | FoodChainRole.Herbivore;
         if (Has(path, "deer", "elk", "moose", "gazelle", "sheep", "goat", "horse", "donkey", "mule", "bison", "buffalo", "cow", "yak", "camel", "alpaca", "llama", "tapir", "capybara", "kangaroo", "ostrich")) return FoodChainRole.Herbivore;
-        if (Has(path, "wolf", "cougar", "puma", "lynx", "bobcat", "lion", "tiger", "leopard", "jaguar", "cheetah", "hyena", "coyote", "jackal", "crocodile", "alligator", "snake")) return FoodChainRole.Predator;
+        if (Has(path, "wolf", "cougar", "puma", "lynx", "bobcat", "lion", "tiger", "leopard", "jaguar", "cheetah", "hyena", "coyote", "jackal", "crocodile", "alligator", "snake", "hawk", "falcon", "kestrel", "weasel", "stoat", "polecat")) return FoodChainRole.Predator;
         if (Has(path, "bear")) return FoodChainRole.Predator | FoodChainRole.Omnivore | FoodChainRole.Scavenger;
         if (Has(path, "fox", "badger", "raccoon", "boar", "pig", "hog", "skunk", "opossum", "wolverine", "marten", "mink", "crow", "raven", "vulture", "eagle", "owl", "gull", "monkey", "primate"))
             return FoodChainRole.Omnivore | FoodChainRole.Scavenger | (Has(path, "eagle", "owl") ? FoodChainRole.Predator : FoodChainRole.None);
@@ -81,7 +81,7 @@ public static class ScentModel
         if (IsJuvenile(predator)) return false;
         var h = (predator ?? "").ToLowerInvariant();
         var p = (prey ?? "").ToLowerInvariant();
-        if (h.Contains("eagle") || h.Contains("owl")) return target.HasFlag(FoodChainRole.SmallPrey);
+        if (h.Contains("eagle") || h.Contains("owl") || h.Contains("hawk") || h.Contains("falcon") || h.Contains("kestrel")) return target.HasFlag(FoodChainRole.SmallPrey);
         if (h.Contains("fox") || h.Contains("raccoon") || h.Contains("badger") || h.Contains("marten") || h.Contains("mink")) return target.HasFlag(FoodChainRole.SmallPrey);
         if (h.Contains("bear")) return true;
         if (p.Contains("rabbit") || p.Contains("hare") || p.Contains("mouse") || p.Contains("rat") || p.Contains("squirrel")
@@ -106,7 +106,7 @@ public static class ScentModel
         if (path.StartsWith("sheep-bighorn-") || path.StartsWith("sheep-mouflon-")) return ScentResponse.Avoid;
         // Modded open-country prey and small prey animals still react to nearby
         // carrion/fire, while retaining their own native flee and herd tasks.
-        if (Has(path, "mouse", "rat", "vole", "squirrel", "rabbit", "hare", "horse", "donkey", "mule", "goose", "duck", "mallard", "greylag", "crane", "heron", "quail", "pheasant", "frog"))
+        if (Has(path, "mouse", "rat", "vole", "shrew", "mole", "hamster", "gerbil", "guinea", "chipmunk", "jerboa", "muskrat", "nutria", "prairie-dog", "marmot", "squirrel", "rabbit", "hare", "horse", "donkey", "mule", "goose", "duck", "mallard", "greylag", "crane", "heron", "quail", "pheasant", "frog"))
             return ScentResponse.Avoid;
         if (Has(path, "wolf", "bear", "hyena", "cougar", "puma", "lynx", "bobcat", "lion", "tiger", "leopard", "jaguar", "coyote", "jackal")) return ScentResponse.Aggressive;
         if (Has(path, "boar")) return ScentResponse.Aggressive;

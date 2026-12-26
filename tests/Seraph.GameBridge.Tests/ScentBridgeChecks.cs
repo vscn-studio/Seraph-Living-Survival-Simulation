@@ -113,6 +113,10 @@ internal static class ScentBridgeChecks
         if (!ScentModel.FoodRole("game:wolf-eurasian-adult-male").HasFlag(FoodChainRole.Predator)
             || !ScentModel.FoodRole("game:deer-female").HasFlag(FoodChainRole.Herbivore)
             || !ScentModel.CanHunt("game:wolf-eurasian-adult-male", "game:rabbit-baby-female")
+            || !ScentModel.FoodRole("mod:fancy-rat").HasFlag(FoodChainRole.SmallPrey)
+            || !ScentModel.CanHunt("game:fox-red-adult-male", "mod:fancy-rat")
+            || !double.IsFinite(ScentCoordinator.Rank(new(5, 0, 0, 0, SourceKind.LivePrey, 18, Owner: "mod:fancy-rat", ItemId: 12),
+                new EntityPos(), ScentResponse.Curious, true, 0, 0, 1, .5, liveHunter: true))
             || ScentModel.CanHunt("game:wolf-eurasian-baby-male", "game:rabbit-baby-female")
             || ScentModel.ResponseForAnimal("game:boar-adult-male") != ScentResponse.Aggressive
             || ScentModel.AgeMobility("game:wolf-eurasian-baby-male") >= 1

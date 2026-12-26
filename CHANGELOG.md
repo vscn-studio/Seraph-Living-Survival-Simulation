@@ -1,6 +1,20 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.33 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.34 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.34 — 2026-12-26
+
+**中文**
+- 修正野生动物移动速度与步态不同步、动物移动漂移，以及叼取和拖行尸体时的位置偏移。
+- 完善食谱判定和小型猎物识别，补齐鼠类、花枝鼠、野兔、家禽、鱼蟹及不同年龄猎物的关系。
+- 补充中英文野生动物手册与教程，说明捕食、食腐、狼群围猎、尸体搬运、幼崽进食和管理员调试。
+- 重绘完整中英文食物网，采用原版与已安装模组的动物模型和纹理，按猎手类别标色并标明仅限幼体的目标。
+
+**English**
+- Fixed wildlife stride speed mismatches, movement drift, and carcass offsets during carrying and dragging.
+- Improved diet checks and small-prey recognition, including rodents, fancy rats, hares, poultry, fish, crabs and age-dependent prey.
+- Expanded the Chinese and English wildlife handbook and tutorial with hunting, scavenging, pack hunts, carcass transport, pup feeding and administrator debugging.
+- Rebuilt the Chinese and English food-web diagrams with vanilla and installed-mod animal models and textures. Arrow colors identify hunter groups, with dashed lines marking juvenile-only prey.
 
 ## 1.0.33 — 2026-12-26
 

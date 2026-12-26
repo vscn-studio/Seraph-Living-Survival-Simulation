@@ -182,7 +182,7 @@ internal sealed partial class ScentCoordinator
     }
 
     internal static double Rank(Source source, EntityPos pos, ScentResponse response, bool scavenger, double wx, double wz,
-        double appetite = 1, double courage = .5)
+        double appetite = 1, double courage = .5, bool liveHunter = false)
     {
         var distance = source.DistanceSquared(pos);
         // Timid prey can react up to 20% beyond the ordinary downwind limit.
@@ -190,7 +190,9 @@ internal sealed partial class ScentCoordinator
             return double.NegativeInfinity;
         var radius = DetectionRadius(source, pos, response, wx, wz, appetite, courage);
         if (radius <= 0 || distance > radius * radius) return double.NegativeInfinity;
-        var hunter = response == ScentResponse.Aggressive;
+        // Omnivores and raptors keep a curious response to humans, but still
+        // need to rank live prey that their diet explicitly permits.
+        var hunter = response == ScentResponse.Aggressive || liveHunter;
         if (appetite <= Full && response != ScentResponse.Avoid && source.Kind != SourceKind.Fire)
             return double.NegativeInfinity;
         var priority = source.Kind switch

@@ -290,6 +290,7 @@ try {
         'assets/vsslssmod/config/handbook/20-functions.json',
         'assets/vsslssmod/config/handbook/21-environment.json',
         'assets/vsslssmod/config/handbook/22-nutrition-recovery.json',
+        'assets/vsslssmod/config/handbook/23-wildlife.json',
         'assets/vsslssmod/blocktypes/drainpot.json',
         'assets/vsslssmod/blocktypes/filterpot.json',
         'assets/vsslssmod/blocktypes/watertreatment.json',

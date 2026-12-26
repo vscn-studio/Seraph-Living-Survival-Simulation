@@ -51,7 +51,9 @@ internal sealed class CarcassPose : IRenderer
             if (v.LengthSquared() is > .18f and < 4)
                 return Vector3.Transform(v, Matrix4x4.CreateRotationY(pos.Yaw + MathF.PI / 2));
         }
-        var yaw = pos.Yaw + pos.HeadYaw;
+        // Match the server anchor. Looking around must not move the carcass
+        // away from the animal's mouth.
+        var yaw = pos.Yaw;
         return new Vector3(MathF.Sin(yaw) * .94f, .72f, MathF.Cos(yaw) * .94f);
     }
 

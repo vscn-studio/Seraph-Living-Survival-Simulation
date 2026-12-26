@@ -140,8 +140,11 @@ internal sealed partial class ScentCoordinator
                 continue;
             }
             var p = wolf.Pos;
-            var yaw = p.Yaw + p.HeadYaw;
+            // Carrying follows the jaw/body axis. Head look offsets are a
+            // presentation detail and made the server position swing sideways.
+            var yaw = p.Yaw;
             var mouth = new Vec3d(p.X + Math.Sin(yaw) * .94, p.InternalY + .58, p.Z + Math.Cos(yaw) * .94);
+            if (body is EntityAgent) mouth.Y = p.InternalY + .40;
             if (!ClearPath(api.World.BlockAccessor, p.XYZ.Add(0, .6, 0), mouth, collision: true))
                 mouth.Set(p.X, p.InternalY + .5, p.Z);
             body.Pos.SetPos(mouth.X, mouth.Y, mouth.Z);

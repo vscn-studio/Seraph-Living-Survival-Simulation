@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.33** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.34** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.33.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.33.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.34.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.34.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -48,10 +48,22 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Smoke and ventilation** — Species, courage and hunger affect fire avoidance. Smoke warns after 30 seconds. Real Smoke supplies dose readings. Seal spoiled hides and tainted baths, wear a mask and keep flue intakes clear and outlets open to the sky. Smoke and irritants never directly drain satiety.
 - **Admin inspection** — In survival mode, use `/vsslssmod scentdebug on`, select `trails` or `animals` separately, or use `off` to close. Yellow marks trails, red blood, orange meat, pink traps, purple waste, blue fires and green irritants. Large amber squares mark dens. Aim at a marker to check wind and detection range. The wind label shows where scent travels. Stock weather usually supplies only the east-west X component. Weather mods can supply the north-south Z component. During migration you can check progress on the current leg, distance remaining and migration pressure. Overhead panels show each animal’s ID, activity, target, score, appetite, courage, pack, path and cooldown automatically.
 - **Survival fixtures** — Rope-bucket wells, hand pumps, wooden and copper bathtubs, water-treatment pots, chimneys, soap, compost, and stone-ring firepits. Copper bathtubs heat based on game time, heat-source temperature, and water volume.
-- **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Hover over Mobility to see which condition limits speed, how glycogen and other factors affect it, and which bonuses other mods provide. Scroll through illnesses and wounds in Immunity. Hover over an illness or symptom to trace its source. Food poisoning lists the infections involved and the food or water linked to each one. The 22-chapter in-game handbook provides details in English and Chinese.
+- **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Hover over Mobility to see which condition limits speed, how glycogen and other factors affect it, and which bonuses other mods provide. Scroll through illnesses and wounds in Immunity. Hover over an illness or symptom to trace its source. Food poisoning lists the infections involved and the food or water linked to each one. The English and Chinese in-game handbook covers gameplay tutorials, the food chain and all panel metrics.
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.
 
 The standard temperature range for drinking and bathing is -20 to 50°C. Cold drinks may cause stomach injury, water above 60°C causes heat injury, and burns should be cooled promptly with water between -5 and 26°C.
+
+## Wildlife and the food chain
+
+![Version 1.0.34 wildlife food web. Arrow colors identify hunter groups. Solid arrows show adult and young prey, and dashed arrows show young only](images/food-chain-en.svg)
+
+Foxes, raccoons, eagles and owls select small prey only. The code also supports badgers, martens and other raptors in this group. Bears can select prey from every group. Wolves, hyenas and omnivores such as boars, crows and gulls can select rodents, rabbits, hares, hens, deer, gazelles, sheep, goats and horse foals. They may select juveniles from other groups. Flocks mice and fancy rats count as small prey. Mallards, fish and crabs are also small prey. Greylag geese, herons and cranes are not marked as prey. Primitive Survival's black rat snake has rat in its entity code, so it follows the small-prey rules. The pictured animals are installed examples for each diet group.
+
+The diet lists eligible targets. It does not guarantee a chase or a kill. Wild status, adult hunters, hunger, fatigue, sight, terrain and native AI affect hunting. When a predator finds a carcass, it eats a nearby raw-meat portion before searching for other food. Pandas avoid carrion and fires. Wolf packs with pups need at least two adults for a coordinated hunt. Leaders carry light kills and drag heavier ones. Pups regain satiety after they reach the meal and eat.
+
+Base scent ranges are in blocks. Carcasses reach 60, offal 50, blood 45, raw meat 40, marrow 35, raw fish 30, rot 25 and compost 15. Wind can adjust a range from half its base to 1.5 times its base. Make a charcoal odor absorber from charcoal powder and an empty linen sack. Keep it in the same pack as raw meat to reduce the meat scent to 35% of its range. Cooked and cured meat has no raw-meat scent. The in-game H handbook page “Wildlife and the ecological food chain” covers controls, debugging, hunting and wolf packs.
+
+[查看中文版食物网](images/food-chain-zh-cn.svg)
 
 ## Sleep and comfort
 
@@ -82,7 +94,7 @@ In survival you can sleep day or night, even with zero sleep pressure, fatigue a
 | Defecate | `Shift + V` |
 | Cancel a care action | `/vsslssmod cancel` |
 
-Keys can be changed in the game settings. See handbook chapters 03, 05, 07, and 13 for washing, latrine, hand pump, and other operation requirements. To use a hand pump, keep both hands empty, aim at the handle, and hold the right mouse button. Place an open container under the spout to catch water.
+Keys can be changed in the game settings. Use the in-game H handbook for washing, latrine, hand-pump setup and recipes, and wildlife guidance. To use a hand pump, keep both hands empty, aim at the handle, and hold the right mouse button. Place an open container under the spout to catch water.
 
 The character panel shows “Syncing” while waiting for the first update. During a brief server stall, it keeps the last readings and shows their status on hover. After 30 seconds without an update it returns to “Syncing”. Pausing singleplayer keeps the readings visible. Disconnecting clears them.
 
