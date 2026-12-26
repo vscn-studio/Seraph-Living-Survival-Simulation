@@ -2,7 +2,7 @@
   "gameVersion": "1.22.7",
   "originalRightsHolder": "Anego Studios",
   "copyright": "Original Vintage Story model and texture rights remain with their owners.",
-  "license": "Project-generated 2D projections; underlying game model/skin rights remain with Anego Studios. Not relicensed as project MIT.",
+  "license": "Project-generated 2D projections; underlying game model/skin rights remain with Anego Studios. Third-party rights are unchanged.",
   "distribution": "Generated front outline and six picking masks only. No player 3D shapes or original skin atlas.",
   "sourceFiles": [
     {

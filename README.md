@@ -146,4 +146,4 @@ Seraph 可独立运行，不要求安装其他玩法模组。唯一必需依赖�
 
 作者：HansJack、ch4Ver、buzidao9、Zhiketangjiang2、KitamuraEri。
 
-项目代码采用 [MIT 许可证](LICENSE)。模型、图标、音效、游戏衍生素材和数据来源见[素材声明](ASSET-CREDITS.md)与[第三方许可](THIRD-PARTY-NOTICES)。第三方素材遵循各自授权，发行包保留版权声明。README 不包含在发行包内。
+项目自有代码版权归 HansJack 所有，保留所有权利，禁止再次分发。模型、图标、音效、游戏衍生素材和数据来源见[素材声明](ASSET-CREDITS.md)与[第三方许可](THIRD-PARTY-NOTICES)。第三方素材遵循各自授权，README 不包含在发行包内。

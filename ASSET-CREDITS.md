@@ -1,10 +1,10 @@
 # Asset Credits and Licensing
 
-Project code and project-created assets are copyright HansJack under the MIT License in LICENSE, except where stated below. Project MIT does not relicense third-party assets. Mod authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2 and KitamuraEri.
+Project code and project-created assets are copyright HansJack, except where stated below. They may not be redistributed without prior written permission. Third-party assets remain subject to their original rights and licenses. Mod authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2 and KitamuraEri.
 
 ## Wildlife food web illustrations
 
-- images/food-chain-zh-cn.svg and images/food-chain-en.svg are project-created diagrams. Their layouts, text, arrows and backgrounds are by HansJack and released under the project MIT License.
+- images/food-chain-zh-cn.svg and images/food-chain-en.svg are project-created diagrams. Their layouts, text, arrows and backgrounds are by HansJack and may not be redistributed without prior written permission.
 - The embedded animal renders use the Vintage Story 1.22.8 game shapes and textures (Anego Studios), Flocks 0.22.3 assets (Dright), Primitive Survival 5.1.4 assets (SpearAndFang) and Equus: Wild Horses 2.0 1.0.6 (Shintharo12 and Freakyuser396). The animal renders include rasterized, posed, scaled and/or mirrored source models. Source shape and texture rights remain with their respective authors and are not relicensed under MIT.
 - Visible species include vanilla bear, deer, wolf, fox, raccoon, hyena, hare, gazelle, sheep, goat, pig, chicken, fish, panda and the installed Flocks and Primitive Survival species, plus the installed Equus horse.
 - No standalone Fancy Rat model is installed. The Flocks mouse illustrates the compatible small-rodent rule. The reference projects E:\vintagestory\Seraph Achievements and E:\vintagestory\Seraph Technology Tree informed the geometry and texture rendering approach.
@@ -29,7 +29,7 @@ assets/vsslssmod/textures/gui/body-player contains a generated front outline and
 
 ## Heartbeat
 
-assets/vsslssmod/sounds/body/heartbeat.ogg is a trimmed, faded mono excerpt of the supplied recording by Jurij (soundreality) from Pixabay. This audio is not covered by the project MIT license.
+assets/vsslssmod/sounds/body/heartbeat.ogg is a trimmed, faded mono excerpt of the supplied recording by Jurij (soundreality) from Pixabay. This audio remains subject to its source recording's terms and is not owned by HansJack.
 
 Author: https://pixabay.com/users/soundreality-31074404/
 Original attribution: https://pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=137135

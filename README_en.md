@@ -146,4 +146,4 @@ Addon and compatibility-mod developers can use the [API v1 reference and example
 
 Authors: HansJack, ch4Ver, buzidao9, Zhiketangjiang2, and KitamuraEri.
 
-Project code is licensed under the [MIT License](LICENSE). Models, icons, audio, game-derived assets, and data sources are documented in [Asset Credits](ASSET-CREDITS.md) and [Third-Party Notices](THIRD-PARTY-NOTICES). Third-party assets retain their respective licenses and notices in distributed packages. This README is not included in the release package.
+Copyright (c) 2026 HansJack. All rights reserved. The project's original code may not be redistributed without prior written permission. Models, icons, audio, game-derived assets, and data sources are documented in [Asset Credits](ASSET-CREDITS.md) and [Third-Party Notices](THIRD-PARTY-NOTICES). Third-party assets retain their respective licenses and notices. This README is not included in the release package.

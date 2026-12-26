@@ -12,7 +12,7 @@ filterpot-inventory.json. The watertreatment block also uses filterpot.
 
 The respective authors authorize use of these models in this mod, as
 confirmed by the project maintainer on 2026-11-08. Copyright remains with
-the authors. The project's MIT license does not relicense these models
+the authors. The project notice does not relicense these models
 or grant permission to reuse them in other projects. Contact the authors
 for uses outside this mod. Native game textures referenced by asset code
 remain the property of their respective rights holders.
@@ -28,6 +28,6 @@ Simulation, as confirmed by the project maintainer on 2026-11-21.
 Runtime geometry: assets/vsslssmod/shapes/block/stonefirepit.json and
 stonefirepit-ring.json. Texture aliases were resolved to native game assets;
 the ring-only variant retains the source surround for native firepit rendering.
-This supplied artwork is excluded from the project MIT grant; no broader
+This supplied artwork remains subject to its author's rights; no broader
 permission to reuse it is asserted. Native firepit geometry, settings and
 textures remain Anego Studios material and are not relicensed by this project.
