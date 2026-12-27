@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.36** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.37** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.36.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.36.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.37.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.37.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -56,7 +56,7 @@ The standard temperature range for drinking and bathing is -20 to 50°C. Cold dr
 
 ## Wildlife and the food chain
 
-![Version 1.0.36 wildlife food web. Arrow colors identify hunter groups. Solid arrows show adult and young prey, and dashed arrows show young only](images/food-chain-en.svg)
+![Wildlife food web. Arrow colors identify hunter groups. Solid arrows show adult and young prey, and dashed arrows show young only](images/food-chain-en.svg)
 
 Foxes, raccoons, eagles and owls select small prey only. The code also supports badgers, martens and other raptors in this group. Bears can select prey from every group. Wolves, hyenas and omnivores such as boars, crows and gulls can select rodents, rabbits, hares, hens, deer, gazelles, sheep, goats and horse foals. They may select juveniles from other groups. Flocks mice and fancy rats count as small prey. Mallards, fish and crabs are also small prey. Greylag geese, herons and cranes are not marked as prey. Primitive Survival's black rat snake has rat in its entity code, so it follows the small-prey rules. The pictured animals are installed examples for each diet group.
 
@@ -94,8 +94,13 @@ In survival you can sleep day or night, even with zero sleep pressure, fatigue a
 | Apply pressure to stop bleeding | Hold `P` |
 | Lie down to sleep or get up | `K` |
 | Rest seated without sleeping | Sit with `G`, then press `K` |
-| Defecate | `Shift + V` |
+| Defecate | Press `Shift + V` on a latrine or on the ground, or `Shift + Right Mouse Button` on a latrine |
+| Scoop manure | Hold `Ctrl` and left-click manure with a shovel. Left-click a container to load it or another block to unload it. |
 | Cancel a care action | `/vsslssmod cancel` |
+
+Place an unsealed wooden barrel directly below a latrine within 16 blocks to collect slurry. Leave only air in between. Without a barrel, manure piles up on dry ground below. If the latrine sits directly on the floor, pick up the manure at the opening. With [Natural Fertilizer](https://mods.vintagestory.at/naturalfertilizer), droppings from animals standing on the latrine follow the same route.
+
+To carry manure, hold `Ctrl` and left-click it with a shovel. Left-click a container to put the load inside. Any excess drops beside the container. Left-click the ground or another block to unload it. The shovel saves the manure and its item attributes.
 
 Keys can be changed in the game settings. Use the in-game H handbook for washing, latrine, hand-pump setup and recipes, and wildlife guidance. To use a hand pump, keep both hands empty, aim at the handle, and hold the right mouse button. Place an open container under the spout to catch water.
 

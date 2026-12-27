@@ -282,7 +282,7 @@ Check("Clinical wound care and pathogen phases survive restart", () =>
     var restored = ShadowSaveCodec.Decode(ShadowSaveCodec.Encode(save with { Framework = frame }), save.WorldId, save.PlayerUid);
     Require(restored.Success && restored.Save!.Framework!.Dirtiness == .7);
     Require(JsonSerializer.Serialize(restored.Save!.Framework!.Wounds) == JsonSerializer.Serialize(frame.Wounds)
-        && restored.Save.Framework.Diseases.SequenceEqual(frame.Diseases));
+        && JsonSerializer.Serialize(restored.Save.Framework.Diseases) == JsonSerializer.Serialize(frame.Diseases));
 });
 Check("Clinical config rejects nonfinite rates and animal mods do not own player bleeding", () =>
 {

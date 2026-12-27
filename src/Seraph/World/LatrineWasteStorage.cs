@@ -22,8 +22,11 @@ internal sealed class LatrineWasteStorage(BlockPos origin, BlockPos pos, BlockEn
 
     internal static LatrineWasteStorage? Read(IWorldAccessor world, BlockPos latrinePos)
     {
-        var pos = FindBarrel(world, latrinePos);
-        if (pos is null) return null;
+        return FindBottom(world, latrinePos) is { } pos ? ReadAt(world, latrinePos, pos) : null;
+    }
+
+    internal static LatrineWasteStorage? ReadAt(IWorldAccessor world, BlockPos latrinePos, BlockPos pos)
+    {
         if (world.BlockAccessor.GetBlock(pos) is not BlockBarrel { Code.Domain: "game" }
             || world.BlockAccessor.GetBlockEntity(pos) is not BlockEntityBarrel { Sealed: false } barrel
             || barrel.Inventory.Count != 2 || barrel.CapacityLitres is <= 0 or > 10000) return null;
@@ -41,22 +44,21 @@ internal sealed class LatrineWasteStorage(BlockPos origin, BlockPos pos, BlockEn
         return storage.Quantity <= storage.Capacity ? storage : null;
     }
 
-    private static BlockPos? FindBarrel(IWorldAccessor world, BlockPos origin)
+    internal static BlockPos? FindBottom(IWorldAccessor world, BlockPos origin)
     {
         for (var depth = 1; depth <= 16 && origin.Y - depth >= 0; depth++)
         {
             var candidate = origin.AddCopy(0, -depth, 0);
             if (world.BlockAccessor.GetChunkAtBlockPos(candidate) is null) return null;
-            var block = world.BlockAccessor.GetBlock(candidate);
-            if (block is BlockBarrel { Code.Domain: "game" }) return candidate;
-            if (block.Id != 0 || world.BlockAccessor.GetBlock(candidate, BlockLayersAccess.Fluid).Id != 0) return null;
+            if (world.BlockAccessor.GetBlock(candidate, BlockLayersAccess.Fluid).Id != 0) return null;
+            if (world.BlockAccessor.GetBlock(candidate, BlockLayersAccess.Solid).Id != 0) return candidate;
         }
         return null;
     }
 
     internal bool Matches(IWorldAccessor world)
     {
-        if (FindBarrel(world, origin)?.Equals(pos) != true
+        if (FindBottom(world, origin)?.Equals(pos) != true
             || !ReferenceEquals(world.BlockAccessor.GetBlockEntity(pos), barrel) || barrel.Sealed
             || world.BlockAccessor.GetBlock(pos) is not BlockBarrel { Code.Domain: "game" }) return false;
         return Unchanged(barrel.Inventory[0].Itemstack, solid) && Unchanged(barrel.Inventory[1].Itemstack, liquid);

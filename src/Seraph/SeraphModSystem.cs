@@ -22,6 +22,8 @@ public sealed partial class SeraphModSystem : ModSystem
     private World.SleepHooks? sleepHooks;
     private NativeFoodBridge? foodBridge;
     private NativeSanitationBridge? sanitationBridge;
+    private NaturalFertilizerLatrines? animalLatrines;
+    private ManureShovelCompatibility? manureShovel;
     private World.NativeCropPollution? cropPollution;
     private World.PollutionChangeBridge? pollutionChanges;
     private World.PathogenStackMerging? pathogenStackMerging;
@@ -46,6 +48,7 @@ public sealed partial class SeraphModSystem : ModSystem
     public override void Start(ICoreAPI api)
     {
         coreApi = api;
+        manureShovel = new(api);
         sleepHooks = new();
         apiThread = Environment.CurrentManagedThreadId;
         LocalizedText.Logger = api.Logger;
@@ -126,6 +129,7 @@ public sealed partial class SeraphModSystem : ModSystem
         calendarBridge = new(server);
         foodBridge = new(api);
         sanitationBridge = new(server);
+        animalLatrines = new(api);
         cropPollution = new();
         pollutionChanges = new();
         bandageBridge = new();
@@ -153,6 +157,8 @@ public sealed partial class SeraphModSystem : ModSystem
         sleepHooks?.Dispose();
         foodBridge?.Dispose();
         sanitationBridge?.Dispose();
+        animalLatrines?.Dispose();
+        manureShovel?.Dispose();
         cropPollution?.Dispose();
         pollutionChanges?.Dispose();
         pathogenStackMerging?.Dispose();

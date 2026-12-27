@@ -52,6 +52,7 @@ internal static class LatrineChecks
             return method.Name switch
             {
                 "GetChunkAtBlockPos" => chunk,
+                "GetBlock" when args!.Length > 1 && Equals(args[1], BlockLayersAccess.Fluid) => new Block { BlockId = 0 },
                 "GetBlock" => ((BlockPos)args![0]!).Y == latrinePos.Y - airGap - 1 ? currentBlock
                     : new Block { BlockId = obstructed ? 99 : 0 }, "GetBlockEntity" => barrel,
                 "MarkBlockEntityDirty" => Dirty(), "MarkBlockDirty" => null,
@@ -122,7 +123,15 @@ internal static class LatrineChecks
             slot.Itemstack = null;
         }
         var storage = Read() ?? throw new Exception("Empty barrel rejected.");
-        Add(storage, 3);
+        var outletType = typeof(BlockLatrine).Assembly.GetType("Seraph.World.LatrineOutlet", true)!;
+        var resolveOutlet = outletType.GetMethod("Resolve", hidden)!;
+        var output = resolveOutlet.Invoke(null, [world, latrinePos, null])!;
+        var addThroughOutlet = outletType.GetMethod("TryAdd", hidden)!;
+        Require((int)outletType.GetProperty("AvailablePortions", hidden)!.GetValue(output)! == 50
+            && (bool)outletType.GetMethod("Matches", hidden)!.Invoke(output, [world])!,
+            "Latrine outlet did not resolve or validate the barrel beneath its opening.");
+        Require((bool)addThroughOutlet.Invoke(output, [world, 3, null, 3000d])!,
+            "Latrine outlet failed to deliver manure to its barrel.");
         Require(barrel.Inventory[0].Empty && barrel.Inventory[1].Itemstack?.Item == localSlurry && barrel.Inventory[1].StackSize == 300
             && dirtyCount > 0 && barrel.Inventory.DirtySlots.Contains(1), "Three 1 kg portions did not produce 3 L of liquid slurry.");
         RejectAdd(storage, 3);
@@ -283,7 +292,7 @@ internal static class LatrineChecks
         Require(animations.Count == 0, "Lifecycle cleanup retained the squat or failed when called twice.");
         var pendingSeatType = coordinator.GetNestedType("PendingLatrineDefecation", BindingFlags.NonPublic)!;
         var pendingSeat = Activator.CreateInstance(pendingSeatType, hidden | BindingFlags.Public, null,
-            [0d, 3d, 1000d, 1, true, 0d, 0d, 0d, 0L, 0, latrinePos, seat, Read()], null)!;
+            [0d, 3d, 1000d, 1, true, 0d, 0d, 0d, 0L, 0, latrinePos, seat, LatrineOutlet.Resolve(world, latrinePos, null)], null)!;
         var seatedAction = sessionType.GetProperty("LatrineDefecation")!;
         var cancelSeat = coordinator.GetMethod("CancelLatrineDefecation", hidden)!;
         update.Invoke(null, [session]);

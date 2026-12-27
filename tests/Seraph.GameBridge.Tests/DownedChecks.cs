@@ -98,6 +98,9 @@ internal static class DownedChecks
             && ReferenceEquals(Frame().Wounds, wounds), "Rescue reset wounds or failed the per-region 20% floor.");
         var rescued = Frame();
         Require(!(bool)rescue.Invoke(null, [entity, entity])! && Frame() == rescued, "Rescue was awarded twice.");
+        mod.GetType("Seraph.Server.NativePhysiologyBridge", true)!.GetMethod("AfterPlayerRevive", all)!
+            .Invoke(null, [entity]);
+        Require(Frame() == rescued, "Engine revival hook reset injuries during a Downed rescue.");
         Set(Frame() with { Vitals = Frame().Vitals.Change(-100) });
         server.GetType().GetMethod("CheckOwnDeath", all)!.Invoke(server, [entity]);
         Require(!entity.Alive && !Frame().Downed.Active, "Native Downed cooldown was bypassed.");

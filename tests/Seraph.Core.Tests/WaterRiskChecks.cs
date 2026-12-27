@@ -6,12 +6,16 @@ internal static class WaterRiskChecks
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
     private static double Weekly(string source, double immunity = 1, double memory = 0)
     {
+        var water = SurfaceWater.Apply(new() { VolumeL = 1 }, source, new());
+        return Weekly(water.EntericHazardPerL, immunity, memory);
+    }
+    private static double Weekly(double concentration, double immunity = 1, double memory = 0)
+    {
         var kernel = new FrameworkKernel();
         var state = FrameworkState.Create("weekly-water") with { ImmuneReserve = immunity,
             InfectionThresholdHistory = new Dictionary<string,double> { ["water-enteric"] = 100 },
             ImmuneMemory = memory > 0 ? new Dictionary<string,double> { ["water-enteric"] = memory } : PathogenLoads.Empty };
-        var water = SurfaceWater.Apply(new() { VolumeL = 1 }, source, new());
-        var incoming = new Dictionary<string,double> { ["water-enteric"] = ExposureBarriers.ContactUnits(water.EntericHazardPerL, .25) };
+        var incoming = new Dictionary<string,double> { ["water-enteric"] = ExposureBarriers.ContactUnits(concentration, .25) };
         var peak = 0d;
         // Eight 250 mL drinks, three game hours apart, for seven days. Real kernels
         // clear the route bucket and exposed hazard between every drink.
@@ -34,8 +38,12 @@ internal static class WaterRiskChecks
     {
         var pond = Weekly("pond");
         var spring = Weekly("spring");
+        var protectedWell = Weekly("protectedwell");
+        var reportedLowLoad = Weekly(.01);
         Check(pond is >= .05 and <= .15, $"Seven-day pond risk outside target: {pond:P2}");
         Check(spring is > 0 and < .01, $"Seven-day spring risk outside target: {spring:P2}");
+        Check(protectedWell < .005 && reportedLowLoad < .01,
+            $"Low-load protected groundwater became a high-probability weekly infection source: well {protectedWell:P2}, displayed .01/L {reportedLowLoad:P2}");
         var single = FrameworkState.Create("single-water") with {
             InfectionThresholdHistory = new Dictionary<string,double> { ["water-enteric"] = 100 } };
         single = ExposureBarriers.Add(new(), single, ExposureRoute.Ingestion,
@@ -52,7 +60,7 @@ internal static class WaterRiskChecks
         Check(clean.Diseases.Length == 0, "Boiled muddy water invented exposure.");
         Check(SurfaceWater.TurbidityHazard(1) == .03 && SurfaceWater.TurbidityHazard(0) == 0,
             "Extra turbidity does not have a bounded, generic effect.");
-        Console.WriteLine($"INFO 2 L/day for 7 days: pond {pond:P2}, spring {spring:P2}; one 250 mL pond drink {singleRisk:P2}");
+        Console.WriteLine($"INFO 2 L/day for 7 days: pond {pond:P2}, spring {spring:P2}, protected well {protectedWell:P2}, .01/L {reportedLowLoad:P2}; one 250 mL pond drink {singleRisk:P2}");
     }
     internal static void PondTransport()
     {

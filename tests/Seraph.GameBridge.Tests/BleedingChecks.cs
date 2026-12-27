@@ -56,33 +56,51 @@ internal static class BleedingChecks
         if (bandageOnly)
         {
             typeof(Entity).GetProperty("Properties")!.SetValue(entity, new EntityProperties { Server = new EntityServerProperties([], new()) });
+            var physiology = mod.GetType("Seraph.Server.NativePhysiologyBridge", true)!;
+            using var native = (IDisposable)Activator.CreateInstance(physiology, nonPublic: true)!;
             var life = sessionType.GetProperty("LifeGeneration")!;
             var state = sessionType.GetProperty("Framework")!;
             var observe = serverType.GetMethod("ObserveLife", flags)!;
             var coordinator = (Seraph.Server.ServerCoordinator)server;
+            var engineDeath = physiology.GetMethod("AfterPlayerDeath", flags)!;
+            var engineRevive = physiology.GetMethod("AfterPlayerRevive", flags)!;
+            var harmony = Assembly.Load("0Harmony").GetType("HarmonyLib.Harmony")!;
+            var getPatchInfo = harmony.GetMethod("GetPatchInfo")!;
+            foreach (var methodName in new[] { "Die", "Revive" })
+            {
+                var target = typeof(EntityPlayer).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                    .Single(method => method.Name == methodName);
+                var info = getPatchInfo.Invoke(null, [target]);
+                var owners = info is null ? [] : (IEnumerable<string>)info.GetType().GetProperty("Owners")!.GetValue(info)!;
+                if (!owners.Contains("vsslssmod.physiology"))
+                    throw new Exception($"EntityPlayer.{methodName} lifecycle hook was not installed.");
+            }
             var initial = (long)life.GetValue(session)!;
             state.SetValue(session, frame with { Vitals = frame.Vitals.Change(-90), Stamina = .05 });
             entity.Alive = false;
-            observe.Invoke(server, [session]); // missed PlayerDeath
+            engineDeath.Invoke(null, [entity, EnumDespawnReason.Death]); // self-kill can bypass PlayerDeath
             serverType.GetMethod("OnRespawn", flags)!.Invoke(server, [player]);
             observe.Invoke(server, [session]);
             if ((long)life.GetValue(session)! != initial || ((FrameworkState)state.GetValue(session)!).Wounds.Length == 0)
                 throw new Exception("Teleport/loading granted a new life before revival.");
             entity.Alive = true;
-            coordinator.ConfirmEngineRevival(entity);
+            engineRevive.Invoke(null, [entity]);
             var revive = new DamageSource { Type = EnumDamageType.Heal, Source = EnumDamageSource.Revive };
             coordinator.ChangeOwnHealth(entity, 15, revive);
             observe.Invoke(server, [session]);
             var reset = (FrameworkState)state.GetValue(session)!;
             if ((long)life.GetValue(session)! != initial + 1 || reset.Wounds.Length != 0 || reset.Stamina != 1
                 || reset.Vitals.Health != reset.Vitals.EffectiveMaximum || reset.Constitution != frame.Constitution)
-                throw new Exception("Native revive HP or previous injuries leaked into the new life.");
+                throw new Exception("EntityPlayer.Revive did not clear the self-kill body's injuries.");
+            engineRevive.Invoke(null, [entity]);
+            if ((long)life.GetValue(session)! != initial + 1)
+                throw new Exception("Duplicate engine revive reset the life more than once.");
             entity.Alive = false;
             observe.Invoke(server, [session]);
             entity.Alive = true;
             observe.Invoke(server, [session]); // both callbacks missed
             if ((long)life.GetValue(session)! != initial + 2) throw new Exception("Unobserved respawn event lost a life.");
-            Console.WriteLine("PASS respawn, missed events, full regional health after absolute revive HP, one reset per life");
+            Console.WriteLine("PASS engine death/revive hooks, missed events, full regional health after self-kill, one reset per life");
             state.SetValue(session, frame);
             NativeCareChecks.Run(mod, server, session, entity, player);
             serverType.GetMethod("AttachObserver", flags)!.Invoke(server, [session]);

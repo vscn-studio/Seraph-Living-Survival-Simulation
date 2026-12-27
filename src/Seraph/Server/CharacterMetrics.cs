@@ -287,8 +287,8 @@ internal sealed partial class ServerCoordinator
             .. frame.Diseases.Select(d => Metric("disease-" + d.Pathogen,
                 text: L(s.Player, "disease-row", L(s.Player, "effect-" + d.Pathogen),
                     L(s.Player, "disease-phase-" + d.Phase.ToString().ToLowerInvariant()), Treatments.Burden(frame, d) * 100),
-                detail: !details ? "" : L(s.Player, d.Phase == DiseasePhase.Exposed ? "disease-source-recent" : "disease-source",
-                    ExposureDescription(s.Player, d.Pathogen, d.Source)) + "\n" + DescribeDisease(s, d)))
+                detail: !details ? "" : L(s.Player, d.Phase == DiseasePhase.Exposed ? "disease-exposure-recent" : "disease-exposure-recorded",
+                    ExposureSummary(s.Player, d)) + "\n" + DescribeDisease(s, d)))
         ];
     }
 

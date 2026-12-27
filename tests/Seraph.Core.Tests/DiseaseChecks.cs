@@ -55,7 +55,25 @@ internal static class DiseaseChecks
             "Pre-infection record lost the latest contact.");
         var infected = kernel.Expose(recent, agent, 10, 1, "food/game:item-redmeat-raw").State;
         infected = JsonSerializer.Deserialize<FrameworkState>(JsonSerializer.Serialize(infected))!;
-        Check(infected.Diseases.Single().Phase == DiseasePhase.Incubating, "Expected an established infection.");
+        Check(infected.Diseases.Single().Phase == DiseasePhase.Incubating
+            && infected.Diseases.Single().SourceHazards.Keys.ToHashSet().SetEquals([
+                "water/pond", "water/lake", "food/game:item-redmeat-raw"]),
+            "Established infection lost its mixed exposure history.");
+        var crowded = FrameworkState.Create("many-exposure-sources") with {
+            InfectionThresholdHistory = new Dictionary<string, double> { ["water-enteric"] = 100 } };
+        for (var i = 0; i < 12; i++)
+            crowded = kernel.Expose(crowded, Pathogens.Definitions["water-enteric"], 1, 1, "source-" + i).State;
+        Check(crowded.Diseases.Single().SourceHazards.Count == 8
+            && crowded.Diseases.Single().SourceHazards.ContainsKey("multiple-exposures")
+            && Math.Abs(crowded.Diseases.Single().SourceHazards.Values.Sum() - crowded.Diseases.Single().CumulativeHazard) < 1e-8,
+            "Exposure history exceeded its bound or dropped dose contributions.");
+        var decaying = kernel.Expose(FrameworkState.Create("decaying-exposure") with {
+            InfectionThresholdHistory = new Dictionary<string, double> { ["water-enteric"] = 100 } },
+            Pathogens.Definitions["water-enteric"], 1, 1, "water/protectedwell").State;
+        var beforeDecay = decaying.Diseases.Single().SourceHazards["water/protectedwell"];
+        decaying = kernel.ProgressDiseases(decaying, Pathogens.Definitions, 8).State;
+        Check(decaying.Diseases.Single().SourceHazards["water/protectedwell"] < beforeDecay,
+            "Recorded exposure contribution did not decay with its infection hazard.");
         foreach (var phase in new[] { DiseasePhase.Incubating, DiseasePhase.Symptomatic, DiseasePhase.Recovering })
         {
             var later = infected with { Diseases = [infected.Diseases.Single() with { Phase = phase, SecondsSinceExposure = 8 }] };

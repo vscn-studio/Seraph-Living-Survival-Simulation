@@ -1,6 +1,20 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.36 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.37 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.37 — 2026-12-27
+
+**中文**
+- 旱厕支持 `Shift+V` 排便，粪便可落入下方敞口木桶或堆在地面；安装 [Natural Fertilizer](https://mods.vintagestory.at/naturalfertilizer) 后，动物在厕板上排泄也会落入木桶或地面。
+- 手持铲子按住 `Ctrl` 并左键可铲起地面粪便。左键点容器可装入，点其他位置可倒出；操作保留粪便属性和病原记录，并遵守领地及加固权限。
+- 修复 `/self kill` 和 Downed 自刎后重生仍保留伤势的问题；倒地获救时继续保留已有伤势。
+- 饮水风险按当前单次饮用量显示。感染信息列出累计暴露途径，不再把最后一次饮水或进食显示为已确认病因；肠胃感染症状名称不再暗示感染只来自食物。
+
+**English**
+- Latrines support `Shift+V` defecation. Manure can fall into an open barrel below or collect on the ground. With [Natural Fertilizer](https://mods.vintagestory.at/naturalfertilizer), animal droppings on a latrine also fall into the barrel or onto the ground.
+- Hold `Ctrl` and left-click ground manure with a shovel to load it. Left-click a container to transfer the load or another location to unload it. Operations preserve manure properties and pathogen records while respecting claims and reinforcement locks.
+- Fixed injuries persisting after respawn from `/self kill` or Downed self-execution. Rescued Downed players retain their existing injuries.
+- Water-risk tooltips reflect the current serving size. Infection details list accumulated exposure routes without presenting the latest drink or meal as a confirmed cause. The gastrointestinal symptom label no longer implies a food-only source.
 
 ## 1.0.36 — 2026-12-27
 

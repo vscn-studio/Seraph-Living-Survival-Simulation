@@ -38,9 +38,14 @@ internal sealed partial class ServerCoordinator
         }
         var key = source switch
         {
+            "unattributed-exposure" => "unattributed-exposure",
+            "multiple-exposures" => "multiple-exposures",
             "food" => "ingested-food",
             "spoiled" => "spoiled-food",
             "verified-ingestion" => "ingestion",
+            "barrier-capacity-loss-ingestion" => "barrier-ingestion",
+            "barrier-capacity-loss-airborne" => "barrier-airborne",
+            "barrier-capacity-loss-skin" => "barrier-skin",
             "contaminated-wound" or "animal-bite" or "insect-bite" or "washing-water-contact"
                 or "nearby-respiratory-carrier" or "barrier-capacity-loss" => source,
             _ when source == "environment-" + pathogen => Pathogens.Airborne(pathogen) ? "air" : "skin",
@@ -50,10 +55,19 @@ internal sealed partial class ServerCoordinator
         return L(player, "disease-source-" + key);
     }
 
+    private static string ExposureSummary(IServerPlayer player, DiseaseState disease)
+    {
+        if (disease.SourceHazards.Count == 0) return ExposureDescription(player, disease.Pathogen, disease.Source);
+        var sources = disease.SourceHazards.OrderByDescending(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).ToArray();
+        var records = sources.Take(3).Select(p => ExposureDescription(player, disease.Pathogen, p.Key)).ToArray();
+        return string.Join("；", records) + (sources.Length > records.Length
+            ? L(player, "disease-source-additional", sources.Length - records.Length) : "");
+    }
+
     private static string SyndromeSource(Session s, FrameworkState frame, string id)
     {
-        string Cause(string pathogen, string source) => L(s.Player, "disease-source-cause",
-            L(s.Player, "effect-" + pathogen), ExposureDescription(s.Player, pathogen, source));
+        string Cause(string pathogen, string exposure) => L(s.Player, "disease-source-cause",
+            L(s.Player, "effect-" + pathogen), exposure);
 
         var kit = id switch
         {
@@ -64,9 +78,9 @@ internal sealed partial class ServerCoordinator
         };
         if (kit != SymptomKit.None)
             return string.Join("\n", frame.Diseases.Where(d => DiseaseSyndromes.Kit(d.Pathogen) == kit
-                && Treatments.Burden(frame, d) > 0).Select(d => Cause(d.Pathogen, d.Source)));
+                && Treatments.Burden(frame, d) > 0).Select(d => Cause(d.Pathogen, ExposureSummary(s.Player, d))));
         if (id == "sepsis" && frame.Syndromes.SepsisOrigin is { } origin)
-            return Cause(origin.Pathogen, origin.Source);
+            return Cause(origin.Pathogen, ExposureDescription(s.Player, origin.Pathogen, origin.Source));
         return L(s.Player, "disease-source", L(s.Player, "disease-source-" + id));
     }
 }

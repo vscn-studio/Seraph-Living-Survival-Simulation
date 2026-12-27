@@ -388,10 +388,13 @@ public sealed class FrameworkKernel
         list[index] = entry;
         if (entry.Phase == DiseasePhase.Exposed)
         {
-            var hazard = Math.Min(1e12, entry.CumulativeHazard + hazardPerSecond * dt * ImmuneSystem.Susceptibility(old) * (1 - old.ImmuneMemory.GetValueOrDefault(definition.Id)));
+            var addedHazard = hazardPerSecond * dt * ImmuneSystem.Susceptibility(old)
+                * (1 - old.ImmuneMemory.GetValueOrDefault(definition.Id));
+            var hazard = Math.Min(1e12, entry.CumulativeHazard + addedHazard);
+            var sourceHazards = TrackSourceHazard(entry.SourceHazards, entry.CumulativeHazard, source, addedHazard);
             // Track the latest contact up to the infection threshold. Later contacts
-            // still reset the clock, but cannot change the origin of this episode.
-            list[index] = entry with { CumulativeHazard = hazard, Source = source,
+            // still reset the clock. The bounded source ledger keeps mixed exposure histories visible.
+            list[index] = entry with { CumulativeHazard = hazard, Source = source, SourceHazards = sourceHazards,
                 Phase = hazard >= entry.InfectionThreshold ? DiseasePhase.Incubating : DiseasePhase.Exposed };
         }
         return Commit(old, old with { EventSequence = checked(old.EventSequence + 1), RandomState = random.State, Diseases = list.ToArray(), InfectionThresholdHistory = thresholds });
@@ -412,8 +415,12 @@ public sealed class FrameworkKernel
             thresholds.TryAdd(disease.Pathogen, disease.InfectionThreshold);
             if (disease.Phase == DiseasePhase.Exposed)
             {
-                var hazard = disease.CumulativeHazard * Math.Exp(-Math.Log(2) * dt / 21600);
-                if (hazard >= 1e-6) result.Add(disease with { CumulativeHazard = hazard, SecondsSinceExposure = disease.SecondsSinceExposure + dt });
+                var keep = Math.Exp(-Math.Log(2) * dt / 21600);
+                var hazard = disease.CumulativeHazard * keep;
+                if (hazard >= 1e-6) result.Add(disease with { CumulativeHazard = hazard,
+                    SourceHazards = disease.SourceHazards.Where(p => p.Value * keep >= 1e-12)
+                        .ToDictionary(p => p.Key, p => p.Value * keep, StringComparer.Ordinal),
+                    SecondsSinceExposure = disease.SecondsSinceExposure + dt });
                 continue;
             }
             // Integrate real biological time across both medicine and disease-stage boundaries.
@@ -454,6 +461,28 @@ public sealed class FrameworkKernel
 
     private static FrameworkResult Commit(FrameworkState old, FrameworkState next) => next.Validate() is { } error
         ? Reject(old, error) : new(true, next, null);
+
+    private static IReadOnlyDictionary<string, double> TrackSourceHazard(IReadOnlyDictionary<string, double> existing,
+        double previousTotal, string source, double added)
+    {
+        var result = existing.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        if (result.Count == 0 && previousTotal > 1e-12)
+            result["unattributed-exposure"] = previousTotal;
+        if (added <= 0) return result;
+        if (!result.ContainsKey(source) && result.Count >= 8)
+        {
+            var ordered = result.Where(p => p.Key != "multiple-exposures")
+                .OrderBy(p => p.Value).ThenBy(p => p.Key, StringComparer.Ordinal).ToArray();
+            var foldCount = result.ContainsKey("multiple-exposures") ? 1 : 2;
+            var folded = ordered.Take(foldCount).ToArray();
+            foreach (var item in folded) result.Remove(item.Key);
+            result["multiple-exposures"] = Math.Min(1e12, result.GetValueOrDefault("multiple-exposures")
+                + folded.Sum(p => p.Value));
+        }
+        result[source] = Math.Min(1e12, result.GetValueOrDefault(source) + added);
+        return result;
+    }
+
     private static FrameworkResult Reject(FrameworkState old, string error) => new(false, old, error);
 }
 

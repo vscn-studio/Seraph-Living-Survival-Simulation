@@ -184,10 +184,15 @@ internal static class WaterInfoChecks
         var roundedLines = Lines(rounded);
         Require(roundedLines.Contains("water-volume:9.75") && roundedLines.Contains("water-temperature:13.7")
             && roundedLines.Contains("water-salt:0")
-            && roundedLines.Contains("water-microbial-load:0.92") && roundedLines.Contains("water-quality-risk:water-risk-very-high:")
+            && roundedLines.Contains("water-microbial-load:0.92") && roundedLines.Contains("water-quality-risk:water-risk-high:")
             && !roundedLines.Any(l => l.StartsWith("water-dose-risk:"))
             && !roundedLines.Any(l => l.StartsWith("water-pathogen-load:") || l.StartsWith("water-waste-burden:")),
-            "Water tooltip values were not reduced to readable precision.");
+            "Water tooltip values or serving-sized risk were not reduced to readable precision: " + string.Join(" | ", roundedLines));
+        var lowRisk = Lines(new WaterBatch { VolumeL = 14.75, Source = "protectedwell", Unverified = false,
+            EntericHazardPerL = .01 });
+        Require(lowRisk.Contains("water-microbial-load:0.01")
+            && lowRisk.Contains("water-quality-risk:water-risk-low:"),
+            "A 250 mL serving of low-load protected-well water did not remain low risk.");
         Require(!Lines(pond, includeWaste: false).Any(x => x.StartsWith("water-waste-burden:")),
             "Compact item water info still exposes the drinking waste burden.");
         Require(!Lines(pond with { PathogensPerL = new Dictionary<string, double> { ["unknown-agent"] = .4 } })

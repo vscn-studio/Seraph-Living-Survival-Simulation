@@ -12,6 +12,13 @@ internal sealed class ManureGroundStorage(Item manure, Block storage, MethodInfo
     internal int Capacity { get; } = capacity;
     internal int BlockId => storage.Id;
 
+    internal bool Drop(IWorldAccessor world, BlockPos pos, int count, double massG, IReadOnlyDictionary<string, double> pathogens)
+    {
+        var stack = new ItemStack(manure, count);
+        ManureMass.Mix(stack, 0, count, massG, pathogens);
+        return world.SpawnItemEntity(stack, pos.ToVec3d().Add(.5, .02, .5), new Vec3d()) is not null;
+    }
+
     internal static ManureGroundStorage? Resolve(IWorldAccessor world)
     {
         var item = world.GetItem(new AssetLocation("naturalfertilizer", "manure"));

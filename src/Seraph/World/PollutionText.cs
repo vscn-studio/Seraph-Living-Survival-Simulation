@@ -9,17 +9,19 @@ internal static class PollutionText
 
     internal static string[] Water(WaterBatch water, System.Func<string, object[], string> text, double servingL = .25, bool includeWaste = true)
     {
-        // Keep ordinary water information actionable without repeating every
-        // internal reservoir or deferred waste calculation.
+        // The hover risk is for this serving. Repeated servings accumulate through the
+        // infection ledger, while immune state and retained barrier load affect the player.
         var biological = water.TotalEntericHazardPerL;
+        var servingHazard = Math.Max(0, double.IsFinite(servingL) ? servingL : .25)
+            * biological * ExposureBarriers.IngestionPassThrough;
         var advice = water.SaltGramsPerL > 5 ? "avoid"
             : water.Turbidity > .15 ? "settle-boil"
             : biological > 0 || water.Unverified ? "boil" : "ready";
         string N(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         var status = water.SaltGramsPerL > 5 ? "avoid"
             : biological > 0 || water.Turbidity > .15 || water.Unverified ? "treat" : "ready";
-        var risk = biological <= 0 ? water.Unverified ? "unknown" : "none" : biological < .02 ? "low"
-            : biological < .1 ? "moderate" : biological < .25 ? "high" : "very-high";
+        var risk = servingHazard <= 0 ? water.Unverified ? "unknown" : "none" : servingHazard < .01 ? "low"
+            : servingHazard < .1 ? "moderate" : servingHazard < .3 ? "high" : "very-high";
         var lines = new[] { text("water-safety-status", [text("water-status-" + status, [])]),
             text("water-microbial-load", [N(biological)]),
             text("water-quality-risk", [text("water-risk-" + risk, [])]) };

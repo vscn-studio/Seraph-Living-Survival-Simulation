@@ -37,6 +37,10 @@ internal sealed class NativePhysiologyBridge : IDisposable
         Patch(AccessTools.PropertyGetter(health, "MaxHealth"), nameof(GetMaximum));
         Patch(AccessTools.Method(health, "UpdateMaxHealth"), nameof(UpdateMaximum));
         Patch(AccessTools.Method(health, "ApplyRegenAndHunger"), nameof(NativeRegen));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(EntityPlayer), "Die"),
+            postfix: new HarmonyMethod(typeof(NativePhysiologyBridge), nameof(AfterPlayerDeath)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(EntityPlayer), "Revive"),
+            postfix: new HarmonyMethod(typeof(NativePhysiologyBridge), nameof(AfterPlayerRevive)));
         harmony.Patch(AccessTools.Method(health, "OnEntityReceiveDamage"),
             prefix: new HarmonyMethod(typeof(NativePhysiologyBridge), nameof(BeginDamage)),
             finalizer: new HarmonyMethod(typeof(NativePhysiologyBridge), nameof(EndDamage)));
@@ -95,6 +99,16 @@ internal sealed class NativePhysiologyBridge : IDisposable
     private static bool NativeNutrition(EntityBehaviorHunger __instance) => !Owned(__instance, out _);
     private static void AfterTemperatureTick(EntityBehaviorBodyTemperature __instance)
         => Owner(__instance.entity)?.ProjectColdVisuals(__instance.entity);
+    private static void AfterPlayerDeath(EntityPlayer __instance, EnumDespawnReason __0)
+    {
+        if (__0 == EnumDespawnReason.Death && __instance.World?.Side == EnumAppSide.Server)
+            Owner(__instance)?.ConfirmEngineDeath(__instance);
+    }
+    private static void AfterPlayerRevive(EntityPlayer __instance)
+    {
+        if (__instance.World?.Side == EnumAppSide.Server)
+            Owner(__instance)?.ConfirmEngineRevival(__instance);
+    }
     private static bool HungerSlowTick(EntityBehaviorHunger __instance)
     {
         if (!Owned(__instance, out _)) return true;

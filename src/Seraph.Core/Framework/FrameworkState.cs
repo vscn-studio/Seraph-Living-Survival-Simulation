@@ -52,6 +52,8 @@ public sealed record DiseaseState
     public double Burden { get; init; }
     public double SecondsSinceExposure { get; init; }
     public string Source { get; init; } = "legacy-exposure";
+    /// <summary>Bounded hazard contributions retained during the current exposure episode.</summary>
+    public IReadOnlyDictionary<string, double> SourceHazards { get; init; } = PathogenLoads.Empty;
 }
 
 public sealed record ChronicEffect(string SourceEvent, string Kind, double Severity);
@@ -256,7 +258,9 @@ public sealed record FrameworkState
             if (d is null || d.Pathogen is null || d.Pathogen.Length is 0 or > 64 || !Enum.IsDefined(d.Phase)
                 || !BodyProfile.In(d.CumulativeHazard, 0, 1e12) || !BodyProfile.In(d.InfectionThreshold, double.Epsilon, 100)
                 || !TreatmentDefinition.Key(d.Source) || !BodyProfile.In(d.SecondsSinceExposure, 0, 1e15)
-                || !BodyProfile.In(d.PhaseSeconds, 0, 1e15) || !BodyProfile.In(d.Burden, 0, 1)) return "Invalid disease.";
+                || !BodyProfile.In(d.PhaseSeconds, 0, 1e15) || !BodyProfile.In(d.Burden, 0, 1)
+                || d.SourceHazards is null || d.SourceHazards.Count > 8
+                || d.SourceHazards.Any(p => !TreatmentDefinition.Key(p.Key) || !BodyProfile.In(p.Value, 0, 1e12))) return "Invalid disease.";
         if (Diseases.Select(d => d.Pathogen).Distinct(StringComparer.Ordinal).Count() != Diseases.Length) return "Duplicate pathogen.";
         foreach (var c in ChronicEffects)
             if (c is null || string.IsNullOrWhiteSpace(c.SourceEvent) || c.SourceEvent.Length > 96

@@ -53,8 +53,15 @@ internal sealed partial class ServerCoordinator
     }
     internal void ConfirmEngineRevival(Entity entity)
     {
+        if (!OwnsPhysiology(entity)) return;
         var s = SessionFor(entity);
         if (s.Deceased && entity.Alive) { s.PendingRespawn = true; ConfirmRespawn(s); }
+    }
+    internal void ConfirmEngineDeath(Entity entity)
+    {
+        if (!OwnsPhysiology(entity) || entity is not EntityPlayer { Player: IServerPlayer player }
+            || !Current(player, out var session)) return;
+        MarkDead(session);
     }
     internal void ApplyCombatProtection(Entity entity, DamageSource source, ref float damage)
     {

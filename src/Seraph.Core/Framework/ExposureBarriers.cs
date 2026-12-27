@@ -85,7 +85,8 @@ public static class ExposureBarriers
         var old = Loads(state, route); var total = old.Values.Sum(); var cap = Capacity(state, route);
         if (total <= cap) return state;
         state = Set(state, route, Scale(old, cap / total));
-        state = Internal(kernel, state, route, Scale(old, 1 - cap / total), "barrier-capacity-loss");
+        state = Internal(kernel, state, route, Scale(old, 1 - cap / total),
+            "barrier-capacity-loss-" + route.ToString().ToLowerInvariant());
         return Log(state, new(route.ToString(), "barrier-capacity-loss", 0, 0, total - cap, 0));
     }
     public static FrameworkState Advance(FrameworkKernel kernel, FrameworkState state, double seconds)
