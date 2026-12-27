@@ -233,7 +233,9 @@ internal sealed partial class ServerCoordinator
         if (breath is { MaxOxygen: > 0 } && OwnsOxygen(s.Player.Entity))
             breath.Oxygen = Math.Clamp(breath.Oxygen + (float)((r.Oxygen - beforeOxygen) * breath.MaxOxygen), 0, breath.MaxOxygen);
         if (!recover && (Exertion.Strong(kind) || Exertion.RunningMovement(kind))) s.WorkAcknowledgements.Credit(kind, seconds, ServerSeconds);
-        s.Framework = BloodCirculation.Charge(s.Framework with { Stamina = r.Stamina }, kind, seconds * workMultiplier,
+        var spent = Math.Max(0, s.Framework.Stamina - r.Stamina);
+        s.Framework = BloodCirculation.Charge(s.Framework with { Stamina = r.Stamina,
+            AdrenalineStaminaBonus = Math.Max(0, s.Framework.AdrenalineStaminaBonus - spent) }, kind, seconds * workMultiplier,
             BloodCirculation.LactateCapacityG(s.State, s.Profile), f.LaborEndurance, runningFraction);
         if (!recover) s.Framework = ExerciseMuscles.Charge(s.Framework, kind, seconds, f.LaborEndurance, runningFraction);
         s.SprintExhausted = Exertion.Exhausted(r.Stamina, s.Framework.Blood.LactateG,

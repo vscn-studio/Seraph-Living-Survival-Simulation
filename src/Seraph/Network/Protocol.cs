@@ -316,6 +316,7 @@ public sealed class HudGauge
     [ProtoMember(3)] public double Maximum { get; set; } = 1;
     [ProtoMember(4)] public bool Available { get; set; }
     [ProtoMember(5)] public string Text { get; set; } = "";
+    [ProtoMember(6)] public double HighlightValue { get; set; }
 }
 
 [ProtoContract]

@@ -45,6 +45,10 @@ internal sealed partial class ServerCoordinator
 
     internal bool OwnsBleeding(Entity entity) => OwnsPhysiology(entity) && capabilities.MayWrite(Capability.BleedingDamage);
 
+    internal bool HasClinicalBleeding(Entity entity)
+        => entity is EntityPlayer { Player: IServerPlayer player } && Current(player, out var session)
+            && !session.Deceased && entity.Alive && ClinicalBleeding(session) > 1e-10;
+
     private double ClinicalBleeding(Session s, FrameworkState? frame = null, double? now = null) => settings.Config.EnableClinicalEffects
         && capabilities[Capability.BleedingDamage].Owner is CapabilityOwner.Vsslssmod or CapabilityOwner.ObserveOnly
         ? frameworkKernel.BleedLps(frame ?? s.Framework, now ?? s.State.ElapsedBioSeconds, s.Pressure?.Wound ?? 0) : 0;

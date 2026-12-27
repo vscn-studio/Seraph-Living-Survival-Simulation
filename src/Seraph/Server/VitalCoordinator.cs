@@ -101,7 +101,10 @@ internal sealed partial class ServerCoordinator
     internal float ChangeOwnHealth(Entity entity, float requested, DamageSource? source)
     {
         var s = SessionFor(entity);
-        if (!float.IsFinite(requested) || s.Deceased || !entity.Alive) return OwnHealth(entity);
+        // Vanilla ApplyHealing assigns the absolute spawn HP on Revive. It is on
+        // a different scale and must never debit the newly reset regional pools.
+        if (source?.Source == EnumDamageSource.Revive || !float.IsFinite(requested) || s.Deceased || !entity.Alive)
+            return OwnHealth(entity);
         s.Framework = s.Framework with { Vitals = s.Framework.Vitals.WithNutrition(s.Framework.Nutrition, s.State, s.Profile) };
         var previous = s.Framework.Vitals;
         if (IsOwnedDowned(entity))

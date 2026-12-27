@@ -9,7 +9,7 @@ namespace Seraph.Server;
 
 internal sealed partial class ScentCoordinator
 {
-    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed, LivePredator, LivePrey,
+    internal enum SourceKind { Carrier, Trail, Blood, Carcass, GroundCarcass, PlayerCorpse, Bait, Waste, Fire, Chemical, Stored, Trap, Search, Downed, LivePredator, LivePrey,
         HeldTorch, GroundTorch, Weapon, Heat, Smoke }
     internal readonly record struct Source(double X, double Y, double Z, int Dimension, SourceKind Kind,
         double Range, double Created = 0, string? Owner = null, long ItemId = 0, int Slot = -1, double Expires = 0)
@@ -32,6 +32,9 @@ internal sealed partial class ScentCoordinator
     internal static bool Biological(Entity entity) => entity is EntityAgent and not EntityPlayer && entity.Code is { } code
         && !OrganicPollutionSource.IsFantasy(code) && !OrganicPollutionSource.IsPlayerCorpse(code)
         && !code.Path.StartsWith("trader") && !code.Path.StartsWith("villager");
+
+    internal static bool DeadPlayerCorpse(Entity entity) => entity.Code is { Domain: "dead", Path: "playercorpse" }
+        || entity.GetType().FullName == "Dead.Entities.EntityPlayerCorpse";
 
     private readonly Dictionary<string, long> playerSources = new(StringComparer.Ordinal);
     private readonly List<EntityPos> playerPositions = [];
@@ -59,7 +62,6 @@ internal sealed partial class ScentCoordinator
     {
         using var sampling = sampleProbe.Measure(api);
         portions.Clear();
-        ReapWolfPackCooldowns((long)(seconds * 1000));
         playerPositions.Clear();
         playerSources.Clear();
         foreach (var player in api.World.AllOnlinePlayers)
@@ -81,10 +83,20 @@ internal sealed partial class ScentCoordinator
         {
             if (entity.ShouldDespawn || entity.WatchedAttributes.GetBool("vsslssmodCarried")) continue;
             // BloodTrail and the player bleeding bridge publish this same synchronized flag.
-            if (entity is EntityAgent { Alive: true } && entity.WatchedAttributes.GetBool("isBleeding")
+            if (entity is EntityAgent { Alive: true } && (entity.WatchedAttributes.GetBool("isBleeding")
+                || entity is EntityPlayer && serverHasBleeding(entity))
                 && (entity is EntityPlayer { Player.WorldData.CurrentGameMode: EnumGameMode.Survival } || Biological(entity)))
                 sources.Add(new(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, entity.Pos.Dimension, SourceKind.Blood, 30,
                     Owner: (entity as EntityPlayer)?.PlayerUID, ItemId: entity.EntityId));
+            if (DeadPlayerCorpse(entity))
+            {
+                if (!AvailableCorpse(entity)) continue;
+                var remaining = entity.WatchedAttributes.GetFloat(CarcassRemainingKey, 1);
+                if (!float.IsFinite(remaining) || remaining <= 0) continue;
+                sources.Add(new(entity.Pos.X, entity.Pos.Y, entity.Pos.Z, entity.Pos.Dimension, SourceKind.PlayerCorpse,
+                    48 * Math.Clamp(remaining, CarcassMinimumWeight, 1), ItemId: entity.EntityId));
+                continue;
+            }
             if (entity is EntityItem { Alive: true, OnGround: true, Itemstack: { StackSize: > 0 } stack } item)
             {
                 if (TryClassify(stack, out var kind)) sources.Add(new(item.Pos.X, item.Pos.Y, item.Pos.Z, item.Pos.Dimension,
@@ -112,10 +124,6 @@ internal sealed partial class ScentCoordinator
                     WatchPig(animal);
                 if (pigManagers.TryGetValue(animal.EntityId, out guard)) guard.Tick(playerPositions);
             }
-            if (!wolfManagers.TryGetValue(animal.EntityId, out var wolfGuard)
-                || wolfGuard.Manager != animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager)
-                WatchWolf(animal);
-            if (wolfManagers.TryGetValue(animal.EntityId, out wolfGuard)) wolfGuard.Tick(seconds);
             if (animal.State != EnumEntityState.Active || animal.MountedOn != null || animal.Swimming
                 || animal.WatchedAttributes.GetInt("generation") > 0 || animal.WatchedAttributes.GetBool("tamed")
                 || !string.IsNullOrEmpty(animal.WatchedAttributes.GetString("ownerUid"))) continue;
@@ -156,6 +164,9 @@ internal sealed partial class ScentCoordinator
         }
     }
 
+    private bool serverHasBleeding(Entity entity)
+        => api.ModLoader.GetModSystem<SeraphModSystem>()?.Server?.HasClinicalBleeding(entity) == true;
+
     private static bool IsScavenger(string path) => path.Split('-')[0] is "hyena" or "fox" or "raccoon"
         or "badger" or "boar" or "pig" or "vulture" or "crow" or "raven" or "eagle" or "gull" or "owl"
         or "bear" or "wolf";
@@ -193,18 +204,19 @@ internal sealed partial class ScentCoordinator
         // Omnivores and raptors keep a curious response to humans, but still
         // need to rank live prey that their diet explicitly permits.
         var hunter = response == ScentResponse.Aggressive || liveHunter;
-        if (appetite <= Full && response != ScentResponse.Avoid && source.Kind != SourceKind.Fire)
+        if (appetite <= Full && response != ScentResponse.Avoid && source.Kind is not (SourceKind.Fire or SourceKind.Blood))
             return double.NegativeInfinity;
         var priority = source.Kind switch
         {
             SourceKind.Fire => 6,
             SourceKind.Downed when hunter => 4,
             SourceKind.Carcass or SourceKind.GroundCarcass when response == ScentResponse.Avoid => 5,
+            SourceKind.PlayerCorpse when hunter || scavenger => 5,
             SourceKind.Carrier when hunter => 3,
             SourceKind.Carrier when response == ScentResponse.Curious => 1,
             SourceKind.Stored when response == ScentResponse.Curious => 0,
             SourceKind.Trap or SourceKind.Stored or SourceKind.Bait or SourceKind.Carcass or SourceKind.GroundCarcass when hunter || scavenger => 3,
-            SourceKind.Blood when hunter => 3,
+            SourceKind.Blood when hunter => 5,
             SourceKind.Waste when scavenger => 2,
             SourceKind.Trail when hunter => 2,
             SourceKind.LivePrey when hunter && source.ItemId != 0 => 3,

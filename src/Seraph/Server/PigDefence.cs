@@ -29,8 +29,8 @@ internal sealed partial class ScentCoordinator
         server.ReactToAnimalDamage(__instance, __0);
     }
 
-    // One defensive rush and at most one melee attempt per encounter. No edits
-    // to the task list, damage values, herd emotions or other creatures' AI.
+    // One defensive rush at a time with spaced melee strikes while the same
+    // threat remains in reach. No edits to task definitions or damage values.
     internal sealed class PigDefence : IDisposable
     {
         private readonly EntityAgent pig;
@@ -73,7 +73,8 @@ internal sealed partial class ScentCoordinator
 
         internal void HurtBy(EntityPlayer player)
         {
-            if (!Wild || Now < nextDefence || charge != null || strike != null) return;
+            if (!Wild || charge != null || strike != null) return;
+            if (opponent.HasValue && opponent != player.EntityId) opponent = null;
             attacker = player.EntityId;
             provokedUntil = Now + 6000;
         }
@@ -113,7 +114,8 @@ internal sealed partial class ScentCoordinator
             if (now < nextDefence) return false;
             if (attacker.HasValue && now < provokedUntil)
                 return attacker == player.EntityId && distance <= (melee ? 2.5 * 2.5 : 8 * 8);
-            if (opponent.HasValue) return false;
+            if (opponent.HasValue)
+                return melee && opponent == player.EntityId && distance <= 2.5 * 2.5;
             // Proximity alone is a reason to flee. A trapped animal can still
             // defend itself at contact without pursuing a retreating player.
             if (melee) return pig.CollidedHorizontally && distance <= 1.5 * 1.5;

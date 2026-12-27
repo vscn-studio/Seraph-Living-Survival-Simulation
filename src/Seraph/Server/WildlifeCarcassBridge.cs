@@ -1,3 +1,4 @@
+using System.Reflection;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
@@ -7,11 +8,9 @@ using Seraph.Core.Framework;
 namespace Seraph.Server;
 
 /// <summary>
-/// Connects wildlife feeding to the two carcass implementations used by the
-/// pack. Vanilla keeps a dead animal as an entity with a normalized harvest
-/// weight. Butchering keeps the same weight on its ground-storable corpse item.
-/// Both paths are changed in place so decay, temperature and harvest metadata
-/// continue to belong to the original corpse.
+/// Vanilla stores harvest weight on an entity and Butchering on a ground-storable
+/// item. Dead keeps its player corpse alive until its own decay handler drops
+/// inventory and places the skeleton.
 /// </summary>
 internal sealed partial class ScentCoordinator
 {
@@ -34,6 +33,52 @@ internal sealed partial class ScentCoordinator
 
     private bool TryConsumeCarcassBody(EntityAgent animal, Source source, Mind mind, double seconds)
     {
+        if (source.Kind == SourceKind.PlayerCorpse)
+        {
+            if (source.ItemId == 0 || tracked.GetValueOrDefault(source.ItemId) is not EntityAgent corpseBody
+                || !DeadPlayerCorpse(corpseBody) || !AvailableCorpse(corpseBody) || !Contact(animal, corpseBody, false)) return false;
+            if (!portions.Add(source with { Range = 0 }))
+            {
+                mind.State = "Contested";
+                mind.NextBite = seconds + 2 - mind.Courage;
+                return true;
+            }
+
+            var corpseBefore = corpseBody.WatchedAttributes.GetFloat(CarcassRemainingKey, 1);
+            if (!float.IsFinite(corpseBefore) || corpseBefore <= 0) return false;
+            var corpseAfter = CarcassWeightAfterBite(corpseBefore, out var corpseExhausted);
+            if (corpseExhausted)
+            {
+                var expiry = corpseBody.GetBehavior("deadexpire");
+                var decay = expiry?.GetType().GetMethod("Decay", BindingFlags.Instance | BindingFlags.Public,
+                    null, [typeof(bool)], null);
+                if (decay is null) return false;
+                corpseBody.WatchedAttributes.SetFloat(CarcassRemainingKey, CarcassMinimumWeight);
+                corpseBody.WatchedAttributes.SetBool(CarcassConsumedKey, true);
+                try { decay.Invoke(expiry, [false]); }
+                catch (Exception ex)
+                {
+                    corpseBody.WatchedAttributes.SetFloat(CarcassRemainingKey, corpseBefore);
+                    corpseBody.WatchedAttributes.SetBool(CarcassConsumedKey, false);
+                    WarnSource(ex);
+                    return false;
+                }
+                corpseBody.WatchedAttributes.MarkPathDirty(CarcassConsumedKey);
+            }
+            else
+            {
+                corpseBody.WatchedAttributes.SetFloat(CarcassRemainingKey, corpseAfter);
+                corpseBody.WatchedAttributes.MarkPathDirty(CarcassRemainingKey);
+            }
+
+            var corpseMass = Math.Max(.5, (corpseBody.Properties?.Weight ?? 75) * .02 * Math.Max(corpseBefore, CarcassMinimumWeight));
+            EatPortion(animal, api.World.Calendar.TotalHours, PortionFill(animal.Properties?.Weight ?? 0, corpseMass));
+            mind.Appetite = Appetite(animal, api.World.Calendar.TotalHours);
+            mind.Investigated = null;
+            mind.InvestigationUntil = 0;
+            PoseMeal(animal, mind, source, seconds);
+            return true;
+        }
         if (source.Kind != SourceKind.Carcass) return false;
         if (source.ItemId == 0 || tracked.GetValueOrDefault(source.ItemId) is not EntityAgent { Alive: false } body
             || !AvailableCorpse(body) || !Contact(animal, body, false)) return false;

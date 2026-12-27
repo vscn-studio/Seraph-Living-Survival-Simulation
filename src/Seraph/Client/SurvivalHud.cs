@@ -1,4 +1,5 @@
 using Seraph.Network;
+using Cairo;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
 
@@ -21,6 +22,9 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
     internal void UpdatePressure(PressureStatus? status) => pressure = status;
     private static readonly string[] GaugeKeys = ["health", "hydration", "oxygen", "stamina", "fatigue", "bowel"];
     private readonly (float Value, float Maximum, string Tooltip)[] barValues = new (float, float, string)[6];
+    private float adrenalineBonus;
+    private LoadedTexture? adrenalineFill;
+    private (double Width, double Height, int Start, int End, int Lines) lastFill;
 
     public override bool Focusable => false;
     public override double InputOrder => 1;
@@ -81,6 +85,7 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
                 && g.Maximum > 0 && g.Maximum <= float.MaxValue;
             var value = valid ? (float)Math.Clamp(g!.Value, 0, g.Maximum) : 0;
             var maximum = valid ? (float)g!.Maximum : 1;
+            if (key == "stamina") adrenalineBonus = valid && double.IsFinite(g!.HighlightValue) ? (float)Math.Clamp(g!.HighlightValue, 0, value) : 0;
             var tooltip = LocalizedText.Get("vsslssmod:hud-gauge-" + key);
             if (valid)
                 tooltip += key switch
@@ -111,6 +116,9 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
         var valid = !isStale && (fresh?.Invoke() ?? true);
         statusIcons.Update(valid ? current : null, darkStage?.Invoke() ?? 0);
         base.OnRenderGUI(deltaTime);
+        if (valid && adrenalineBonus > 0 && SingleComposer is { Enabled: true }
+            && SingleComposer.GetElement("bar3") is GuiElementStatbar staminaBar)
+            RenderStaminaBonus(staminaBar);
         scentHud.Render(valid ? current : null);
         actionView.Update(current, pressure, deltaTime, capi.World.Player?.Entity.Alive == true && valid, capi.IsGamePaused);
         if (!actionView.Visible) { actionRing.ClearText(); return; }
@@ -125,11 +133,70 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
         actionRing.Render(actionView, label);
     }
 
+    // AddInvStatbar fills from the right. Only the new part of the filled bar
+    // is yellow. Rounding both edges independently keeps the join stable at 100%.
+    internal static (int Start, int End) BonusSpan(double width, double value, double bonus, double maximum)
+    {
+        if (!(width > 0 && maximum > 0 && bonus > 0 && value > 0)
+            || !double.IsFinite(width + value + bonus + maximum)) return default;
+        value = Math.Min(value, maximum);
+        int Edge(double v) => (int)Math.Round(width * (1 - v / maximum));
+        return (Edge(value), Edge(Math.Max(0, value - bonus)));
+    }
+
+    private void RenderStaminaBonus(GuiElementStatbar bar)
+    {
+        var b = bar.Bounds;
+        var maximum = barValues[3].Maximum;
+        var (start, end) = BonusSpan(b.InnerWidth, bar.GetValue(), adrenalineBonus, maximum);
+        if (end <= start || b.InnerHeight < 1) return;
+        var lines = Math.Min(50, (int)(maximum / .1f));
+        var key = (b.InnerWidth, b.InnerHeight, start, end, lines);
+        var width = b.OuterWidthInt + 1;
+        var height = (int)b.OuterHeight + 1;
+        if (adrenalineFill is not { Disposed: false } || key != lastFill)
+        {
+            using var surface = new ImageSurface(Format.Argb32, width, height);
+            using var context = new Context(surface);
+            DrawBonus(context, bar, b.InnerWidth, b.InnerHeight, start, end, lines);
+            CairoTextureUpload.Update(capi, surface, ref adrenalineFill);
+            lastFill = key;
+        }
+        capi.Render.RenderTexture(adrenalineFill!.TextureId, b.renderX, b.renderY, width, height, 51);
+    }
+
+    internal static void DrawBonus(Context ctx, GuiElementStatbar bar, double width, double height,
+        int start, int end, int lines)
+    {
+        ctx.Save();
+        ctx.Rectangle(start, 0, end - start, height);
+        ctx.Clip();
+        // Clip the whole fill instead of framing the join between yellow and green.
+        GuiElement.RoundRectangle(ctx, start, 0, width - start, height, 1);
+        ctx.ClipPreserve();
+        ctx.SetSourceRGB(1, .82, .12);
+        ctx.FillPreserve();
+        ctx.LineWidth = GuiElement.scaled(2);
+        ctx.SetSourceRGB(.4, .33, .05);
+        ctx.Stroke();
+        bar.EmbossRoundRectangleElement(ctx, start, 0, width - start, height, false, 2, 1);
+        ctx.LineWidth = GuiElement.scaled(2.2);
+        ctx.SetSourceRGBA(0, 0, 0, .5);
+        for (var i = 1; i < lines; i++)
+        {
+            var x = width * i / lines;
+            ctx.MoveTo(x, 0);
+            ctx.LineTo(x, Math.Max(3, height - 1));
+        }
+        ctx.Stroke();
+        ctx.Restore();
+    }
+
     public override void OnGuiClosed()
     {
         statusIcons.Update(null, 0);
         base.OnGuiClosed();
     }
 
-    public override void Dispose() { statusIcons.Update(null, 0); bodyHud?.Dispose(); scentHud.Dispose(); actionRing.Dispose(); base.Dispose(); }
+    public override void Dispose() { statusIcons.Update(null, 0); adrenalineFill?.Dispose(); adrenalineFill = null; bodyHud?.Dispose(); scentHud.Dispose(); actionRing.Dispose(); base.Dispose(); }
 }

@@ -811,7 +811,7 @@ internal sealed partial class ServerCoordinator
             Text = v is null || max is null ? "" : Number(v, "0.0") + "/" + Number(max, "0.0") };
         return [settings.Config.Mode == "survival" ? new() { Key = "health", Value = s.Deceased ? 0 : s.Framework.Vitals.Health, Maximum = s.Framework.Vitals.EffectiveMaximum, Available = true } : Native("health", health?.TryGetFloat("currenthealth"), health?.TryGetFloat("maxhealth")),
             new() { Key = "hydration", Value = ReserveDisplay.HydrationG(s.State, s.Profile), Maximum = ReserveDisplay.HydrationCapacityG, Available = true, Text = Number(ReserveDisplay.HydrationG(s.State, s.Profile), "0") + "/8000 g" },
-            new() { Key = "stamina", Value = s.Framework.Stamina, Available = true, Text = Number(s.Framework.Stamina, "P0") },
+            new() { Key = "stamina", Value = s.Framework.Stamina, Available = true, Text = Number(s.Framework.Stamina, "P0"), HighlightValue = s.Framework.AdrenalineStaminaBonus },
             new() { Key = "fatigue", Value = s.Framework.Fatigue, Available = true, Text = Number(s.Framework.Fatigue, "P0") },
             Native("oxygen", oxygen?.TryGetFloat("currentoxygen"), oxygen?.TryGetFloat("maxoxygen")),
             new() { Key = "bowel", Value = s.Interactions.BowelUnits, Maximum = BowelSettlement.CapacityG, Available = true, Text = Number(s.Interactions.BowelUnits, "0") + "/5000 g" }];

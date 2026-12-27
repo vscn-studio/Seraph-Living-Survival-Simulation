@@ -1,6 +1,28 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.34 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.35 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.35 — 2026-12-27
+
+**中文**
+- 动物的步频随实际移动速度调整，减少滑步和原地跑。慢走时能逐渐恢复体力，疲劳过高时会停下休息。
+- 捕食者会随猎物转向调整追击路线。狼群围猎时，首领直追，其他成年狼从两侧和后方包抄。
+- 狼、熊和鬣狗会持续追击流血的玩家，受击后也会反击。狼和熊的近身危险距离为 2 格，鬣狗为 1.8 格。若玩家一直贴近防卫中的野猪，它可能再次撞击。
+- 手持和放置的火把提供环状防护，内圈半径最多 2 格。捕食者进入内圈时可能反击一次，玩家闪避后也不会连续追咬。燃烧的篝火和火坑在整个防护范围内都有效。
+- 安装 Dead 后，食腐动物可以分次取食地上的玩家尸体。吃尽后，尸体会留下骸骨并掉落随身物品。搬运、拖动、悬挂或收纳中的尸体不会被取食。
+- 肾上腺素提供临时耐力，增长速度从每秒 1% 逐渐升至 10%，总耐力上限为 100%。黄色部分优先消耗，剩余增量在效果结束后 10 秒内消退。
+- 修正黄色耐力段的填充方向、位置和刻度对齐，修复 Vintage Story 1.22.8 绘制耐力条时可能发生的崩溃。
+- 修复重生后仍带有重伤的问题。重生时各部位恢复满血，倒地获救时仍保留伤势。
+
+**English**
+- Animal strides now follow actual movement speed to reduce sliding and running in place. Animals recover gradually while walking slowly and rest when exhausted.
+- Predators adjust course as prey turns. During a pack hunt, the lead wolf gives chase while other adults flank the prey from both sides and behind.
+- Wolves, bears and hyenas pursue bleeding players and fight back when attacked. Wolves and bears react immediately within 2 blocks, hyenas within 1.8. A defending boar may strike again if you stay within reach.
+- Held and placed torches deter predators in a ring. A predator that enters the inner ring (up to 2 blocks) may strike once, even if you dodge. Lit campfires and firepits protect their entire area.
+- With Dead installed, scavengers can feed on a fallen player's body in stages. The last bite leaves skeletal remains and drops the player's belongings. Carried, dragged, hanging and stowed bodies are excluded.
+- Adrenaline grants temporary stamina at a rate that rises from 1% to 10% per second. Total stamina caps at 100%. The yellow reserve is spent first and fades within 10 seconds after adrenaline ends.
+- Corrected the direction and position of the yellow stamina segment, aligned it with the bar ticks and fixed a crash when drawing the bar in Vintage Story 1.22.8.
+- Fixed severe injuries persisting after respawn. Respawning restores all body regions to full health. Being revived from a downed state preserves injuries.
 
 ## 1.0.34 — 2026-12-26
 

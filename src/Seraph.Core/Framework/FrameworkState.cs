@@ -100,6 +100,9 @@ public sealed record FrameworkState
     public ulong RandomState { get; init; } = 1;
     public double Constitution { get; init; } = 1;
     public double Stamina { get; init; } = 1;
+    /// <summary>Part of stamina supplied by adrenaline, shown separately in the HUD.</summary>
+    public double AdrenalineStaminaBonus { get; init; }
+    public double AdrenalineStaminaDecayRemainingSeconds { get; init; }
     public bool ExertionExhausted { get; init; }
     public string ExertionReason { get; init; } = "";
     public RecoveryStage ExertionRecoveryStage { get; init; }
@@ -207,6 +210,8 @@ public sealed record FrameworkState
         if (!Enum.IsDefined(ExertionRecoveryStage) || ExertionReason is not ("" or "stamina" or "lactate"))
             return "Invalid exertion recovery state.";
         if (!BodyProfile.In(Constitution, 0.8, 1.2) || !BodyProfile.In(Stamina, 0, 1)
+            || !BodyProfile.In(AdrenalineStaminaBonus, 0, 1) || AdrenalineStaminaBonus > Stamina + 1e-9
+            || !BodyProfile.In(AdrenalineStaminaDecayRemainingSeconds, 0, 10)
             || !BodyProfile.In(ExerciseLoad, 0, 1) || !BodyProfile.In(MuscleSoreness, 0, 1)
             || !BodyProfile.In(SleepBlurSeverity, 0, 1) || !BodyProfile.In(AlertnessReliefUntilBioSeconds, 0, 1e15)
             || !BodyProfile.In(TeaUntilBioSeconds, 0, 1e15) || !BodyProfile.In(NextTeaBioSeconds, 0, 1e15)

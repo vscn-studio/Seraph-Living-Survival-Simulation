@@ -55,6 +55,35 @@ internal static class BleedingChecks
         sessionType.GetProperty("Framework")!.SetValue(session, frame);
         if (bandageOnly)
         {
+            typeof(Entity).GetProperty("Properties")!.SetValue(entity, new EntityProperties { Server = new EntityServerProperties([], new()) });
+            var life = sessionType.GetProperty("LifeGeneration")!;
+            var state = sessionType.GetProperty("Framework")!;
+            var observe = serverType.GetMethod("ObserveLife", flags)!;
+            var coordinator = (Seraph.Server.ServerCoordinator)server;
+            var initial = (long)life.GetValue(session)!;
+            state.SetValue(session, frame with { Vitals = frame.Vitals.Change(-90), Stamina = .05 });
+            entity.Alive = false;
+            observe.Invoke(server, [session]); // missed PlayerDeath
+            serverType.GetMethod("OnRespawn", flags)!.Invoke(server, [player]);
+            observe.Invoke(server, [session]);
+            if ((long)life.GetValue(session)! != initial || ((FrameworkState)state.GetValue(session)!).Wounds.Length == 0)
+                throw new Exception("Teleport/loading granted a new life before revival.");
+            entity.Alive = true;
+            coordinator.ConfirmEngineRevival(entity);
+            var revive = new DamageSource { Type = EnumDamageType.Heal, Source = EnumDamageSource.Revive };
+            coordinator.ChangeOwnHealth(entity, 15, revive);
+            observe.Invoke(server, [session]);
+            var reset = (FrameworkState)state.GetValue(session)!;
+            if ((long)life.GetValue(session)! != initial + 1 || reset.Wounds.Length != 0 || reset.Stamina != 1
+                || reset.Vitals.Health != reset.Vitals.EffectiveMaximum || reset.Constitution != frame.Constitution)
+                throw new Exception("Native revive HP or previous injuries leaked into the new life.");
+            entity.Alive = false;
+            observe.Invoke(server, [session]);
+            entity.Alive = true;
+            observe.Invoke(server, [session]); // both callbacks missed
+            if ((long)life.GetValue(session)! != initial + 2) throw new Exception("Unobserved respawn event lost a life.");
+            Console.WriteLine("PASS respawn, missed events, full regional health after absolute revive HP, one reset per life");
+            state.SetValue(session, frame);
             NativeCareChecks.Run(mod, server, session, entity, player);
             serverType.GetMethod("AttachObserver", flags)!.Invoke(server, [session]);
             var observer = (EntityBehavior)sessionType.GetProperty("Observer")!.GetValue(session)!;

@@ -76,7 +76,7 @@ internal sealed partial class ScentCoordinator
     private readonly Dictionary<long, MealGuard> mealGuards = [];
 
     // Recheck both slots, including forced or already running tasks. Never
-    // take ownership of another mod's derived task or a native escape.
+    // take ownership of another mod's derived task.
     private sealed class MealGuard(ScentCoordinator owner, EntityAgent animal, AiTaskManager manager)
     {
         internal AiTaskManager Manager => manager;
@@ -84,6 +84,10 @@ internal sealed partial class ScentCoordinator
         internal bool Allow(IAiTask task)
         {
             if (!WildAnimal(animal)) return true;
+            if (task.GetType() == typeof(AiTaskFleeEntity) && ((AiTaskFleeEntity)task).TargetEntity is EntityPlayer from)
+                return !owner.PursuingPlayer(animal, from, animal.World.ElapsedMilliseconds / 1000d);
+            if (owner.recovering.Contains(animal.EntityId)
+                && (task.GetType() == typeof(AiTaskWander) || task.GetType() == typeof(AiTaskStayCloseToEntity))) return false;
             if (task.GetType() == typeof(AiTaskSeekEntity) || task.GetType() == typeof(AiTaskMeleeAttack))
             {
                 var now = animal.World.ElapsedMilliseconds / 1000d;
@@ -105,7 +109,7 @@ internal sealed partial class ScentCoordinator
         internal void Recheck()
         {
             for (var slot = 0; slot < manager.ActiveTasksBySlot.Length; slot++)
-                if (manager.ActiveTasksBySlot[slot] is AiTaskSeekEntity or AiTaskMeleeAttack or AiTaskStayCloseToEntity or AiTaskSeekFoodAndEat
+                if (manager.ActiveTasksBySlot[slot] is AiTaskFleeEntity or AiTaskSeekEntity or AiTaskMeleeAttack or AiTaskStayCloseToEntity or AiTaskSeekFoodAndEat or AiTaskWander
                     && !Allow(manager.ActiveTasksBySlot[slot]!)) manager.StopTask(slot);
         }
     }

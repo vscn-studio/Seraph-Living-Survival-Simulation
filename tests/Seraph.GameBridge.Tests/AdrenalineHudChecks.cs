@@ -2,15 +2,24 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cairo;
 using Seraph.Network;
+using Seraph.Client;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
 
 internal static class AdrenalineHudChecks
 {
-    internal static void Run(Assembly mod, string? nativeGame)
+    internal static void Run(Assembly mod, string? nativeGame, bool configureCairo = false)
     {
+        if (configureCairo) System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Context).Assembly, (name, _, _) =>
+            System.Runtime.InteropServices.NativeLibrary.Load(System.IO.Path.Combine(nativeGame!, "Lib", "libcairo-2.dll")));
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        if (SurvivalHud.BonusSpan(350, .65, .25, 1) != (122, 210)
+            || SurvivalHud.BonusSpan(350, 1, .2, 1) != (0, 70)
+            || SurvivalHud.BonusSpan(350, .2, .25, 1) != (280, 350)
+            || SurvivalHud.BonusSpan(350, 1, 0, 1) != default
+            || SurvivalHud.BonusSpan(350, 1, double.NaN, 1) != default)
+            throw new Exception("Stamina bonus is not anchored to the leading edge of the inverse bar.");
         var hud = mod.GetType("Seraph.Client.AdrenalineHud", true)!;
         var remaining = hud.GetMethod("Remaining", flags)!;
         var state = new ServerSnapshot { Adrenaline = 1 };
@@ -33,6 +42,19 @@ internal static class AdrenalineHudChecks
                 foreach (var scale in new[] { 1f, 1.5f, 2f })
                 {
                     RuntimeEnv.GUIScale = scale;
+                    var width = 350 * scale;
+                    var height = 10 * scale;
+                    var (start, end) = SurvivalHud.BonusSpan(width, .75, .2, 1);
+                    using var fill = new ImageSurface(Format.Argb32, (int)width + 1, (int)height + 1);
+                    using var context = new Context(fill);
+                    var bar = (GuiElementStatbar)RuntimeHelpers.GetUninitializedObject(typeof(GuiElementStatbar));
+                    SurvivalHud.DrawBonus(context, bar, width, height, start, end, 10);
+                    fill.Flush();
+                    var data = fill.Data;
+                    int Red(double at) => data[fill.Stride * (int)(height / 2) + 4 * (int)(width * at) + 2];
+                    if (Red(.24) != 0 || Red(.35) < 220 || Red(.4) >= Red(.35) || Red(.46) != 0)
+                        throw new Exception($"Yellow fill or native ticks displaced at scale {scale}.");
+                    fill.WriteToPng($"{output}/stamina-{scale}.png");
                     using var surface = new ImageSurface(Format.Argb32, 1280, 720);
                     using var ctx = new Context(surface);
                     edges.Invoke(null, [ctx, 1280d, 720d]); surface.Flush();

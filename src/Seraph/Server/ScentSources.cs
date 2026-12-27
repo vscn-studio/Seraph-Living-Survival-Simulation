@@ -44,13 +44,11 @@ internal sealed partial class ScentCoordinator
         api.Event.OnEntitySpawn -= Track;
         api.Event.OnEntityDeath -= KilledPrey;
         foreach (var id in mealGuards.Keys.ToArray()) ReleaseMeals(id);
-        foreach (var id in wolfManagers.Keys.ToArray()) ReleaseWolf(id);
         api.Event.OnEntityDespawn -= Forget;
         foreach (var id in minds.Keys) ResetHead(id);
         minds.Clear();
         foreach (var guard in pigManagers.Values) guard.Dispose();
         pigManagers.Clear();
-        wolfManagers.Clear();
         foreach (var id in carried.Keys.ToArray()) Drop(id);
         strides.Clear();
         strideChecks.Clear();
@@ -73,7 +71,6 @@ internal sealed partial class ScentCoordinator
         if (entity is EntityAgent animal && animal is not EntityPlayer)
         {
             if (PigDefence.Supported(animal)) WatchPig(animal);
-            WatchWolf(animal);
             WatchMeals(animal);
         }
     }
@@ -107,7 +104,6 @@ internal sealed partial class ScentCoordinator
         ecologyPositions.Remove(entity.EntityId);
         pathWalkers.Remove(entity.EntityId);
         ReleasePig(entity.EntityId);
-        ReleaseWolf(entity.EntityId);
         ReleaseMeals(entity.EntityId);
         ResetHead(entity.EntityId);
         minds.Remove(entity.EntityId);

@@ -12,7 +12,7 @@ using Vintagestory.GameContent;
 
 internal static class StoneFirepitChecks
 {
-    internal static void Run()
+    internal static void Run(string gameRoot)
     {
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
         var patch = typeof(NativeStoneFirepit);
@@ -75,7 +75,7 @@ internal static class StoneFirepitChecks
         }
         try { InteractionChecks(interact, read, write); }
         finally { if (savedEnglish is null) Lang.AvailableLanguages.Remove("en"); }
-        RenderChecks();
+        RenderChecks(gameRoot);
         Console.WriteLine("PASS stone firepit progress persistence and 30% fuel-duration bonus");
     }
 
@@ -229,10 +229,9 @@ internal static class StoneFirepitChecks
         Console.WriteLine("PASS atomic 12-stone upgrade, single redraw, native inventory preservation, material refunds, legacy migration, client/server ownership, claims, burning rejection and fuel passthrough");
     }
 
-    private static void RenderChecks()
+    private static void RenderChecks(string gameRoot)
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> handler) => (T)RoutingProxy.Make(typeof(T), handler);
-        var gameRoot = Directory.GetParent(Path.GetDirectoryName(typeof(BlockFirepit).Assembly.Location)!)!.FullName;
         var assetReads = 0;
         var assets = Proxy<IAssetManager>((m, args) =>
         {

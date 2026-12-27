@@ -87,19 +87,43 @@ internal static class ScentBridgeChecks
             || PullLength(2, 0) != 0 || PullLength(1, .3) != 0 || PullLength(3, 1) > .45)
             throw new Exception("Carcass grip did not respect weight, slack or actual displacement.");
         if (ReadyToHunt(.25, 0, false) || ReadyToHunt(1, .92, false) || ReadyToHunt(1, .9, true)
-            || !ReadyToHunt(1, .54, true) || ReadyToHunt(double.NaN, 0, false))
+            || ReadyToHunt(1, .88, false) || ReadyToHunt(1, .54, true)
+            || !ReadyToHunt(1, .52, true) || ReadyToHunt(double.NaN, 0, false))
             throw new Exception("Hunting ignored satiety or exhaustion recovery.");
+        if (!ScentCoordinator.ShouldRecover(.87, .88, false)
+            || !ScentCoordinator.ShouldRecover(.9, .7, true)
+            || ScentCoordinator.ShouldRecover(.7, .52, true)
+            || ScentCoordinator.ShouldRecover(.7, .7, false))
+            throw new Exception("Wildlife fatigue recovery hysteresis mismatch.");
+        var interceptLeft = ScentCoordinator.PackIntercept(0, 0, 10, 0, 1, 4);
+        var interceptRight = ScentCoordinator.PackIntercept(0, 0, 10, 0, 2, 4);
+        var interceptRear = ScentCoordinator.PackIntercept(0, 0, 10, 0, 3, 4);
+        if (interceptLeft.SquareDistanceTo(interceptRight) < 20 || interceptRear.X >= 0
+            || ScentCoordinator.PackIntercept(0, 0, 10, 0, 0, 4).SquareDistanceTo(new Vec3d(0, 0, 0)) != 0)
+            throw new Exception("Pack hunters did not receive separated intercept positions.");
         if (AttackGeometry(0, 3, 0, 0, 1, true) || AttackGeometry(0, -1, 0, 0, 1, true)
             || AttackGeometry(0, 1, 2, 0, 1, true) || !AttackGeometry(0, 1.2, .2, 0, 1, true))
             throw new Exception("A bite ignored reach, height, or facing.");
-        if (!WolfCanTargetPlayer(true, true, 100, 100, false)
-            || WolfCanTargetPlayer(false, true, 100, 0, false)
-            || WolfCanTargetPlayer(true, false, 100, 0, false)
-            || WolfCanTargetPlayer(true, true, 99, 100, false)
-            || WolfCanTargetPlayer(true, true, 100, 0, true))
-            throw new Exception("Wolf encounter cooldown did not limit repeated player attacks.");
-        if (WolfPackMayStartAttack(25999, 26000) || !WolfPackMayStartAttack(26000, 26000))
-            throw new Exception("Wolf pack attack cooldown did not stagger pack members.");
+        if (!CanAttackTarget(true, false, false) || !CanAttackTarget(false, true, false)
+            || !CanAttackTarget(false, false, true) || CanAttackTarget(false, false, false)
+            || !CanRetaliate(true, false, true, false, true) || CanRetaliate(false, false, true, false, true)
+            || CanRetaliate(true, true, true, false, true) || CanRetaliate(true, false, false, false, true)
+            || CanRetaliate(true, false, true, true, true) || CanRetaliate(true, false, true, false, false))
+            throw new Exception("Aggressive pursuit or direct-hit retaliation gates mismatch.");
+        if (!ScentCoordinator.HostileToPlayer("aggressive", false)
+            || !ScentCoordinator.HostileToPlayer("passive", true)
+            || ScentCoordinator.HostileToPlayer("passive", false)
+            || ScentCoordinator.HostileToPlayer("off", true))
+            throw new Exception("Predators lost natural aggression or retaliation when globally passive.");
+        if (DangerDistance("wolf-eurasian-adult-male") != 2
+            || DangerDistance("hyena-spotted-adult-male") != 1.8
+            || DangerDistance("bear-brown-adult-male") != 2
+            || !InsideTorchCounterRing("wolf-eurasian-adult-male", 2)
+            || InsideTorchCounterRing("wolf-eurasian-adult-male", 2.01)
+            || !HasAreaFireCover("Evade", SourceKind.Fire)
+            || HasAreaFireCover("Flee", SourceKind.GroundTorch)
+            || !IsCarrion(SourceKind.PlayerCorpse))
+            throw new Exception("Predator danger thresholds, torch inner ring or player corpse carrion rules mismatch.");
         if (ScentCoordinator.ShortTaskName("AiTaskSeekEntity") != "SeekEntity"
             || ScentCoordinator.ShortTaskName("wander") != "wander"
             || ScentModel.ResponseForAnimal("flocks:crow") != ScentResponse.Curious
@@ -151,6 +175,19 @@ internal static class ScentBridgeChecks
             throw new Exception("Flue draft did not respond to vents.");
         if (!Edible(meat) || Edible(Stack("game:redmeat-cooked")) || Edible(Stack("butchering:deadwolf-skinned")))
             throw new Exception("Unsafe animal meal selection.");
+        var playerBody = new EntityAgent { Code = new("dead:playercorpse"), Alive = true };
+        if (!AvailableCorpse(playerBody) || !Responds(SourceKind.PlayerCorpse, 48, 12, hunter)
+            || !Responds(SourceKind.PlayerCorpse, 48, 12, curious, true) || Responds(SourceKind.PlayerCorpse, 48, 12, prey))
+            throw new Exception("Unexpected scavenger response to a Dead player corpse.");
+        foreach (var key in new[] { "carried", "dragged", "deadstowed", "deadhanging", "deaddying", "vsslssmodCarcassConsumed" })
+        {
+            playerBody.WatchedAttributes.SetBool(key, true);
+            if (AvailableCorpse(playerBody)) throw new Exception("Corpse still available with " + key);
+            playerBody.WatchedAttributes.SetBool(key, false);
+        }
+        playerBody.Alive = false;
+        if (AvailableCorpse(playerBody)) throw new Exception("Expired player corpse remained edible.");
+        Console.WriteLine("PASS Dead corpse detection, transport exclusions and expiration");
         if (Math.Abs(CarcassWeightAfterBite(.8f, out var exhausted) - .68f) > .001 || exhausted
             || Math.Abs(CarcassWeightAfterBite(.08f, out exhausted) - .05f) > .001 || !exhausted)
             throw new Exception("Carcass bite weight did not reach the native remains threshold.");
@@ -387,13 +424,17 @@ internal static class ScentBridgeChecks
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> f) => (T)RoutingProxy.Make(typeof(T), f);
         var hotbar = new InventoryGeneric(2, "hotbar-test", null);
         var pack = new InventoryGeneric(2, "backpack-test", null);
+        var hand = new DummySlot();
         var inventory = Proxy<IPlayerInventoryManager>((m, a) => m.Name switch {
+            "get_ActiveHotbarSlot" => hand,
             "GetHotbarInventory" => hotbar,
             "GetOwnInventory" when (string)a![0]! == Vintagestory.API.Config.GlobalConstants.backpackInvClassName => pack,
             _ => null });
         var entity = new EntityPlayer { Alive = true };
         entity.Pos.SetPos(100, 60, 100);
         var player = FixturePlayer.Make(entity, inventory);
+        player.ConnectionState = EnumClientState.Playing;
+        entity.WatchedAttributes.SetString("playerUID", player.PlayerUID);
         player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name == "get_CurrentGameMode" ? EnumGameMode.Survival : null);
         IPlayer[] online = [player];
         long now = 0;
@@ -403,12 +444,15 @@ internal static class ScentBridgeChecks
             "get_DaysPerMonth" => (object)9, "get_HoursPerDay" => 24f, _ => hours });
         var ready = true;
         var air = new Block { BlockId = 0 };
-        var blocks = Proxy<IBlockAccessor>((m, _) => m.Name switch {
+        Block? torch = null;
+        var blocks = Proxy<IBlockAccessor>((m, args) => m.Name switch {
+            "GetBlock" when torch != null && args![0] is BlockPos { X: 100, Y: 60, Z: 100 } => torch,
             "GetRainMapHeightAt" => (object)0, "GetBlock" => air, "GetWindSpeedAt" => new Vec3d(.5, 0, 0), _ => null });
         var entities = new System.Collections.Concurrent.ConcurrentDictionary<long, Entity>();
         var world = Proxy<IServerWorldAccessor>((m, args) => m.Name switch {
             "PlaySoundAt" => LogSound((AssetLocation)args![0]!),
             "GetEntityById" => entities.GetValueOrDefault((long)args![0]!),
+            "PlayerByUid" => player,
             "get_Calendar" => ready ? calendar : null, "get_BlockAccessor" => blocks, "get_LoadedEntities" => entities,
             "get_AllOnlinePlayers" => online, "get_ElapsedMilliseconds" => now, _ => null });
         object? LogSound(AssetLocation location) { calls.Add(location.Path); return null; }
@@ -437,8 +481,93 @@ internal static class ScentBridgeChecks
         static ItemStack ItemOf(string path) => new(new Item { Code = new(path) });
         static List<Source> Snapshot(ScentCoordinator coordinator)
             => (List<Source>)AccessTools.Field(typeof(ScentCoordinator), "sources").GetValue(coordinator)!;
+        var playerHunters = new[] { "wolf-eurasian-adult-male", "bear-brown-adult-male", "hyena-spotted-adult-male" }
+            .Select((code, i) => {
+                var animal = new FixtureWolf { World = world, Code = new AssetLocation($"game:{code}"), Alive = true,
+                    EntityId = 701 + i, State = EnumEntityState.Active };
+                animal.Pos.SetPos(100 + i * 2, 60, 100);
+                animal.Pos.Yaw = 0;
+                entities[animal.EntityId] = animal;
+                return animal;
+            }).ToArray();
         using (var coordinator = new ScentCoordinator(api))
         {
+            foreach (var predator in playerHunters)
+            {
+                var tasks = predator.GetBehavior<EntityBehaviorTaskAI>()!.TaskManager;
+                IAiTask Targeted<T>(EntityPlayer victim) where T : AiTaskBaseTargetable
+                {
+                    var task = (T)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(T));
+                    AccessTools.Field(typeof(T), "targetEntity").SetValue(task, victim);
+                    tasks.AllTasks.Add(task);
+                    return task;
+                }
+                var seek = Targeted<AiTaskSeekEntity>(entity);
+                var melee = Targeted<AiTaskMeleeAttack>(entity);
+                var flee = Targeted<AiTaskFleeEntity>(entity);
+                var gate = AccessTools.Method(typeof(AiTaskManager), "ShouldExecuteTask");
+                bool Allowed(IAiTask task) => (bool)gate.Invoke(tasks, [task])!;
+                if (!Allowed(flee)) throw new Exception("An unprovoked predator was denied its native flee task.");
+                var hit = new DamageSource { Source = EnumDamageSource.Player, Type = EnumDamageType.SlashingAttack,
+                    SourceEntity = entity, CauseEntity = entity };
+                coordinator.ReactToAnimalDamage(predator, hit);
+                if (Allowed(flee) || !Allowed(seek) || !Allowed(melee))
+                    throw new Exception($"Direct player attack did not keep the native {predator.Code} AI on attack instead of flee.");
+            }
+            var wolf = playerHunters[0];
+            var type = typeof(ScentCoordinator);
+            void AssessWolf()
+            {
+                AccessTools.Method(type, "PrepareHazards").Invoke(coordinator, null);
+                AccessTools.Method(type, "ReadHumans").Invoke(coordinator, [now / 1000d]);
+                AccessTools.Method(type, "Assess").Invoke(coordinator, [wolf, now / 1000d, Array.Empty<Source>()]);
+            }
+            bool AllowedStrike(bool impact) => (bool)AccessTools.Method(type, "PermitAttack")
+                .Invoke(coordinator, [wolf, entity, now / 1000d, false, impact])!;
+            entity.Pos.SetPos(100.5, 60, 100.5);
+            entity.WatchedAttributes.SetBool("isBleeding", true);
+            foreach (var held in new[] { false, true })
+            {
+                now += 20000;
+                if (held) hand.Itemstack = ItemOf("game:torch-basic-lit-up");
+                else torch = new Block { Code = new("game:torch-basic-lit-up") };
+                wolf.Pos.SetPos(100.5, 60, 102.65);
+                AssessWolf();
+                if (AllowedStrike(true)) throw new Exception("Bleeding bypassed the outer torch ring.");
+                wolf.Pos.Z = 101.6;
+                Snapshot(coordinator).Add(new Source(100.5, 60, 100.5, 0, SourceKind.Fire, 6));
+                AssessWolf();
+                if (AllowedStrike(true)) throw new Exception("A torch counterattack bypassed firepit protection.");
+                Snapshot(coordinator).Clear();
+                AssessWolf();
+                if (!AllowedStrike(false)) throw new Exception("A close predator could not select melee.");
+                now += 1900;
+                AssessWolf();
+                if (!AllowedStrike(false) || !AllowedStrike(true) || AllowedStrike(true))
+                    throw new Exception($"Torch must allow exactly one impact even on a dodge (held={held}).");
+                now += 100;
+                AssessWolf();
+                if (AllowedStrike(true)) throw new Exception("A second sample rearmed the spent counterattack.");
+                now += 3000;
+                AssessWolf();
+                if (AllowedStrike(false) || !(bool)AccessTools.Method(type, "Alarmed").Invoke(coordinator, [wolf.EntityId, now / 1000d])!)
+                    throw new Exception("A normal chase replaced torch avoidance after the counterattack.");
+                for (var elapsed = 0; elapsed < 16; elapsed++)
+                {
+                    now += 1000;
+                    AssessWolf();
+                    if (AllowedStrike(true)) throw new Exception("Staying in the torch ring rearmed the counterattack.");
+                }
+                hand.Itemstack = null;
+                torch = null;
+                AssessWolf();
+                if (!AllowedStrike(true)) throw new Exception("Torch cooldown blocked unprotected players.");
+            }
+            Console.WriteLine("PASS held and placed torches allow one impact, then deter pursuit of a bleeding player");
+            now = 0;
+            entity.WatchedAttributes.RemoveAttribute("isBleeding");
+            entity.Pos.SetPos(100, 60, 100);
+            wolf.Pos.SetPos(100, 60, 100);
             var absorber = new ItemStack(new Seraph.World.ItemOdorBag { Code = new("vsslssmod:charcoal-odor-bag") });
             var contents = new[] { ItemOf("game:redmeat-raw"), absorber };
             if (Math.Abs(coordinator.NestedRange(contents, null) - 2.8) > .001) throw new Exception("Missing adsorption");
@@ -597,21 +726,7 @@ internal static class ScentBridgeChecks
             var guardWolf = new EntityAgent { HerdId = 83, Code = new("game:wolf-eurasian-adult-male") };
             var firstPlayer = new EntityPlayer { EntityId = 401 };
             var secondPlayer = new EntityPlayer { EntityId = 402 };
-            var record = AccessTools.Method(typeof(ScentCoordinator), "RecordWolfPackStrike");
-            var cooldown = AccessTools.Method(typeof(ScentCoordinator), "WolfPackCooldown");
-            record.Invoke(meals, [guardWolf, firstPlayer, 1000L]);
-            record.Invoke(meals, [guardWolf, secondPlayer, 2000L]);
-            long Until(EntityPlayer target, long at) => (long)cooldown.Invoke(meals, [guardWolf, target, at])!;
-            if (Until(firstPlayer, 3000) != 27000 || Until(secondPlayer, 3000) != 28000
-                || Until(firstPlayer, 27000) != 0)
-                throw new Exception("Switching players reset an existing wolf pack cooldown.");
-            var cooling = AccessTools.Method(typeof(ScentCoordinator), "CoolingScent");
-            bool Skip(SourceKind kind, long id, double time) => (bool)cooling.Invoke(meals,
-                [guardWolf, new Source(0,0,0,0,kind,20, ItemId: id), time])!;
-            if (!Skip(SourceKind.Blood, 401, 3) || !Skip(SourceKind.Carrier, 402, 3)
-                || !Skip(SourceKind.Trail, 401, 26) || Skip(SourceKind.Blood, 403, 3)
-                || Skip(SourceKind.Blood, 401, 27) || Skip(SourceKind.Bait, 401, 4))
-                throw new Exception("The pack reacquired a retreating player or ignored unrelated food.");
+
             now += 1000;
             sample!(1);
             if (!anims.ContainsKey("eat") || calls.Count != 1 || calls[0] != "sounds/creature/animal-eat1"
@@ -911,8 +1026,10 @@ internal static class ScentBridgeChecks
             now += 1000;
             player.Pos.X = i % 3 == 0 ? 5 : 1;
             guard.Tick([player.Pos]);
-            if (Allowed(ordinary) || Allowed(retaliate) || Allowed(defend) || Allowed(melee) || Allowed(counter))
-                throw new Exception("Pig re-engaged while player remained nearby.");
+            var strikeReady = i >= 4 && i % 3 != 0;
+            if (Allowed(ordinary) || Allowed(retaliate) || Allowed(defend)
+                || Allowed(melee) != strikeReady || Allowed(counter) != strikeReady)
+                throw new Exception("Pig did not retain its target or space repeat strikes by reach and cooldown.");
         }
         guard.HurtBy(player);
         if (!Allowed(retaliate) || Allowed(bystander)) throw new Exception("Retaliation targeted wrong player.");
@@ -938,7 +1055,7 @@ internal static class ScentBridgeChecks
         pig.WatchedAttributes.SetBool("tamed", false);
         guard.Dispose();
         if (!Allowed(ordinary)) throw new Exception("Pig task subscription leaked.");
-        Console.WriteLine("PASS native pig tasks: forced charge, one strike, withdrawal, 90s no repeat, attacker, leash, reset");
+        Console.WriteLine("PASS native pig tasks: forced charge, spaced repeat strikes, withdrawal, attacker, leash, reset");
     }
 
     private static void CheckMovement()
@@ -959,6 +1076,10 @@ internal static class ScentBridgeChecks
             || Movement.SelectTravelAnimation([walking], false) != walking
             || Movement.SelectTravelAnimation([], false) != null)
             throw new Exception("Travel animation fallback did not preserve available stock locomotion.");
+        if (Seraph.Client.WildlifeStride.Rate("run", 6, 24, 1) < 2
+            || Seraph.Client.WildlifeStride.Rate("canter", 6, 24, 1) <= 1.5
+            || Seraph.Client.WildlifeStride.Rate("walk", .02, 56, 1) != .45f)
+            throw new Exception("Travel animation speed did not track rendered displacement.");
         var bait = new Source(20, 0, 0, 0, SourceKind.Bait, 40);
         if (!UnsafeApproach(animal.Pos, bait, new EntityPos { X = 6 }, 5)
             || UnsafeApproach(animal.Pos, bait, new EntityPos { X = 30 }, 5)
@@ -966,6 +1087,11 @@ internal static class ScentBridgeChecks
             throw new Exception("Piglet or unguarded bait policy.");
         var path = new TestPath(animal);
         var point = new Vec3d(12, 1, 3);
+        var pursuit = new Movement(animal, manager, path, point, false, true, 0, false, pursuit: true);
+        if (!pursuit.Begin() || !pursuit.Redirect(new Source(17, 1, 4, 0, SourceKind.LivePrey, 18))
+            || path.Goal?.X != 17 || !path.Active || pursuit.Expired(.5))
+            throw new Exception("A moving prey update interrupted the chase.");
+        pursuit.Detach();
         var move = new Movement(animal, manager, path, point, false, true, 0, false);
         if (!move.Begin() || path.Goal != point || manager.AllTasks.Count != 2)
             throw new Exception("External movement did not seek point independently.");

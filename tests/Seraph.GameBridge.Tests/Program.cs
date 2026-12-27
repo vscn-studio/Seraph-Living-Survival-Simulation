@@ -16,7 +16,7 @@ try
     var mod = Assembly.Load("vsslssmod");
     if (args.Contains("--addon-api")) { Assembly.Load("VintagestoryLib"); AddonApiChecks.Run(); return 0; }
     if (args.Contains("--cottage-water")) { Assembly.Load("VintagestoryLib"); CottageWaterChecks.Run(args[Array.IndexOf(args, "--cottage-water") + 1]); return 0; }
-    if (args.Contains("--stone-firepit")) { Assembly.Load("VintagestoryLib"); StoneFirepitChecks.Run(); return 0; }
+    if (args.Contains("--stone-firepit")) { Assembly.Load("VintagestoryLib"); StoneFirepitChecks.Run(gamePath); return 0; }
     if (args.Contains("--water-immersion")) { WaterImmersionChecks.Run(); return 0; }
     if (args.Contains("--vomit")) { VomitAnimationChecks.Run(gamePath); return 0; }
     if (args.Contains("--bed-rest")) {
@@ -37,13 +37,14 @@ try
         PinnedCharacterPanelChecks.Run(mod, nativeGame);
         PanelPerformanceChecks.Run(mod, nativeGame); return 0;
     }
+    if (args.Contains("--adrenaline-hud")) { AdrenalineHudChecks.Run(mod, gamePath, configureCairo: true); return 0; }
     if (args.Contains("--body-hud")) { BodyHudChecks.Run(args.Skip(1).First(Directory.Exists)); return 0; }
     if (args.Contains("--status-hud")) { StatusHudChecks.Run(); return 0; }
     if (args.Contains("--scent-hud")) { BedRestChecks.InitializeTranslations(); ProgressRedesignChecks.Run(mod, gamePath); return 0; }
-    if (args.Contains("--scent")) { ScentBridgeChecks.Run(args.Skip(2).FirstOrDefault()); return 0; }
+    if (args.Contains("--scent")) { Assembly.Load("VintagestoryLib"); ScentBridgeChecks.Run(args.Skip(2).FirstOrDefault()); return 0; }
     if (args.Contains("--performance")) { PerformanceChecks.Run(args.FirstOrDefault(a => a.EndsWith("Komet.Core.dll", StringComparison.OrdinalIgnoreCase))); return 0; }
     if (args.Contains("--runtime-work")) { RuntimeWorkChecks.Run(); return 0; }
-    if (args.Contains("--world-interactions")) { Assembly.Load("VintagestoryLib"); LocalizedTextChecks.Run(mod); WaterHoverChecks.Run(); ChimneyChecks.Run(); SmokeBridgeChecks.Run(); StoneFirepitChecks.Run(); return 0; }
+    if (args.Contains("--world-interactions")) { Assembly.Load("VintagestoryLib"); LocalizedTextChecks.Run(mod); WaterHoverChecks.Run(); ChimneyChecks.Run(); SmokeBridgeChecks.Run(); StoneFirepitChecks.Run(gamePath); return 0; }
     if (args.Contains("--recipes")) { RecipeChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"))); RecipeMetadataChecks.Run(mod, gamePath); return 0; }
     if (args.Contains("--map-hover")) { HandbookChecks.Run(args.Skip(1).First(Directory.Exists), configureCairo: true); MapHoverRenderChecks.Run(); return 0; }
     if (args.Contains("--pollution")) { PollutionRouteChecks.Run(); PondPollutionChecks.Run(); PollutionCaptureChecks.Run(mod); PollutionDebugChecks.Run(); return 0; }
@@ -67,7 +68,7 @@ try
     if (args.Contains("--fixture-help")) { FixtureHelpChecks.Run(); return 0; }
     if (args.Contains("--hot-water")) {
         var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));
-        FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); CopperBathChecks.Run(root); BathActionChecks.Run(); StoneFirepitChecks.Run(); return 0;
+        FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); CopperBathChecks.Run(root); BathActionChecks.Run(); StoneFirepitChecks.Run(gamePath); return 0;
     }
     if (args.Contains("--well-structure"))
     {

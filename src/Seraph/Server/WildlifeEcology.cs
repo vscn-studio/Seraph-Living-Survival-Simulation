@@ -236,18 +236,17 @@ internal sealed partial class ScentCoordinator
                 best = d;
             }
             if (prey == null) continue;
-            var index = 0;
-            var dx = prey.Pos.X - leader.Pos.X;
-            var dz = prey.Pos.Z - leader.Pos.Z;
-            var length = Math.Max(1, Math.Sqrt(dx*dx + dz*dz));
+            // Spawn order and the order of the tracked dictionary can differ.
+            family.Members.Sort((a, b) => a.EntityId.CompareTo(b.EntityId));
+            var rank = 0;
             foreach (var hunter in family.Members)
             {
                 if (hunter != leader && (!Available(hunter) || hunter.Pos.SquareDistanceTo(leader.Pos) > 32 * 32)) continue;
                 var distance = hunter.Pos.SquareDistanceTo(prey.Pos);
-                var side = hunter == leader || distance <= 25 ? 0 : (++index % 2 == 1 ? 1 : -1);
-                var spread = Math.Min(4, length * .25) * side;
-                var flank = new Source(prey.Pos.X + dz / length * spread, prey.Pos.Y,
-                    prey.Pos.Z - dx / length * spread, prey.Pos.Dimension, SourceKind.LivePrey, 18,
+                var slot = hunter == leader ? 0 : ++rank;
+                var intercept = PackIntercept(prey.Pos.X, prey.Pos.Z, leader.Pos.X, leader.Pos.Z,
+                    distance <= 25 ? 0 : slot, family.Adults);
+                var flank = new Source(intercept.X, prey.Pos.Y, intercept.Z, prey.Pos.Dimension, SourceKind.LivePrey, 18,
                     ItemId: prey.EntityId, Owner: prey.Code.Path);
                 orders[hunter.EntityId] = ("PackHunt", flank);
                 hunter.WatchedAttributes.SetLong("vsslssmodPackHuntTarget", prey.EntityId);
@@ -284,7 +283,7 @@ internal sealed partial class ScentCoordinator
                 || opponent.WatchedAttributes.GetBool("vsslssmodTerritoryConflict")
                 || !ClearPath(api.World.BlockAccessor, leader.Pos.XYZ.Add(0,.6,0), opponent.Pos.XYZ.Add(0,.6,0), collision: true)) continue;
 
-            var fight = a.Adults == b.Adults && a.Young + b.Young == 0 && wolfManagers.ContainsKey(leader.EntityId)
+            var fight = a.Adults == b.Adults && a.Young + b.Young == 0 && HasWolfTasks(leader)
                 && CanHuntNow(leader, seconds) && CanHuntNow(opponent, seconds) && Contact(leader, opponent, false);
             foreach (var member in a.Members) SetDecision(member, fight ? "fight" : "challenge");
             foreach (var member in b.Members) SetDecision(member, fight ? "fight" : b.Young > 0 ? "protect-and-yield" : "yield");
@@ -418,20 +417,42 @@ internal sealed partial class ScentCoordinator
             var age = ScentModel.AgeMobility(animal.Code?.ToString());
             var speed = distance / Math.Max(.25, dt);
             var effort = Math.Clamp(speed / (4.5 * age), 0, 1.5);
-            var next = Math.Clamp(old + (distance > .02
+            // Path jitter and slow walking are not sustained exertion.
+            var next = Math.Clamp(old + (speed > 1.1 || hauls.ContainsKey(animal.EntityId) && distance > .02
                 ? dt * (.004 + (hauls.GetValueOrDefault(animal.EntityId)?.Drag == true ? .024 : .012) * effort + (bleeding ? .006 : 0) + (1 - healthRatio) * .01)
-                : -dt * .02), 0, 1);
+                : -dt * (speed < .15 ? .02 : .008)), 0, 1);
             if (old != next) animal.WatchedAttributes.SetDouble("vsslssmodFatigue", next);
+            if (ShouldRecover(old, next, recovering.Contains(animal.EntityId)))
+                recovering.Add(animal.EntityId);
+            else if (next <= .52)
+                recovering.Remove(animal.EntityId);
             var mobility = Math.Clamp(age * (.55 + .45 * healthRatio) * (bleeding ? .72 : 1) * (1 - .35 * next), .25, 1);
             animal.WatchedAttributes.SetFloat("vsslssmodWildlifeSpeedFactor", (float)mobility);
             if (distance > .5 && distance < 9) Trample(animal);
         }
         else
         {
+            if (old >= .88) recovering.Add(animal.EntityId);
             animal.WatchedAttributes.SetFloat("vsslssmodWildlifeSpeedFactor",
                 (float)Math.Clamp(ScentModel.AgeMobility(animal.Code?.ToString()) * (AnimalBleeding(animal) ? .72 : 1), .25, 1));
         }
+        if (recovering.Contains(animal.EntityId) && mealGuards.TryGetValue(animal.EntityId, out var guard))
+            guard.Recheck();
         ecologyPositions[animal.EntityId] = (animal.Pos.XYZ, seconds);
+    }
+
+    internal static bool ShouldRecover(double previous, double current, bool recovering)
+        => recovering ? current > .52 : current >= .88 || previous >= .88;
+
+    internal static Vec3d PackIntercept(double preyX, double preyZ, double leaderX, double leaderZ, int rank, int members)
+    {
+        if (rank <= 0 || members <= 1) return new(preyX, 0, preyZ);
+        var angleToLeader = Math.Atan2(leaderZ - preyZ, leaderX - preyX);
+        var flank = (rank - 1) % 4;
+        var offsets = new[] { Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 3 };
+        var angle = angleToLeader + offsets[flank];
+        var radius = 2.6 + .35 * ((rank - 1) / 4);
+        return new(preyX + Math.Cos(angle) * radius, 0, preyZ + Math.Sin(angle) * radius);
     }
 
     internal static double TerritoryRadius(int adults, int young)
@@ -572,10 +593,17 @@ internal sealed partial class ScentCoordinator
         var approach = action is "Retrieve" or "DenFeed" or "PackHunt";
         var close = approach ? tracked.TryGetValue(goal.ItemId, out var body) && Contact(a, body, false)
             : goal.DistanceSquared(a.Pos) <= 4;
-        if (moves.ContainsKey(id))
+        if (moves.TryGetValue(id, out var currentMove))
         {
-            if (!close && mind.State == action && mind.Target is { } old && old.ItemId == goal.ItemId
-                && Math.Abs(old.X-goal.X)+Math.Abs(old.Z-goal.Z) < (approach ? 1.5 : 6)) return true;
+            if (!close && mind.State == action && mind.Target is { } old && old.ItemId == goal.ItemId)
+            {
+                if (Math.Abs(old.X-goal.X)+Math.Abs(old.Z-goal.Z) < (approach ? 1.5 : 6)) return true;
+                if (action == "PackHunt" && currentMove.Pursuit)
+                {
+                    if (currentMove.Redirect(goal)) mind.Target = goal;
+                    return true;
+                }
+            }
             CancelMove(id);
         }
         mind.Score = goal.Kind == SourceKind.LivePrey ? 3 / (1 + Math.Sqrt(goal.DistanceSquared(a.Pos)) / 18) : 0;

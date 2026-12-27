@@ -92,12 +92,17 @@ internal sealed partial class ScentCoordinator
     private readonly List<Entity> availableBodies = [];
     private const string Delivered = "vsslssmodDelivered";
 
-    private static bool AvailableCorpse(Entity e)
-        => !e.ShouldDespawn && !e.WatchedAttributes.GetBool(CarcassConsumedKey)
-            && !e.WatchedAttributes.GetBool("vsslssmodCarried")
-            && (e is EntityAgent { Alive: false } a && Biological(a)
-                && a.GetBehavior<EntityBehaviorHarvestable>() is { IsHarvested: false }
-                || e is EntityItem { Alive: true, OnGround: true, Itemstack.StackSize: 1 } item && IsCarcassStack(item.Itemstack));
+    internal static bool AvailableCorpse(Entity e)
+    {
+        var attrs = e.WatchedAttributes;
+        if (e.ShouldDespawn || attrs.GetBool(CarcassConsumedKey) || attrs.GetBool("vsslssmodCarried")) return false;
+        if (DeadPlayerCorpse(e))
+            return e.Alive && !attrs.GetBool("dragged") && !attrs.GetBool("carried")
+                && !attrs.GetBool("deadstowed") && !attrs.GetBool("deadhanging") && !attrs.GetBool("deaddying");
+        return e is EntityAgent { Alive: false } a && Biological(a)
+            && a.GetBehavior<EntityBehaviorHarvestable>() is { IsHarvested: false }
+            || e is EntityItem { Alive: true, OnGround: true, Itemstack.StackSize: 1 } item && IsCarcassStack(item.Itemstack);
+    }
 
     private static void ClearCarrier(Entity body)
     {
@@ -158,7 +163,7 @@ internal sealed partial class ScentCoordinator
     {
         availableBodies.Clear();
         foreach (var s in sources)
-            if (s.ItemId != 0 && IsCarrion(s.Kind) && tracked.TryGetValue(s.ItemId, out var e)
+            if (s.ItemId != 0 && IsCarrion(s.Kind) && s.Kind != SourceKind.PlayerCorpse && tracked.TryGetValue(s.ItemId, out var e)
                 && AvailableCorpse(e)) availableBodies.Add(e);
         foreach (var family in families.Values)
         {

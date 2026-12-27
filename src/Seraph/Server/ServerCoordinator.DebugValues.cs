@@ -65,7 +65,8 @@ internal sealed partial class ServerCoordinator
         {
             case "bowel": session.Interactions = interactions with { BowelUnits = v }; break;
             case "pending-bowel": session.Interactions = interactions with { PendingBowelUnits = v }; break;
-            case "stamina": session.Framework = framework with { Stamina = v / 100 }; break;
+            case "stamina": session.Framework = framework with { Stamina = v / 100,
+                AdrenalineStaminaBonus = Math.Min(framework.AdrenalineStaminaBonus, v / 100) }; break;
             case "fatigue": session.Framework = framework with { Fatigue = v / 100 }; break;
             case "sleep-pressure": session.State = state with { SleepPressure = v / 100 }; break;
             case "pain": session.Framework = framework with { Pain = v / 100 }; break;

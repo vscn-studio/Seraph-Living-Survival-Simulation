@@ -57,6 +57,22 @@ internal static class AdrenalineChecks
         Near(30, expired.State.Blood.LactateG);
         Near(43200, expired.State.AdrenalineCooldownRemainingSeconds);
         Near(3600, AdrenalineEffects.AdvanceGameTimeCooldown(expired.State, 39600).AdrenalineCooldownRemainingSeconds);
+
+        var rampStart = baseline with { Stamina = .2, AdrenalineLevel = 1, AdrenalineRemainingSeconds = 60 };
+        var ramp = kernel.AdvanceAdrenaline(rampStart, body, 5).State;
+        Near(.06875, ramp.AdrenalineStaminaBonus);
+        Near(.26875, ramp.Stamina);
+        var full = kernel.AdvanceAdrenaline(rampStart, body, 60).State;
+        Near(1, full.Stamina);
+        Near(.8, full.AdrenalineStaminaBonus);
+        var halfDecay = kernel.AdvanceAdrenaline(full, body, 5).State;
+        Near(.4, halfDecay.AdrenalineStaminaBonus);
+        Near(.6, halfDecay.Stamina);
+        var decayed = kernel.AdvanceAdrenaline(halfDecay, body, 5).State;
+        Near(0, decayed.AdrenalineStaminaBonus);
+        Near(.2, decayed.Stamina);
+        var stepped = kernel.AdvanceAdrenaline(kernel.AdvanceAdrenaline(rampStart, body, 2).State, body, 3).State;
+        Near(ramp.Stamina, stepped.Stamina);
     }
     private static void Near(double expected, double actual)
     { if (Math.Abs(expected - actual) > 1e-8) throw new Exception($"Expected {expected}, got {actual}."); }

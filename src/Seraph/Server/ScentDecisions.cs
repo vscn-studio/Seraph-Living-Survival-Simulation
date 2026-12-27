@@ -24,7 +24,7 @@ internal sealed partial class ScentCoordinator
         internal Source? Investigated;
         internal long KillId;
         internal Source? Reaction;
-        internal double ReactionUntil;
+        internal double ReactionUntil, ProvokedUntil;
         internal Alert Alert;
         internal double AlertUntil, ContactAt, ContactHours, ProbeAfter;
     }
@@ -44,26 +44,38 @@ internal sealed partial class ScentCoordinator
         var cause = damage.GetCauseEntity();
         if (cause is not EntityAgent || cause == animal || cause.Pos.Dimension != animal.Pos.Dimension
             || cause is not EntityPlayer && SpeciesKey(cause.Code?.Path) == SpeciesKey(animal.Code.Path)) return;
-        if (cause is EntityPlayer struck && wolfManagers.ContainsKey(animal.EntityId)
-            && WolfPackCooldown(animal, struck, api.World.ElapsedMilliseconds) > 0) return;
+        var retaliation = cause is EntityPlayer && ProfileFor(animal).Response == ScentResponse.Aggressive
+            && !Young(animal.Code.Path);
+        if (cause is EntityPlayer player && (!EligiblePlayer(player)
+            || !HostileToPlayer(api.World.Config?.GetString("creatureHostility"), true))) return;
+        var now = api.World.ElapsedMilliseconds / 1000d;
         ResetHead(animal.EntityId);
         Drop(animal.EntityId);
         pendingBites.Remove(animal.EntityId);
         if (!minds.TryGetValue(animal.EntityId, out var mind)) minds[animal.EntityId] = mind = new Mind(animal.EntityId);
         var kind = cause is EntityPlayer ? SourceKind.Carrier : SourceKind.LivePredator;
-        var owner = cause is EntityPlayer player ? player.PlayerUID : cause.Code?.Path;
+        var owner = cause is EntityPlayer ownerPlayer ? ownerPlayer.PlayerUID : cause.Code?.Path;
         mind.Reaction = new Source(cause.Pos.X, cause.Pos.Y, cause.Pos.Z, cause.Pos.Dimension, kind,
             18, Owner: owner, ItemId: cause.EntityId);
-        mind.ReactionUntil = api.World.ElapsedMilliseconds / 1000d + 12;
+        mind.ReactionUntil = now + 12;
+        mind.ProvokedUntil = retaliation ? mind.ReactionUntil : 0;
         mind.Retry = 0;
         mind.Last = null;
         mind.Target = mind.Reaction;
         mind.State = "Alert";
+        if (retaliation)
+        {
+            disengaged.Remove(animal.EntityId);
+            mind.WithdrawUntil = 0;
+            mind.Alert = default;
+            mind.AlertUntil = 0;
+        }
         CancelMove(animal.EntityId);
         // Yield to the compatibility reaction only when the native task is an
         // ambient wander/rest task. Native combat tasks retain their authority.
         if (animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager is { } manager
-            && manager.ActiveTasksBySlot[0] is { } active && Movement.Ambient(active))
+            && manager.ActiveTasksBySlot[0] is { } active
+            && (Movement.Ambient(active) || retaliation && active is AiTaskFleeEntity))
             manager.StopTask(0);
     }
 
@@ -75,16 +87,18 @@ internal sealed partial class ScentCoordinator
             mind.Reaction = null;
             return false;
         }
-        var threat = tracked.GetValueOrDefault(reaction.ItemId);
-        if (threat is not EntityAgent { Alive: true } target || target.Pos.Dimension != animal.Pos.Dimension)
+        var threat = tracked.GetValueOrDefault(reaction.ItemId) ?? api.World.GetEntityById(reaction.ItemId);
+        if (threat is not EntityAgent { Alive: true } target || target.Pos.Dimension != animal.Pos.Dimension
+            || target is EntityPlayer p && (!EligiblePlayer(p) || !HostileToPlayer(api.World.Config?.GetString("creatureHostility"),
+                FacingAttacker(mind, p, seconds)) || target.Pos.SquareDistanceTo(animal.Pos) > 24 * 24))
         {
             mind.Reaction = null;
             return false;
         }
         var distance = target.Pos.SquareDistanceTo(animal.Pos);
         reaction = reaction with { X = target.Pos.X, Y = target.Pos.Y, Z = target.Pos.Z };
-        var retaliate = profile.Response == ScentResponse.Aggressive && !recovering.Contains(animal.EntityId)
-            && (target is not EntityPlayer || !target.WatchedAttributes.GetBool("downed"));
+        var retaliate = profile.Response == ScentResponse.Aggressive && !Young(animal.Code.Path)
+            && (target is EntityPlayer || !recovering.Contains(animal.EntityId));
         mind.Target = reaction;
         mind.Score = 10;
         if (retaliate && distance <= 6 && Contact(animal, target, false))
@@ -95,9 +109,22 @@ internal sealed partial class ScentCoordinator
             QueueBite(animal, target, seconds);
             return true;
         }
+        if (moves.TryGetValue(animal.EntityId, out var pursuit))
+        {
+            if (pursuit.Pursuit && retaliate)
+            {
+                if (reaction.DistanceSquared(new EntityPos(mind.Reaction.Value.X, mind.Reaction.Value.Y, mind.Reaction.Value.Z)) > 1
+                    && pursuit.Redirect(reaction)) mind.Reaction = reaction;
+                mind.State = "Pursue";
+                return true;
+            }
+            if (!retaliate) return true;
+            CancelMove(animal.EntityId);
+        }
         if (starts <= 0) return true;
         starts--;
-        if (StartMove(animal, reaction, retaliate ? ScentResponse.Aggressive : ScentResponse.Avoid, seconds))
+        mind.Reaction = reaction;
+        if (StartMove(animal, reaction, retaliate ? ScentResponse.Aggressive : ScentResponse.Avoid, seconds, approach: retaliate))
             mind.State = retaliate ? "Pursue" : "Flee";
         else mind.State = "Alert";
         return true;
@@ -247,19 +274,6 @@ internal sealed partial class ScentCoordinator
         var (response, scavenger) = ProfileFor(animal);
         var hours = api.World.Calendar.TotalHours;
         m.Appetite = Appetite(animal, hours);
-        if (m.Target is { } current && CoolingScent(animal, current, seconds)
-            || m.Last is { } remembered && CoolingScent(animal, remembered, seconds))
-        {
-            CancelMove(id);
-            m.Target = m.Last = null;
-            m.Shared = false;
-            m.Score = 0;
-        }
-        if (m.Reaction is { } reaction && CoolingScent(animal, reaction, seconds))
-        {
-            m.Reaction = null;
-            m.ReactionUntil = 0;
-        }
         if (m.Appetite <= Full || m.Last is { } recalled && NearFall(recalled)) m.Last = null;
         if (TryReaction(animal, m, (response, scavenger), seconds, ref starts)) return;
         if (FollowOrder(animal, m, seconds, ref starts)) return;
@@ -315,7 +329,7 @@ internal sealed partial class ScentCoordinator
             foreach (var s in candidates)
             {
                 if (IsCarrion(s.Kind) && s.ItemId != 0 && tracked.GetValueOrDefault(s.ItemId)?.WatchedAttributes.GetBool("vsslssmodCarried") == true) continue;
-                if (s.ItemId == animal.EntityId || CoolingScent(animal, s, seconds)) continue;
+                if (s.ItemId == animal.EntityId) continue;
                 if (s.Kind == SourceKind.LivePrey && !Hunts(animal.Code?.Path, s.Owner)) continue;
                 if (s.Kind == SourceKind.LivePredator && response != ScentResponse.Avoid) continue;
                 if (s.Kind == SourceKind.Downed && (response != ScentResponse.Aggressive || !mealGuards.ContainsKey(id)
@@ -384,7 +398,7 @@ internal sealed partial class ScentCoordinator
         if (wolf && best is { Kind: SourceKind.Carrier or SourceKind.Trail or SourceKind.Blood } found)
             packs[pack] = (found, pos.XYZ, seconds + 6, id);
         else if (wolf && best == null && m.Appetite > .35 && packs.TryGetValue(pack, out var report)
-            && report.Reporter != id && !NearFall(report.Target) && !CoolingScent(animal, report.Target, seconds)
+            && report.Reporter != id && !NearFall(report.Target)
             && rays > 0 && report.Origin.SquareDistanceTo(pos.XYZ) < 24 * 24 && report.Target.DistanceSquared(pos) > 4)
         {
             rays--;
@@ -453,20 +467,34 @@ internal sealed partial class ScentCoordinator
         // Follow a moving human scent to a stand-off distance. Native seek
         // and melee own the actual closing movement. Leave a wider exit band
         // so small steps by either party cannot keep restarting the path.
-        if (wolfManagers.ContainsKey(id) && target.Kind is SourceKind.Carrier or SourceKind.Blood
+        if (HasWolfTasks(animal) && target.Kind is SourceKind.Carrier or SourceKind.Blood
             && tracked.GetValueOrDefault(target.ItemId) is EntityPlayer)
         {
             var watching = m.Target is { } priorScent && priorScent.ItemId == target.ItemId
                 && m.State is "Watch" or "Investigate" or "GroundSniff" or "AirSniff";
             investigateDistanceSquared = watching ? 25 : 16;
         }
-        var close = target.DistanceSquared(pos) <= investigateDistanceSquared;
+        var hunting = target.Kind == SourceKind.LivePrey && response != ScentResponse.Avoid
+            && CanHuntNow(animal, seconds) && tracked.GetValueOrDefault(target.ItemId) is EntityAgent { Alive: true };
+        // A prone player can have a narrow selection box. Walk into bite range
+        // instead of stopping at the two-block scent investigation distance.
+        var approachBody = target.Kind == SourceKind.PlayerCorpse && !StopsShortForJuvenile(animal.Code!, response, target.Kind)
+            && tracked.ContainsKey(target.ItemId);
+        var close = hunting || approachBody ? Contact(animal, tracked[target.ItemId], false) : target.DistanceSquared(pos) <= investigateDistanceSquared;
+        var urgentPrey = hunting
+            && m.Appetite >= .5 && target.DistanceSquared(pos) <= 144;
         var ground = target.Kind is SourceKind.Trail or SourceKind.Blood or SourceKind.Bait or SourceKind.Search;
         var switching = m.Target is { } old && (old.Kind != target.Kind || old.ItemId != target.ItemId
             || old.Owner != target.Owner || Math.Abs(old.X - target.X) + Math.Abs(old.Z - target.Z) > 5);
         var stronger = switching && score > previousScore + .18;
-        if (moves.ContainsKey(id))
+        if (moves.TryGetValue(id, out var chase))
         {
+            if (hunting && !close && m.Target is { Kind: SourceKind.LivePrey } priorTarget && priorTarget.ItemId == target.ItemId
+                && Math.Abs(priorTarget.X-target.X)+Math.Abs(priorTarget.Z-target.Z) >= 1.5 && chase.Redirect(target))
+            {
+                m.Target = target;
+                return;
+            }
             if (!(switching && (stronger || fleeing || target.Kind == SourceKind.Search) || close && !fleeing)) return;
             CancelMove(id);
         }
@@ -477,7 +505,10 @@ internal sealed partial class ScentCoordinator
             m.Failures = 0;
             m.State = "Investigate";
             if (target.Kind == SourceKind.LivePrey && tracked.GetValueOrDefault(target.ItemId) is EntityAgent prey)
+            {
                 QueueBite(animal, prey, seconds);
+                return;
+            }
             if (target.Kind == SourceKind.Trail) visited[id] = (target.Owner!, target.Created);
             if (target.Kind == SourceKind.Search) m.Attempts++;
             if (target.Kind == SourceKind.Bait && TryFeed(animal, target, m, seconds)) return;
@@ -492,17 +523,17 @@ internal sealed partial class ScentCoordinator
             if (seconds >= m.NextSniff) Sniff(animal, m, true, seconds);
             return;
         }
-        if (!fleeing && seconds >= m.NextSniff && !stronger)
+        if (!urgentPrey && !fleeing && seconds >= m.NextSniff && !stronger)
         {
             Sniff(animal, m, ground, seconds);
             return;
         }
-        if (!stronger && !fleeing && animalCooldowns.TryGetValue(id, out var trigger)
+        if (!urgentPrey && !stronger && !fleeing && animalCooldowns.TryGetValue(id, out var trigger)
             && !ScentModel.CooldownReady(seconds, trigger, ScentModel.DefaultAnimalCooldownSeconds))
         { m.State = "Alert"; return; }
         if (starts <= 0) return;
         starts--;
-        if (!StartMove(animal, target, response, seconds)) return;
+        if (!StartMove(animal, target, response, seconds, approach: hunting || approachBody)) return;
         if (target.Kind == SourceKind.Search) m.Attempts++;
         m.State = fleeing ? "Flee" : response == ScentResponse.Curious ? "Investigate" : target.Kind == SourceKind.Search ? "Search" : m.Shared ? "PackHunt" : "Track";
         animalCooldowns[id] = seconds;
@@ -513,7 +544,7 @@ internal sealed partial class ScentCoordinator
             && (code.Path.StartsWith("wolf-") || code.Path.StartsWith("hyena-"))
             && (IsCarrion(kind) || kind == SourceKind.Bait);
 
-    internal static bool IsCarrion(SourceKind kind) => kind is SourceKind.Carcass or SourceKind.GroundCarcass;
+    internal static bool IsCarrion(SourceKind kind) => kind is SourceKind.Carcass or SourceKind.GroundCarcass or SourceKind.PlayerCorpse;
 
     private static bool SameInvestigation(Source a, Source b)
         => a.Kind == b.Kind && a.ItemId == b.ItemId && a.Owner == b.Owner

@@ -153,6 +153,7 @@ public sealed class FrameworkKernel
         return (old with {
             AdrenalineLevel = 1,
             AdrenalineRemainingSeconds = 60,
+            AdrenalineStaminaDecayRemainingSeconds = 0,
             AdrenalineCooldownRemainingSeconds = 43200,
             AdrenalineFatigueDebt = fatigueDebt,
             AdrenalineSleepDebt = sleepDebt,
@@ -166,7 +167,27 @@ public sealed class FrameworkKernel
         if (!double.IsFinite(realSeconds) || realSeconds < 0) throw new ArgumentOutOfRangeException(nameof(realSeconds));
         var remaining = Math.Max(0, old.AdrenalineRemainingSeconds - realSeconds);
         var expired = old.AdrenalineLevel > 0 && remaining == 0;
+        var activeSeconds = Math.Min(realSeconds, old.AdrenalineRemainingSeconds);
+        var elapsed = 60 - old.AdrenalineRemainingSeconds;
+        // Recovery ramps linearly from 1% to 10% of the stamina bar per second.
+        var gained = .01 * activeSeconds + .09 / 120 * (2 * elapsed * activeSeconds + activeSeconds * activeSeconds);
+        var bonus = old.AdrenalineStaminaBonus + Math.Min(gained, Math.Max(0, 1 - old.Stamina));
+        var stamina = old.Stamina + bonus - old.AdrenalineStaminaBonus;
+        var decaySeconds = Math.Max(0, realSeconds - activeSeconds);
+        var decayRemaining = expired ? 10 : old.AdrenalineStaminaDecayRemainingSeconds;
+        if (decaySeconds > 0 && bonus > 0 && decayRemaining > 0)
+        {
+            var decayedSeconds = Math.Min(decaySeconds, decayRemaining);
+            var decayed = bonus * decayedSeconds / decayRemaining;
+            bonus -= decayed;
+            stamina -= decayed;
+            decayRemaining -= decayedSeconds;
+        }
+        if (bonus <= 1e-12) { bonus = 0; decayRemaining = 0; }
         return (old with {
+            Stamina = Math.Clamp(stamina, 0, 1),
+            AdrenalineStaminaBonus = Math.Clamp(bonus, 0, 1),
+            AdrenalineStaminaDecayRemainingSeconds = decayRemaining,
             AdrenalineRemainingSeconds = remaining,
             AdrenalineLevel = expired ? 0 : old.AdrenalineLevel,
             Fatigue = Math.Clamp(old.Fatigue + (expired ? old.AdrenalineFatigueDebt : 0), 0, 1),

@@ -11,8 +11,29 @@ internal sealed partial class ScentCoordinator
     private const string Familiarity = "vsslssmodHumanFamiliarity", FamiliarAt = "vsslssmodHumanContact";
     private readonly record struct Gesture(bool Down, double Until, CollectibleObject? Item);
     private readonly Dictionary<long, Gesture> gestures = [];
-    private readonly record struct Human(EntityPlayer Player, bool Torch, bool Wave, double Weapon, bool Acting);
+    private readonly record struct Human(EntityPlayer Player, bool Torch, bool Wave, double Weapon, bool Acting, bool Bleeding, Source? GroundTorch);
     private readonly List<Human> people = [];
+    private readonly record struct TorchCounter(double Until, double ReadyAt, Source? Ground);
+    private readonly Dictionary<(long Animal, long Player), TorchCounter> torchCounters = [];
+
+    internal static double DangerDistance(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return 1.25;
+        if (path.Contains("wolf", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (path.Contains("bear", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (path.Contains("hyena", StringComparison.OrdinalIgnoreCase)) return 1.8;
+        if (path.Contains("lion", StringComparison.OrdinalIgnoreCase) || path.Contains("tiger", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("leopard", StringComparison.OrdinalIgnoreCase) || path.Contains("jaguar", StringComparison.OrdinalIgnoreCase)
+            || path.Contains("cougar", StringComparison.OrdinalIgnoreCase) || path.Contains("puma", StringComparison.OrdinalIgnoreCase)) return 1.8;
+        if (path.Contains("boar", StringComparison.OrdinalIgnoreCase)) return 1.4;
+        return 1.5;
+    }
+
+    internal static bool InsideTorchCounterRing(string? path, double distance)
+        => double.IsFinite(distance) && distance >= 0 && distance <= Math.Min(2, DangerDistance(path));
+
+    internal static bool HasAreaFireCover(string? action, SourceKind source)
+        => action is ("Evade" or "Flee") && source is (SourceKind.Fire or SourceKind.Heat);
 
     internal static bool LitTorch(string? code) => code != null &&
         (code.StartsWith("torch-", StringComparison.Ordinal) || code.StartsWith("torchholder-", StringComparison.Ordinal))
@@ -63,8 +84,12 @@ internal sealed partial class ScentCoordinator
             var gesture = gestures.GetValueOrDefault(p.EntityId);
             var swing = gesture.Item == right && gesture.Until > now;
             var risk = WeaponRisk(right?.Tool);
-            people.Add(new(p, mainTorch || LitTorch(left?.Code?.Path), mainTorch && swing, risk,
-                risk > 0 && (swing || risk >= 1.15 && p.ServerControls.RightMouseDown)));
+            var bleeding = p.WatchedAttributes.GetBool("isBleeding")
+                || api.ModLoader.GetModSystem<SeraphModSystem>()?.Server?.HasClinicalBleeding(p) == true;
+            var held = mainTorch || LitTorch(left?.Code?.Path);
+            people.Add(new(p, held, mainTorch && swing, risk,
+                risk > 0 && (swing || risk >= 1.15 && p.ServerControls.RightMouseDown), bleeding,
+                held ? null : NearbyTorch(p)));
         }
     }
 
@@ -122,14 +147,69 @@ internal sealed partial class ScentCoordinator
         var familiar = Familiar(a, hours);
         var calm = false;
         var alarmed = m.ReactionUntil > now || AnimalBleeding(a);
+        var hostileReaction = false;
         foreach (var person in people)
         {
             var other = person.Player;
             var q = other.Pos;
             if (p.Dimension != q.Dimension || p.SquareDistanceTo(q) > 16 * 16 || threatRays <= 0) continue;
             threatRays--;
-            if (!ClearPath(api.World.BlockAccessor, Eyes(a), q.XYZ.Add(0, Math.Max(.6, other.LocalEyePos.Y * .8), 0))) continue;
             var d = Math.Sqrt(p.SquareDistanceTo(q));
+            var aggressiveAdult = response == ScentResponse.Aggressive && mealGuards.ContainsKey(a.EntityId) && !Young(a.Code.Path);
+            var hostile = HostileToPlayer(api.World.Config?.GetString("creatureHostility"), false);
+            var danger = DangerDistance(a.Code.Path);
+            var areaFire = HasAreaFireCover(alert.Action, alert.Source.Kind) || aggressiveAdult && AreaFireCovers(a, other);
+            var ground = alert.Source.Kind == SourceKind.GroundTorch ? alert.Source : person.GroundTorch;
+            var exposed = !areaFire && !person.Torch && ground == null;
+
+            // Blood can be smelled without a sightline, but never overrides fire cover.
+            if (aggressiveAdult && hostile && person.Bleeding && exposed)
+            {
+                SetHumanReaction(a, m, other, now, 12);
+                alert = default;
+                hostileReaction = true;
+                continue;
+            }
+
+            if (!ClearPath(api.World.BlockAccessor, Eyes(a), q.XYZ.Add(0, Math.Max(.6, other.LocalEyePos.Y * .8), 0))) continue;
+
+            // Task selection and repeated samples must neither spend nor extend
+            // the counterattack. A dodge spends it on the same frame as a hit.
+            if (aggressiveAdult && !areaFire && (hostile || FacingAttacker(m, other, now))
+                && InsideTorchCounterRing(a.Code.Path, d)
+                && (person.Torch || ground is { } source && source.DistanceSquared(p) <= 4))
+            {
+                var key = (a.EntityId, other.EntityId);
+                var counter = torchCounters.GetValueOrDefault(key);
+                if (counter.ReadyAt <= now)
+                {
+                    // Native wolves can spend a second acquiring the task before
+                    // the 900 ms wind-up. End the window early on the first strike.
+                    const double window = 3;
+                    counter = new(now + window, now + 18, ground);
+                    if (!FacingAttacker(m, other, now))
+                        SetHumanReaction(a, m, other, now, window);
+                }
+                // Staying inside the ring is still the same encounter.
+                torchCounters[key] = counter with { Ground = ground, ReadyAt = Math.Max(counter.ReadyAt, now + 2.2) };
+                if (counter.Until > now && m.Reaction?.ItemId == other.EntityId)
+                {
+                    QueueBite(a, other, now);
+                    alert = default;
+                    hostileReaction = true;
+                    continue;
+                }
+            }
+
+            // A freshly placed torch can precede its block-entity notification.
+            if (aggressiveAdult && ground is { } torch && alert.Source.Kind != SourceKind.GroundTorch)
+            {
+                var radius = TorchResponse(a.Code.Path, response, m.Courage, m.Appetite, 0, familiar, false, true).Radius;
+                var distance = Math.Sqrt(torch.DistanceSquared(p));
+                if (distance <= radius)
+                    alert.Consider(torch with { Range = radius }, "Flee", 4, distance);
+            }
+
             var view = q.GetViewVector();
             var facing = (p.X - q.X) * view.X + (p.Z - q.Z) * view.Z > .55 * d;
             var rushing = other.ServerControls.Sprint && other.ServerControls.TriesToMove && facing;
@@ -143,7 +223,7 @@ internal sealed partial class ScentCoordinator
                 var same = m.Alert.Source.ItemId == other.EntityId && m.Alert.Source.Kind == SourceKind.HeldTorch;
                 var hold = response == ScentResponse.Aggressive && !person.Wave;
                 var canProbe = probe && !rushing && m.ReactionUntil <= now && m.WithdrawUntil <= now
-                    && WolfPackCooldown(a, other, (long)(now * 1000)) == 0 && !recovering.Contains(a.EntityId);
+                    && !recovering.Contains(a.EntityId);
                 if (d < range + (same && m.Alert.Action == "Flee" ? .65 : 0))
                     alert.Consider(src with { Range = range }, person.Wave ? "Startle" : "Flee", person.Wave ? 9 : 6, d);
                 else if (hold && d < (m.ProbeAfter > now ? 16 : Math.Min(15, range + (same ? 6 : 5))))
@@ -152,11 +232,38 @@ internal sealed partial class ScentCoordinator
                     alert.Consider(src with { Range = range }, advance ? "Probe" : "Watch", 2, d);
                 }
             }
+            // A dangerous close approach starts pursuit immediately, even if the
+            // player has nothing scented and the animal is well fed.
+            if (aggressiveAdult && EligiblePlayer(other) && hostile && d <= danger && exposed)
+            {
+                SetHumanReaction(a, m, other, now, 12);
+                alert = default;
+                hostileReaction = true;
+                continue;
+            }
+
+            // A close visible player can provoke a chase without carrying meat.
+            // A confirmed hit takes priority over intimidation by the attacker's weapon.
+            if (aggressiveAdult && EligiblePlayer(other) && hostile && d <= 8 && exposed
+                && !a.Code.Path.StartsWith("bear-sun-")
+                && !recovering.Contains(a.EntityId) && d <= 8 * other.Stats.GetBlended("animalSeekingRange")
+                    * (other.Controls.Sneak && other.OnGround ? .6 : 1)
+                && (m.ReactionUntil <= now || m.Reaction?.ItemId == other.EntityId))
+            {
+                if (m.ReactionUntil <= now) SetHumanReaction(a, m, other, now, 4);
+                hostileReaction = true;
+                if (m.ReactionUntil > now) continue;
+            }
             var weaponRange = ArmedRange(response, a.Code.Path.Contains("bear"), person.Weapon, person.Acting,
                 facing, rushing, other.ServerControls.Sneak, m.Courage, m.Appetite);
-            if (d < weaponRange)
+            if (d < weaponRange && !(response == ScentResponse.Aggressive && FacingAttacker(m, other, now)))
                 alert.Consider(src with { Kind = SourceKind.Weapon, Range = weaponRange }, "Flee", 7, d);
         }
+        if (hostileReaction && m.ReactionUntil > now && m.Reaction is { } current
+            && tracked.GetValueOrDefault(current.ItemId) is EntityPlayer target
+            && (m.ProvokedUntil > now || !target.WatchedAttributes.GetBool("isBleeding")
+                || !HasAreaFireCover(alert.Action, alert.Source.Kind)))
+            alert = default;
         if (calm && !alarmed)
         {
             var delta = now - m.ContactAt <= 2.5 && m.ContactAt > 0 ? hours - m.ContactHours : 0;
@@ -166,6 +273,30 @@ internal sealed partial class ScentCoordinator
             m.ContactHours = hours;
         }
         else m.ContactAt = 0;
+    }
+
+    private void SetHumanReaction(EntityAgent animal, Mind mind, EntityPlayer player, double now, double duration)
+    {
+        if (mind.Reaction?.ItemId != player.EntityId || mind.ReactionUntil <= now)
+        {
+            ResetHead(animal.EntityId);
+            Drop(animal.EntityId);
+            CancelMove(animal.EntityId);
+        }
+        mind.Reaction = new(player.Pos.X, player.Pos.Y, player.Pos.Z, player.Pos.Dimension, SourceKind.Carrier,
+            18, Owner: player.PlayerUID, ItemId: player.EntityId);
+        mind.ReactionUntil = now + duration;
+        mind.ProvokedUntil = 0;
+        mind.Retry = mind.WithdrawUntil = 0;
+        mind.Last = null;
+        mind.Target = mind.Reaction;
+        mind.State = "Alert";
+        mind.Alert = default;
+        mind.AlertUntil = 0;
+        disengaged.Remove(animal.EntityId);
+        pendingBites.Remove(animal.EntityId);
+        if (animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager is { } manager
+            && manager.ActiveTasksBySlot[0] is AiTaskFleeEntity) manager.StopTask(0);
     }
 
     private record struct Alert(Source Source, string? Action, int Priority, double Distance)
@@ -189,7 +320,6 @@ internal sealed partial class ScentCoordinator
         var alert = default(Alert);
         m.Appetite = Appetite(a, hours);
         CheckGround(a, m, response, hours, ref alert);
-        CheckHumans(a, m, response, now, hours, ref alert);
         foreach (var fire in fires)
         {
             if (fire.Dimension != a.Pos.Dimension || fire.DistanceSquared(a.Pos) > 31 * 31 || threatRays <= 0) continue;
@@ -203,6 +333,7 @@ internal sealed partial class ScentCoordinator
             if (ClearPath(api.World.BlockAccessor, Eyes(a), new Vec3d(fire.X, fire.Y + a.Pos.InternalY - a.Pos.Y + .65, fire.Z)))
                 alert.Consider(fire with { Range = radius }, "Flee", 8, distance);
         }
+        CheckHumans(a, m, response, now, hours, ref alert);
 
         var prior = m.Alert;
         if (alert.Action == null && prior.Action == null) return;

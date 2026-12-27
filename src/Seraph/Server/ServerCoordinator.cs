@@ -629,7 +629,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         workInbound.Remove(player.PlayerUID);
         performanceInbound.Remove(player.PlayerUID);
         if (!Current(player, out var session)) return;
-        ConfirmRespawn(session);
+        ObserveLife(session);
         Save(session);
         CleanupSession(session);
         sessions.Remove(player.PlayerUID);
@@ -637,7 +637,13 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private void OnDeath(IServerPlayer player, DamageSource _)
     {
-        if (!Current(player, out var session)) return;
+        if (Current(player, out var session)) MarkDead(session);
+    }
+
+    private void MarkDead(Session session)
+    {
+        if (session.Deceased) return;
+        var player = session.Player;
         session.Deceased = true;
         ReleaseSleep(session);
         session.DirtEvents.Clear();
@@ -659,9 +665,18 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private void OnRespawn(IServerPlayer player)
     {
-        if (!Current(player, out var session) || !session.Deceased || session.Fault is not null) return;
+        if (!Current(player, out var session) || session.Fault is not null) return;
         // In 1.22.x this event starts teleport/loading; it does not confirm Entity.Revive().
-        session.PendingRespawn = true;
+        if (player.Entity is { Alive: false }) MarkDead(session);
+        session.PendingRespawn = session.Deceased;
+    }
+
+    private void ObserveLife(Session session)
+    {
+        // A death handler may bypass PlayerDeath. Save the marker before a possible
+        // disconnect. Downed players remain alive and retain their wounds.
+        if (session.Player.Entity is { Alive: false }) MarkDead(session);
+        else ConfirmRespawn(session);
     }
 
     private void ConfirmRespawn(Session session)
@@ -699,7 +714,7 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.WorkIntervals = new();
         session.RunningPace = new(); session.MovementActivity = ExertionKind.Standing;
         session.RecoveryClock = new();
-        session.JumpCooldownRemaining = session.SprintExhausted ? settings.Config.Exertion.ExhaustedJumpCooldownSeconds : 0;
+        session.JumpCooldownRemaining = 0;
         session.CalendarWorkIntervals = new();
         session.LastDiscreteWorkAt = double.NegativeInfinity;
         session.ActionUntilSeconds = session.MiningUntil = session.StrongUntil = double.NegativeInfinity;
@@ -840,10 +855,10 @@ internal sealed partial class ServerCoordinator : IDisposable
         session.LastDt = dt;
         var entity = session.Player.Entity;
         if (entity is null) return;
+        ObserveLife(session);
         AdvanceVomitEffect(session, dt);
         AttachObserver(session);
         ObserveConfirmedHurt(session);
-        ConfirmRespawn(session);
         if (medicinals is not null)
         {
             var relief = settings.Config.EnableClinicalEffects && settings.Config.EnableMedicalActions && OwnsPhysiology(entity)
