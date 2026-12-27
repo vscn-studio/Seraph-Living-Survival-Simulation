@@ -1,6 +1,14 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.38 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.39 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.39 — 2026-12-28
+
+**中文**
+- 修复既有世界地下水区域超过旧版 8,192 条上限后，导致模组启动失败的问题。提高受限存档容量，并按最近访问顺序维护区域记录。
+
+**English**
+- Fixed mod startup failures in existing worlds whose groundwater region count exceeded the previous 8,192-entry limit. Raised bounded save capacity and maintain region records by recent use.
 
 ## 1.0.38 — 2026-12-28
 

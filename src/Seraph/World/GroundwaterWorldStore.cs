@@ -10,8 +10,12 @@ namespace Seraph.World;
 internal sealed class GroundwaterWorldStore : IDisposable
 {
     private const string SaveKey = "vsslssmod:groundwater-v1";
+    private const int MaxPersistedRegions = 16_384;
+    private const int MaxLoadedRegions = 50_000;
+    private const int MaxSaveBytes = 16_000_000;
     private readonly ICoreServerAPI api;
     private readonly Dictionary<RegionKey, Entry> entries = new();
+    private readonly LinkedList<RegionKey> accessOrder = new();
     private readonly long worldSeed;
     private bool dirty;
 
@@ -20,6 +24,7 @@ internal sealed class GroundwaterWorldStore : IDisposable
     {
         public GroundwaterState State { get; set; }
         public double LastGameSecond { get; set; }
+        public LinkedListNode<RegionKey>? AccessNode { get; set; }
     }
     private sealed class SaveEnvelope
     {
@@ -54,7 +59,11 @@ internal sealed class GroundwaterWorldStore : IDisposable
     {
         var now = WorldCalendarTime.Seconds(api.World);
         foreach (var pair in entries)
-            if ((pair.Key.X >> 1) == x && (pair.Key.Z >> 1) == z) pair.Value.LastGameSecond = now;
+            if ((pair.Key.X >> 1) == x && (pair.Key.Z >> 1) == z)
+            {
+                pair.Value.LastGameSecond = now;
+                Touch(pair.Key, pair.Value);
+            }
     }
     public void Dispose()
     {
@@ -72,7 +81,11 @@ internal sealed class GroundwaterWorldStore : IDisposable
         {
             entry = new Entry { State = Derive(pos), LastGameSecond = now };
             entries[key] = entry;
+            Touch(key, entry);
+            dirty = true;
+            TrimToCount(MaxPersistedRegions);
         }
+        else Touch(key, entry);
         var elapsed = Math.Min(7200, Math.Max(0, now - entry.LastGameSecond));
         if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) is null) { entry.LastGameSecond = now; return entry.State; }
         if (elapsed > 0 || extractionL > 0) Advance(key, entry, pos, now, extractionL);
@@ -117,13 +130,42 @@ internal sealed class GroundwaterWorldStore : IDisposable
     internal void Save()
     {
         if (!dirty) return;
-        var envelope = new SaveEnvelope { Entries = entries.Select(pair => new SaveEntry
+        TrimToCount(MaxPersistedRegions);
+        var bytes = Serialize();
+        while (bytes.Length > MaxSaveBytes && entries.Count > 0)
         {
-            X = pair.Key.X, Z = pair.Key.Z, Dimension = pair.Key.Dimension,
-            State = pair.Value.State
-        }).ToList() };
-        api.WorldManager.SaveGame.StoreData(SaveKey, JsonSerializer.SerializeToUtf8Bytes(envelope));
+            var targetCount = (int)Math.Floor(entries.Count * (MaxSaveBytes / (double)bytes.Length));
+            TrimToCount(Math.Clamp(targetCount, 0, entries.Count - 1));
+            bytes = Serialize();
+        }
+        api.WorldManager.SaveGame.StoreData(SaveKey, bytes);
         dirty = false;
+    }
+
+    private byte[] Serialize()
+    {
+        var envelope = new SaveEnvelope { Entries = accessOrder.Select(key => new SaveEntry
+        {
+            X = key.X, Z = key.Z, Dimension = key.Dimension,
+            State = entries[key].State
+        }).ToList() };
+        return JsonSerializer.SerializeToUtf8Bytes(envelope);
+    }
+
+    private void Touch(RegionKey key, Entry entry)
+    {
+        if (entry.AccessNode is { } previous) accessOrder.Remove(previous);
+        entry.AccessNode = accessOrder.AddLast(key);
+    }
+
+    private void TrimToCount(int maximum)
+    {
+        while (entries.Count > maximum && accessOrder.First is { } oldest)
+        {
+            accessOrder.RemoveFirst();
+            entries.Remove(oldest.Value);
+            dirty = true;
+        }
     }
 
     private GroundwaterState Derive(BlockPos pos)
@@ -184,6 +226,7 @@ internal sealed class GroundwaterWorldStore : IDisposable
         {
             var neighbourKey = new RegionKey(key.X + dx, key.Z + dz, key.Dimension);
             if (!entries.TryGetValue(neighbourKey, out var neighbour)) continue;
+            Touch(neighbourKey, neighbour);
             var neighbourPos = pos.Copy().Set(pos.X + dx * 16, pos.Y, pos.Z + dz * 16);
             if (api.World.BlockAccessor.GetChunkAtBlockPos(neighbourPos) is null) continue;
             Advance(neighbourKey, neighbour, neighbourPos, now, 0);
@@ -256,15 +299,21 @@ internal sealed class GroundwaterWorldStore : IDisposable
         {
             var bytes = api.WorldManager.SaveGame.GetData(SaveKey);
             if (bytes is null) return;
-            if (bytes.Length is 0 or > 4_000_000) throw new InvalidDataException("Invalid groundwater save length.");
+            if (bytes.Length is 0 or > MaxSaveBytes) throw new InvalidDataException("Invalid groundwater save length.");
             var envelope = JsonSerializer.Deserialize<SaveEnvelope>(bytes, new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
             if (envelope?.Format != "seraph.release.groundwater" || envelope.Schema != 1 || envelope.Entries is null
-                || envelope.Entries.Count > 8192 || envelope.Entries.Any(e => e is null || e.State.Validate() is not null)
+                || envelope.Entries.Count > MaxLoadedRegions || envelope.Entries.Any(e => e is null || e.State.Validate() is not null)
                 || envelope.Entries.Select(e => (e.X, e.Z, e.Dimension)).Distinct().Count() != envelope.Entries.Count)
                 throw new InvalidDataException("Unsupported or invalid release groundwater format.");
-            foreach (var item in envelope.Entries.Take(8192))
+            foreach (var item in envelope.Entries)
                 if (item.State.Validate() is null)
-                    entries[new(item.X, item.Z, item.Dimension)] = new() { State = item.State, LastGameSecond = WorldCalendarTime.Seconds(api.World) };
+                {
+                    var key = new RegionKey(item.X, item.Z, item.Dimension);
+                    var entry = new Entry { State = item.State, LastGameSecond = WorldCalendarTime.Seconds(api.World) };
+                    entries[key] = entry;
+                    Touch(key, entry);
+                }
+            if (entries.Count > MaxPersistedRegions) TrimToCount(MaxPersistedRegions);
         }
         catch (Exception ex) { throw new InvalidDataException("Groundwater state rejected; original data preserved.", ex); }
     }
