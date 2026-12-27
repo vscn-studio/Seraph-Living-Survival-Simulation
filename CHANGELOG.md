@@ -5,24 +5,24 @@
 ## 1.0.36 — 2026-12-27
 
 **中文**
-- 修复野生动物追击、逃跑时重复减速的问题。伤势、流血和 Progressive Bleeding 造成的减速只取最重的一项，年龄和疲劳仍会影响移动速度。
+- 修复野生动物追击、逃跑时重复减速的问题。伤势、流血和 [Progressive Bleeding](https://mods.vintagestory.at/show/mod/69110) 造成的减速只取最重的一项，年龄和疲劳仍会影响移动速度。
 - 野生动物受到直接攻击后可爆发奔跑 3 秒，随后在 2 秒内逐渐减速。两次爆发至少间隔 15 秒，持续流血不会重新触发爆发。
 - 饱食和疲劳会降低捕猎意愿。猎物进入 9 格内时，距离越近，捕食者越可能出击，4 格内概率最高。单独追猎和狼群围猎都遵循这一规则。
 - 成年狼、熊和鬣狗即使疲惫，受击后 6 秒内也会优先反击攻击者。修复野兽退开后又冲过火把防护圈的问题。火把内圈最多 2 格，允许一次反击。燃烧的篝火和火坑保护整个范围。
 - 封闭房间内的热源会共同加热整间屋子，地下房间也能正常供暖。房间大小、墙体材料和通风影响升温，默认增温上限为 18°C。无额外通风时，熄火后余热每 4 个游戏小时减半。室外热辐射的水平范围扩大到 6 格，实墙可阻挡辐射。
-- Herbal Infusions 茶饮的提神时长随睡压增长速度调整。默认饮用 250 毫升普通茶、优质茶或煮制茶，可分别提神 90、120、150 个游戏分钟。小杯的效果和时长按比例减少，最后四分之一时间逐渐减弱。悬停睡压可查看剩余时间或冷却时间，睡压和缺觉仍照常累积。
+- [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 茶饮的提神时长随睡压增长速度调整。默认饮用 250 毫升普通茶、优质茶或煮制茶，可分别提神 90、120、150 个游戏分钟。小杯的效果和时长按比例减少，最后四分之一时间逐渐减弱。悬停睡压可查看剩余时间或冷却时间，睡压和缺觉仍照常累积。
 - 修复木炭吸附袋误占背包装备栏、无法放入普通背包和储物容器的问题。已装备的吸附袋取出后仍保留剩余有效期。
 - 减少身体指标、伤口恢复、体感温度和环境采样的重复计算与内存分配，降低动物识别、高温探测、巢穴搜索和状态同步的开销。
 - 关闭角色面板时，服务器跳过面板专用提示，继续更新 HUD、指标趋势和技能数据。状态条按显示精度刷新，鼠标悬停时才生成数值贴图。
 - 慢回调警告新增进程 GC 暂停时长和当前线程的内存分配量，单独记录耗时较长的生理结算。
 
 **English**
-- Fixed wildlife slowing down twice during pursuit and flight. Only the strongest slowdown from injury, bleeding or Progressive Bleeding applies. Age and fatigue still affect movement speed.
+- Fixed wildlife slowing down twice during pursuit and flight. Only the strongest slowdown from injury, bleeding or [Progressive Bleeding](https://mods.vintagestory.at/show/mod/69110) applies. Age and fatigue still affect movement speed.
 - A direct hit can trigger a 3-second sprint that fades over the next 2 seconds. Bursts are at least 15 seconds apart. Ongoing bleeding cannot trigger another burst.
 - Full or tired predators are less likely to hunt. Within 9 blocks, closer prey are more likely to trigger a chase. The chance peaks within 4 blocks. This applies to lone hunters and wolf packs.
 - Even exhausted adult wolves, bears and hyenas prioritize their attacker for 6 seconds after a hit. Fixed predators charging back through a torch's protective ring after retreating. The inner radius of up to 2 blocks allows one counterattack. Lit campfires and firepits protect their entire area.
 - Heat sources warm the whole enclosed room, including underground rooms. Room size, wall materials and ventilation affect heating. The default temperature gain is capped at 18°C. Without extra ventilation, residual heat halves every 4 game hours after the fire goes out. Outdoors, radiant heat reaches 6 blocks horizontally. Solid walls block it.
-- Herbal Infusions tea lasts longer when sleep pressure rises more slowly. By default, 250 ml of plain, fine or brewed tea provides 90, 120 or 150 game minutes of relief respectively. Smaller servings reduce both strength and duration proportionally. Relief fades over the final quarter. Hover over sleep pressure to check the remaining effect or cooldown. Sleep pressure and sleep debt still accumulate.
+- [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) tea lasts longer when sleep pressure rises more slowly. By default, 250 ml of plain, fine or brewed tea provides 90, 120 or 150 game minutes of relief respectively. Smaller servings reduce both strength and duration proportionally. Relief fades over the final quarter. Hover over sleep pressure to check the remaining effect or cooldown. Sleep pressure and sleep debt still accumulate.
 - Fixed charcoal odor absorbers occupying backpack equipment slots and being rejected by ordinary bags and storage containers. Removing an equipped absorber preserves its remaining duration.
 - Reduced repeated calculations and memory allocations for body metrics, wound healing, perceived temperature and environmental sampling. Wildlife identification, heat detection, den searches and state updates also cost less.
 - With character panels closed, the server skips panel tooltips while continuing to update the HUD, trends and skill metrics. Status bars refresh when their visible fill changes and generate value textures on hover.
@@ -35,7 +35,7 @@
 - 捕食者会随猎物转向调整追击路线。狼群围猎时，首领直追，其他成年狼从两侧和后方包抄。
 - 狼、熊和鬣狗会持续追击流血的玩家，受击后也会反击。狼和熊的近身危险距离为 2 格，鬣狗为 1.8 格。若玩家一直贴近防卫中的野猪，它可能再次撞击。
 - 手持和放置的火把提供环状防护，内圈半径最多 2 格。捕食者进入内圈时可能反击一次，玩家闪避后也不会连续追咬。燃烧的篝火和火坑在整个防护范围内都有效。
-- 安装 Dead 后，食腐动物可以分次取食地上的玩家尸体。吃尽后，尸体会留下骸骨并掉落随身物品。搬运、拖动、悬挂或收纳中的尸体不会被取食。
+- 安装 [Dead](https://mods.vintagestory.at/dead) 后，食腐动物可以分次取食地上的玩家尸体。吃尽后，尸体会留下骸骨并掉落随身物品。搬运、拖动、悬挂或收纳中的尸体不会被取食。
 - 肾上腺素提供临时耐力，增长速度从每秒 1% 逐渐升至 10%，总耐力上限为 100%。黄色部分优先消耗，剩余增量在效果结束后 10 秒内消退。
 - 修正黄色耐力段的填充方向、位置和刻度对齐，修复 Vintage Story 1.22.8 绘制耐力条时可能发生的崩溃。
 - 修复重生后仍带有重伤的问题。重生时各部位恢复满血，倒地获救时仍保留伤势。
@@ -45,7 +45,7 @@
 - Predators adjust course as prey turns. During a pack hunt, the lead wolf gives chase while other adults flank the prey from both sides and behind.
 - Wolves, bears and hyenas pursue bleeding players and fight back when attacked. Wolves and bears react immediately within 2 blocks, hyenas within 1.8. A defending boar may strike again if you stay within reach.
 - Held and placed torches deter predators in a ring. A predator that enters the inner ring (up to 2 blocks) may strike once, even if you dodge. Lit campfires and firepits protect their entire area.
-- With Dead installed, scavengers can feed on a fallen player's body in stages. The last bite leaves skeletal remains and drops the player's belongings. Carried, dragged, hanging and stowed bodies are excluded.
+- With [Dead](https://mods.vintagestory.at/dead) installed, scavengers can feed on a fallen player's body in stages. The last bite leaves skeletal remains and drops the player's belongings. Carried, dragged, hanging and stowed bodies are excluded.
 - Adrenaline grants temporary stamina at a rate that rises from 1% to 10% per second. Total stamina caps at 100%. The yellow reserve is spent first and fades within 10 seconds after adrenaline ends.
 - Corrected the direction and position of the yellow stamina segment, aligned it with the bar ticks and fixed a crash when drawing the bar in Vintage Story 1.22.8.
 - Fixed severe injuries persisting after respawn. Respawning restores all body regions to full health. Being revived from a downed state preserves injuries.
@@ -68,40 +68,40 @@
 
 **中文**
 - 统一捕食者攻击、撤退、疲劳、饥饿和群体目标判定，降低连续扑咬，支持受击后的反击、脱战和救援中止。
-- 完善尸体处理。小型尸体可叼运，大型尸体以拖拽为主，移动过程中保持单次抓取，受阻或遇到危险时释放。首领可把猎物带回巢穴并喂养幼崽，进食会实际减少尸体重量并兼容原版和 Butchering 屠体。
-- 完善族群生态。巢穴、领地隔离、族群冲突、狼群围猎、季节迁徙、温度适应、DesirePaths 路径权重和区域种群自然补充共同工作。
+- 完善尸体处理。小型尸体可叼运，大型尸体以拖拽为主，移动过程中保持单次抓取，受阻或遇到危险时释放。首领可把猎物带回巢穴并喂养幼崽，进食会实际减少尸体重量并兼容原版和 [Butchering](https://mods.vintagestory.at/butchering) 屠体。
+- 完善族群生态。巢穴、领地隔离、族群冲突、狼群围猎、季节迁徙、温度适应、[DesirePaths](https://mods.vintagestory.at/desirepaths) 路径权重和区域种群自然补充共同工作。
 - 修复动物动作漂移、休息时移动、步频与速度不同步、寻路卡住、原地跑和狼群反复转向。原版狼保持原生移动和攻击任务，其他动物继续使用外挂兼容行为。
 - 增加火源威胁行为。手持火把、挥舞火把、地面火把、森林火灾、余烬、熔岩、沸水和危险高温区域会按物种、胆量、饥饿、群体优势和距离触发警戒、试探或避让。
-- 接入 Real Smoke 浓度。浓烟中的动物会寻找低烟路线。长期平静接触人类会逐渐降低对火光的恐惧，但不会降低对真实火灾和高温的回避。武器威胁会结合动作、朝向、武器类型和距离判断。
+- 接入 [Real Smoke](https://mods.vintagestory.at/realsmoke) 浓度。浓烟中的动物会寻找低烟路线。长期平静接触人类会逐渐降低对火光的恐惧，但不会降低对真实火灾和高温的回避。武器威胁会结合动作、朝向、武器类型和距离判断。
 - 管理员调试信息补充火源、浓烟、武器、避险、试探、族群、巢穴和迁徙状态。危险扫描采用共享预算、分批调度和缓存，减少大型动物群体的服务器开销。
 
 **English**
 - Unified predator attack, withdrawal, fatigue, hunger and pack-target checks to reduce repeated bites and support retaliation, disengagement and rescue interruption after damage.
-- Improved carcass handling. Small bodies can be carried, while large bodies are dragged by default. A single grip is kept during transport and released when blocked or threatened. Leaders can bring prey to dens and feed pups. Feeding reduces actual carcass weight and works with vanilla and Butchering carcasses.
-- Expanded group ecology with dens, separated territories, group conflicts, wolf hunts, seasonal migration, temperature suitability, DesirePaths weighting and regional wildlife replenishment.
+- Improved carcass handling. Small bodies can be carried, while large bodies are dragged by default. A single grip is kept during transport and released when blocked or threatened. Leaders can bring prey to dens and feed pups. Feeding reduces actual carcass weight and works with vanilla and [Butchering](https://mods.vintagestory.at/butchering) carcasses.
+- Expanded group ecology with dens, separated territories, group conflicts, wolf hunts, seasonal migration, temperature suitability, [DesirePaths](https://mods.vintagestory.at/desirepaths) weighting and regional wildlife replenishment.
 - Fixed animation drift, resting movement, mismatched stride speed, stalled navigation, running in place and repeated wolf turning. Vanilla adult wolves retain native movement and attack tasks. Other animals use compatible external behavior.
 - Added fire-threat behavior. Held torches, torch swings, placed torches, wildfires, embers, lava, boiling water and dangerous heat trigger warning, probing or avoidance according to species, courage, hunger, pack support and distance.
-- Connected animal behavior to Real Smoke concentration. Animals in dense smoke seek cleaner routes. Calm long-term contact with people gradually reduces fear of firelight, while real fire and heat remain dangerous. Weapon threat uses actions, facing, weapon type and distance.
+- Connected animal behavior to [Real Smoke](https://mods.vintagestory.at/realsmoke) concentration. Animals in dense smoke seek cleaner routes. Calm long-term contact with people gradually reduces fear of firelight, while real fire and heat remain dangerous. Weapon threat uses actions, facing, weapon type and distance.
 - Administrator diagnostics now include fire, smoke, weapons, evasion, probing, packs, dens and migration. Shared budgets, staggered scans and caches reduce server work around large herds.
 
 ## 1.0.32 — 2026-12-26
 
 **中文**
-- 木炭吸附袋改用原版亚麻布袋的外观，并加入 Seraph 创意物品分类。失效后可用木炭粉重新填充。每组最多 64 袋，合并时按数量加权平均剩余时长，保留整组的总使用时间。
+- 木炭吸附袋改用原版亚麻布袋的外观，并加入 [Seraph](https://mods.vintagestory.at/slssmod) 创意物品分类。失效后可用木炭粉重新填充。每组最多 64 袋，合并时按数量加权平均剩余时长，保留整组的总使用时间。
 - 原版和模组动物会根据物种和年龄选择猎物或躲避捕食者。移动距离、年龄、伤势和流血会影响疲劳与移动速度，过度疲劳的动物会暂停追猎。
-- 捕食者进食会消耗原版动物尸体或 Butchering 屠体的剩余重量。狼群首领可将尸体带回天然巢穴，与幼崽一同进食。
+- 捕食者进食会消耗原版动物尸体或 [Butchering](https://mods.vintagestory.at/butchering) 屠体的剩余重量。狼群首领可将尸体带回天然巢穴，与幼崽一同进食。
 - 成年狼会分头包抄猎物。同群原版成年狼对同一玩家共享攻击冷却，减少轮番扑咬。领地重叠时，族群会根据成年成员数量、幼崽和双方距离选择对峙、交战或退让。
-- 季节性迁徙的动物会向温度更适宜的区域移动，并优先选择 DesirePaths 土路。服务器会根据附近猎物和捕食者的数量补充野生动物，避开玩家领地和世界出生点附近区域。
+- 季节性迁徙的动物会向温度更适宜的区域移动，并优先选择 [DesirePaths](https://mods.vintagestory.at/desirepaths) 土路。服务器会根据附近猎物和捕食者的数量补充野生动物，避开玩家领地和世界出生点附近区域。
 - 改善动物受击后的警戒、逃跑与反击，扩展野猪护幼行为。行走和奔跑动画随实际位移调整，寻路卡住时会停止动作并释放任务。
 - 气味与动物可视化调试仅限管理员使用。动物头顶显示当前任务、气味目标、疲劳、族群、迁徙和领地冲突。足迹与巢穴用不同颜色的方形标点显示，修复标点密集时整帧消失的问题。
 - 浅黄色半透明视锥随动物头部转动，按物种显示 5–12 格的视距。绿线表示视线畅通，红线表示方块遮挡。每帧最多绘制镜头前方 5 只附近动物的视锥。
 
 **English**
-- Charcoal odor absorbers now look like vanilla linen sacks and appear in the Seraph creative tab. Refill spent bags with powdered charcoal. Stacks hold up to 64 bags and average the remaining time by quantity when merged, preserving total usage time.
+- Charcoal odor absorbers now look like vanilla linen sacks and appear in the [Seraph](https://mods.vintagestory.at/slssmod) creative tab. Refill spent bags with powdered charcoal. Stacks hold up to 64 bags and average the remaining time by quantity when merged, preserving total usage time.
 - Vanilla and modded animals select prey or avoid predators according to species and age. Distance traveled, age, injuries and bleeding affect fatigue and movement speed. Exhausted animals pause pursuit.
-- Feeding reduces the remaining weight of vanilla and Butchering carcasses. Wolf pack leaders can carry carcasses back to natural dens and feed alongside their pups.
+- Feeding reduces the remaining weight of vanilla and [Butchering](https://mods.vintagestory.at/butchering) carcasses. Wolf pack leaders can carry carcasses back to natural dens and feed alongside their pups.
 - Adult wolves flank prey. Adult vanilla wolves in the same pack share an attack cooldown for each player to limit successive bites. When territories overlap, groups may challenge, fight or withdraw depending on adult numbers, the presence of young and distance between groups.
-- Migrating herds move toward more suitable temperatures and favor DesirePaths soil paths. The server replenishes wildlife based on local prey and predator numbers, avoiding player claims and the area around world spawn.
+- Migrating herds move toward more suitable temperatures and favor [DesirePaths](https://mods.vintagestory.at/desirepaths) soil paths. The server replenishes wildlife based on local prey and predator numbers, avoiding player claims and the area around world spawn.
 - Improved alert, flight and retaliation responses after injury and extended piglet defense to boar variants. Walk and run animations follow actual movement. Stalled animals stop the animation and release the navigation task.
 - Scent and wildlife overlays are restricted to administrators. Overhead panels show active tasks, scent targets, fatigue, pack details, migration and territory conflicts. Tracks and dens use distinct colored squares. Dense clusters of markers no longer clear the entire overlay.
 - Translucent pale-yellow vision cones follow head turns and span 5–12 blocks depending on species. Green links indicate clear sight and red links indicate block obstructions. Each frame shows cones for up to five nearby animals in front of the camera.
@@ -112,18 +112,18 @@
 - 携带生肉、内脏、生鱼等物品移动时会留下气味轨迹。风向、风速、遮挡、储存位置、重量、数量、温度和腐败程度影响传播范围。雨水加快气味消散，降雪延长留存时间。
 - 用木炭粉和空亚麻布袋制作木炭吸附袋。放进背包或容器后，同一容器内的气味传播范围降至 35%，首次使用后有效期为一个游戏月。
 - 狼群会共享目标、循迹搜索。动物会嗅闻、争食并实际消耗地面的肉，吃饱后减少追猎。野猪通常避让玩家，护幼、受伤或被堵住时可短暂反击，随后与附近同群野猪脱战。
-- Butchering 屠宰、BloodTrail 出血和 Downed 血迹会留下血腥味，清洗血迹可清除对应气味。玩家倒地后，附近一只成年捕食者可能靠近嗅闻、低吼并退开。救援者靠近或搬动玩家可中止调查。
+- [Butchering](https://mods.vintagestory.at/butchering) 屠宰、[BloodTrail](https://mods.vintagestory.at/bloodtrail) 出血和 [Downed](https://mods.vintagestory.at/downed) 血迹会留下血腥味，清洗血迹可清除对应气味。玩家倒地后，附近一只成年捕食者可能靠近嗅闻、低吼并退开。救援者靠近或搬动玩家可中止调查。
 - 篝火驱赶效果随燃料、风和动物状态变化。烟囱通风考虑进气口、室外出口、高度、房间体积和风力。新增烟雾暴露与刺激性气体提示，面罩可减少吸入，烟雾和刺激性气体不会直接消耗饱食度。
-- 修复普通地面生肉被标成诱饵陷阱的问题。只有已布设且装有肉饵的 Primitive Survival 绳套和落石陷阱显示陷阱标签。
+- 修复普通地面生肉被标成诱饵陷阱的问题。只有已布设且装有肉饵的 [Primitive Survival](https://mods.vintagestory.at/primitivesurvival) 绳套和落石陷阱显示陷阱标签。
 - 管理员可用 `/vsslssmod scentdebug on` 查看彩色轨迹、风向、风速和探测范围。动物头顶显示行为、目标、食欲、寻路和冷却时间。服务器分批处理动物、容器和视线检查。
 
 **English**
 - Moving with raw meat, offal or fish leaves a scent trail. Wind, barriers, storage, weight, quantity, temperature and spoilage affect its reach. Rain clears trails faster and snow preserves them longer.
 - Craft a charcoal odor absorber from powdered charcoal and an empty linen sack. It reduces scent range inside the same pack or container to 35% for one in-game month from first use.
 - Wolves share targets and search along trails. Animals sniff, compete for loose meat and consume portions. Fed predators hunt less. Wild pigs usually avoid players. When protecting piglets, hurt or cornered, they may defend themselves briefly before disengaging with nearby herd mates.
-- Butchering, BloodTrail bleeding and Downed blood decals leave blood scent. Washing a decal clears its scent. One nearby adult predator may approach a downed player, sniff, growl and withdraw. A rescuer approaching or moving the player interrupts the inspection.
+- [Butchering](https://mods.vintagestory.at/butchering), [BloodTrail](https://mods.vintagestory.at/bloodtrail) bleeding and [Downed](https://mods.vintagestory.at/downed) blood decals leave blood scent. Washing a decal clears its scent. One nearby adult predator may approach a downed player, sniff, growl and withdraw. A rescuer approaching or moving the player interrupts the inspection.
 - Firepit deterrence varies with fuel, wind and animal state. Chimney ventilation accounts for air intakes, outdoor outlets, height, room volume and wind. New alerts warn of smoke and irritating fumes. Masks reduce inhalation. Exposure does not directly drain satiety.
-- Fixed loose meat being labeled as a baited trap. Only armed Primitive Survival snares and deadfalls containing meat bait show trap labels.
+- Fixed loose meat being labeled as a baited trap. Only armed [Primitive Survival](https://mods.vintagestory.at/primitivesurvival) snares and deadfalls containing meat bait show trap labels.
 - Administrators can use `/vsslssmod scentdebug on` to inspect colored trails, wind direction, speed and detection ranges. Overhead panels show behavior, targets, appetite, navigation and cooldowns. The server batches wildlife, container and line-of-sight checks.
 
 ## 1.0.30 — 2026-12-24
@@ -150,18 +150,18 @@
 
 **中文**
 - 在免疫系统中悬停查看疾病来源。食物中毒、痢疾和发热会列出相关感染及各自的来源。进入潜伏期后，再次接触同一病原不会覆盖本次感染的来源。
-- 修复 Herbal Infusions 1.48.2 的酊剂联动，保留旧版支持。酊剂、药膏和茶饮分别加载，强效药膏可护理受污染的伤口。
-- 接入 Herbal Medicinals 1.3.0 的镇痛与戒断效果。在免疫系统的疼痛提示和可选状态图标中查看用药、耐受、依赖和中毒情况。治疗与过量伤害只结算一次。
-- Potter's Wheel 1227.0.8 按实际新增的陶土体素计算劳动。动力运转时，每个体素的劳动消耗减半。
-- 在免疫系统的伤病记录中按药物家族显示 Herbal Medicinals 的过量中毒、戒断、依赖和耐受。悬停查看来源、毒伤、戒断症状、依赖消退进度或下次用药的药效损失。
+- 修复 [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.48.2 的酊剂联动，保留旧版支持。酊剂、药膏和茶饮分别加载，强效药膏可护理受污染的伤口。
+- 接入 [Herbal Medicinals](https://mods.vintagestory.at/show/mod/86878) 1.3.0 的镇痛与戒断效果。在免疫系统的疼痛提示和可选状态图标中查看用药、耐受、依赖和中毒情况。治疗与过量伤害只结算一次。
+- [Potter's Wheel](https://mods.vintagestory.at/potterwheelfork) 1227.0.8 按实际新增的陶土体素计算劳动。动力运转时，每个体素的劳动消耗减半。
+- 在免疫系统的伤病记录中按药物家族显示 [Herbal Medicinals](https://mods.vintagestory.at/show/mod/86878) 的过量中毒、戒断、依赖和耐受。悬停查看来源、毒伤、戒断症状、依赖消退进度或下次用药的药效损失。
 - 修复内部中毒被记为开放性毒蚀伤的问题。保留中毒造成的生命值损失和外部毒物造成的伤口。
 
 **English**
 - Hover over an illness in Immunity to see its source. Food poisoning, dysentery and fever list each contributing infection and its source. Further exposure after incubation begins preserves the original source.
-- Restored tincture support for Herbal Infusions 1.48.2 and retained the older signature. Tincture, poultice and tea hooks load independently. Strong poultices can treat contaminated wounds.
-- Linked pain to Herbal Medicinals 1.3.0 relief and withdrawal. Hover over pain in Immunity or the optional status icon to see medication, tolerance, dependence and poisoning. Healing and overdose damage apply once.
-- Potter's Wheel 1227.0.8 charges labor only for newly added clay voxels. Powered operation halves the cost per voxel.
-- Immunity now lists Herbal Medicinals overdoses, withdrawal, dependence and tolerance by drug family. Hover for the source, poison damage, withdrawal symptoms, dependence recovery or reduced potency of the next dose.
+- Restored tincture support for [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.48.2 and retained the older signature. Tincture, poultice and tea hooks load independently. Strong poultices can treat contaminated wounds.
+- Linked pain to [Herbal Medicinals](https://mods.vintagestory.at/show/mod/86878) 1.3.0 relief and withdrawal. Hover over pain in Immunity or the optional status icon to see medication, tolerance, dependence and poisoning. Healing and overdose damage apply once.
+- [Potter's Wheel](https://mods.vintagestory.at/potterwheelfork) 1227.0.8 charges labor only for newly added clay voxels. Powered operation halves the cost per voxel.
+- Immunity now lists [Herbal Medicinals](https://mods.vintagestory.at/show/mod/86878) overdoses, withdrawal, dependence and tolerance by drug family. Hover for the source, poison damage, withdrawal symptoms, dependence recovery or reduced potency of the next dose.
 - Internal poisoning still reduces health but no longer creates an open wound. Contact poisons can still injure skin.
 
 ## 1.0.26 — 2026-12-19
@@ -185,52 +185,52 @@
 ## 1.0.24 — 2026-12-17
 
 **中文**
-- 优化 Real Smoke 烟气和水污染共用的植被缓存。缓存满时按调查顺序淘汰旧记录，减少主线程开销，保留原有吸收率和刷新间隔。
+- 优化 [Real Smoke](https://mods.vintagestory.at/realsmoke) 烟气和水污染共用的植被缓存。缓存满时按调查顺序淘汰旧记录，减少主线程开销，保留原有吸收率和刷新间隔。
 
 **English**
-- The vegetation cache shared by Real Smoke gas transport and water pollution now evicts the oldest survey in constant time. Absorption rates and refresh intervals are unchanged.
+- The vegetation cache shared by [Real Smoke](https://mods.vintagestory.at/realsmoke) gas transport and water pollution now evicts the oldest survey in constant time. Absorption rates and refresh intervals are unchanged.
 
 ## 1.0.23 — 2026-12-16
 
 **中文**
-- 修复家庭工坊发酵筒仓无法连续加水的问题。木槽、石制踩果池和发酵筒仓按实际入水量混合水质，支持手动倒水、自动注水和接雨。
+- 修复[家庭工坊](https://mods.vintagestory.at/cottageindustry)发酵筒仓无法连续加水的问题。木槽、石制踩果池和发酵筒仓按实际入水量混合水质，支持手动倒水、自动注水和接雨。
 - 原版容器和自定义储水设备共用水质转移逻辑。附属模组可调用 `TryPrepareWaterTransferV1` 计算接收量和混合结果。
 
 **English**
-- Fixed repeated pours into Cottage Industry fermentation silos. Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain.
+- Fixed repeated pours into [Cottage Industry](https://mods.vintagestory.at/cottageindustry) fermentation silos. Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain.
 - Native containers and custom reservoirs share water transfer logic. Addons can use `TryPrepareWaterTransferV1` to calculate the accepted amount and resulting mixture.
 
 ## 1.0.22 — 2026-12-15
 
 **中文**
 - 修复失血时血液废物未同步减少的问题。部分失血会按失去的血液比例带走乳酸和血液废物，完全失血后不会在同一结算周期重新生成血液废物。
-- 右上角的状态图标移至可选客户端模组 Seraph Status HUD 1.0.0（`seraphstatushud`），移除旧图标的红色外框，保留图标自带的警示标记、悬停提示和小地图避让。图标较多时，HUD 会调整列数、位置和尺寸，尽量同时显示全部生效状态。未安装时，生命条、人体图和角色面板仍可正常使用。
+- 右上角的状态图标移至可选客户端模组 [Seraph Status HUD](https://mods.vintagestory.at/seraphstatushud) 1.0.0（`seraphstatushud`），移除旧图标的红色外框，保留图标自带的警示标记、悬停提示和小地图避让。图标较多时，HUD 会调整列数、位置和尺寸，尽量同时显示全部生效状态。未安装时，生命条、人体图和角色面板仍可正常使用。
 - 新增茶饮提神图标。悬停可查看茶饮对困倦视效的缓解幅度，入睡或效果结束后图标消失。
-- 搭配 Herbal Infusions 1.47.0 时，Seraph Status HUD 还会显示 26 种原料、陈酿和聚饮效果，以及醉酒和深度醉酒两种状态。
+- 搭配 [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.47.0 时，[Seraph Status HUD](https://mods.vintagestory.at/seraphstatushud) 还会显示 26 种原料、陈酿和聚饮效果，以及醉酒和深度醉酒两种状态。
 
 **English**
 - Fixed blood waste failing to follow blood loss. Lactate and blood waste now leave in proportion to lost blood, and complete blood loss cannot recreate waste during the same settlement step.
-- Moved the upper-right status icons to Seraph Status HUD 1.0.0 (`seraphstatushud`), an optional client mod. Removed the red frames from existing icons. Warning symbols, tooltips and minimap avoidance remain. The HUD adjusts the columns, position and icon size to fit all active effects when space is limited. Gauges, the body diagram and the character panel still work without it.
+- Moved the upper-right status icons to [Seraph Status HUD](https://mods.vintagestory.at/seraphstatushud) 1.0.0 (`seraphstatushud`), an optional client mod. Removed the red frames from existing icons. Warning symbols, tooltips and minimap avoidance remain. The HUD adjusts the columns, position and icon size to fit all active effects when space is limited. Gauges, the body diagram and the character panel still work without it.
 - Added a tea alertness icon. Hover to see how much tea reduces the visual effects of drowsiness. The icon disappears when you fall asleep or the effect wears off.
-- With Herbal Infusions 1.47.0 installed, Seraph Status HUD also displays 26 ingredient, barrel-aging and shared drinking effects, plus two stages of intoxication.
+- With [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.47.0 installed, [Seraph Status HUD](https://mods.vintagestory.at/seraphstatushud) also displays 26 ingredient, barrel-aging and shared drinking effects, plus two stages of intoxication.
 
 ## 1.0.21 — 2026-12-15
 
 **中文**
-- 修复低耐力时 QP 手刨和高级缩放仪只改动部分体素的问题。每次刨削开始前检查手部状态和操作间隔，有实际改动才结算一次劳动。
+- 修复低耐力时 [QP](https://mods.vintagestory.at/chiseltools) 手刨和高级缩放仪只改动部分体素的问题。每次刨削开始前检查手部状态和操作间隔，有实际改动才结算一次劳动。
 
 **English**
-- Fixed partial strokes at low stamina with QP hand planers and mega pantographs. Each stroke checks hand function and the work interval once and consumes stamina only if it changes voxels.
+- Fixed partial strokes at low stamina with [QP](https://mods.vintagestory.at/chiseltools) hand planers and mega pantographs. Each stroke checks hand function and the work interval once and consumes stamina only if it changes voxels.
 
 ## 1.0.20 — 2026-12-15
 
 **中文**
 - 保留全天自由入睡和每轮共同睡眠 8 小时。全服滚动 24 个游戏小时内共享 10 小时加速额度。额度耗尽时提示玩家，睡眠和恢复按正常速度继续。使用记录随世界保存。
-- Herbal Infusions 1.32.4 和 1.34.0 的无酒精草药茶可暂时缓解模糊、眼皮下垂和不自主闭眼。持续时间取决于品质和饮用量，每 2 个游戏小时最多触发一次。悬停睡压可查看剩余时间。
+- [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.32.4 和 1.34.0 的无酒精草药茶可暂时缓解模糊、眼皮下垂和不自主闭眼。持续时间取决于品质和饮用量，每 2 个游戏小时最多触发一次。悬停睡压可查看剩余时间。
 
 **English**
 - Kept anytime sleep and 8-hour shared rounds. The world shares 10 hours of sleep acceleration per rolling 24 game hours. When the allowance runs out, sleepers receive a notice and continue resting at normal speed. Usage persists with the world.
-- Non-alcoholic teas from Herbal Infusions 1.32.4 and 1.34.0 temporarily reduce blur, eyelid droop and involuntary closures. Duration depends on quality and serving size. Tea works once every 2 game hours. Hover over sleep pressure for remaining time.
+- Non-alcoholic teas from [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.32.4 and 1.34.0 temporarily reduce blur, eyelid droop and involuntary closures. Duration depends on quality and serving size. Tea works once every 2 game hours. Hover over sleep pressure for remaining time.
 
 ## 1.0.19 — 2026-12-15
 
@@ -303,11 +303,11 @@
 ## 1.0.13 — 2026-12-13
 
 **中文**
-- 添加 Herbal Infusions 1.32.4 可选联动。马尾草酊剂仅加快 Seraph 伤口感染进入恢复期后的病程；马尾草药膏仅作用于有污染记录的伤口，提供温和清洁和愈合支持。其他药草的原有效果不变。
+- 添加 [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.32.4 可选联动。马尾草酊剂仅加快 [Seraph](https://mods.vintagestory.at/slssmod) 伤口感染进入恢复期后的病程；马尾草药膏仅作用于有污染记录的伤口，提供温和清洁和愈合支持。其他药草的原有效果不变。
 - 调整疾病治疗速度加成，使其只影响恢复期，不再加速潜伏或症状阶段。
 
 **English**
-- Added an optional Herbal Infusions 1.32.4 integration. Horsetail tinctures speed only the recovery phase of Seraph wound infections. Horsetail poultices provide modest cleaning and healing support to one wound with recorded contamination. Other herb effects remain unchanged.
+- Added an optional [Herbal Infusions](https://mods.vintagestory.at/show/mod/85094) 1.32.4 integration. Horsetail tinctures speed only the recovery phase of [Seraph](https://mods.vintagestory.at/slssmod) wound infections. Horsetail poultices provide modest cleaning and healing support to one wound with recorded contamination. Other herb effects remain unchanged.
 - Disease-treatment speed bonuses now affect recovery only, never incubation or symptomatic stages.
 
 ## 1.0.12 — 2026-12-13
@@ -395,13 +395,13 @@
 ## 1.0.4 — 2026-11-23
 
 **中文**
-- 改进卫生、污染来源追踪和污染信息提示，并加强与 Real Smoke 的联动。
+- 改进卫生、污染来源追踪和污染信息提示，并加强与 [Real Smoke](https://mods.vintagestory.at/realsmoke) 的联动。
 - 调整寒战、过热散热、饮水温度和烫伤处理规则。
 - 改进铜浴桶加热，并优化模拟与服务端处理性能。
 - 扩充游戏内手册指标章节。
 
 **English**
-- Improved hygiene, pollution-source tracking and tooltips, and integration with Real Smoke.
+- Improved hygiene, pollution-source tracking and tooltips, and integration with [Real Smoke](https://mods.vintagestory.at/realsmoke).
 - Refined shivering, heat dissipation, drinking temperatures, and scald treatment.
 - Improved copper-bathtub heating and optimized simulation and server processing performance.
 - Expanded the in-game handbook's metric chapters.
@@ -419,12 +419,12 @@
 ## 1.0.2 — 2026-11-22
 
 **中文**
-- 增加与 Cottage 罐的水处理兼容。
+- 增加与 [Cottage](https://mods.vintagestory.at/cottageindustry) 罐的水处理兼容。
 - 改进旱厕粪浆收集与转移。
 - 调整肉类产量平衡。
 
 **English**
-- Added water-treatment compatibility with Cottage vats.
+- Added water-treatment compatibility with [Cottage](https://mods.vintagestory.at/cottageindustry) vats.
 - Improved manure-slurry collection and transfer from latrines.
 - Rebalanced meat yields.
 
