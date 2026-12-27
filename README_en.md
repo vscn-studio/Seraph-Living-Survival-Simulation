@@ -2,7 +2,7 @@
 
 **Seraph: A Living Survival Simulation 1.0.35** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
-[简体中文](README.md) · [Changelog](CHANGELOG.md) · [API documentation](API.md)
+[简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
 ## Installation
 

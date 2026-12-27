@@ -28,7 +28,7 @@ coverage/
 *.[xX][zZ]
 *.[zZ][sS][tT]
 
-# Local working documents; publish only the overview, API contract and asset credits
+# Local working documents and exceptions for published documentation
 [dD]ocs/
 [dD]oc/
 *.[mM][dD]
@@ -41,6 +41,7 @@ coverage/
 !/README.md
 !/README_en.md
 !/CHANGELOG.md
+!/MODPACK.md
 !/API.md
 
 # Python and local environments
