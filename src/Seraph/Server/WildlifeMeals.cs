@@ -84,16 +84,19 @@ internal sealed partial class ScentCoordinator
         internal bool Allow(IAiTask task)
         {
             if (!WildAnimal(animal)) return true;
+            var now = animal.World.ElapsedMilliseconds / 1000d;
+            if (owner.Countering(animal.EntityId, now) && !owner.Alarmed(animal.EntityId, now)
+                && (task.GetType() == typeof(AiTaskFleeEntity) || task.GetType() == typeof(AiTaskStayCloseToEntity)
+                    || task.GetType() == typeof(AiTaskSeekFoodAndEat) || Movement.Ambient(task))) return false;
             if (task.GetType() == typeof(AiTaskFleeEntity) && ((AiTaskFleeEntity)task).TargetEntity is EntityPlayer from)
-                return !owner.PursuingPlayer(animal, from, animal.World.ElapsedMilliseconds / 1000d);
+                return !owner.PursuingPlayer(animal, from, now);
             if (owner.recovering.Contains(animal.EntityId)
                 && (task.GetType() == typeof(AiTaskWander) || task.GetType() == typeof(AiTaskStayCloseToEntity))) return false;
             if (task.GetType() == typeof(AiTaskSeekEntity) || task.GetType() == typeof(AiTaskMeleeAttack))
             {
-                var now = animal.World.ElapsedMilliseconds / 1000d;
                 return ((AiTaskBaseTargetable)task).TargetEntity is { } victim
                     ? owner.PermitAttack(animal, victim, now, false)
-                    : task is AiTaskSeekEntity && owner.CanHuntNow(animal, now);
+                    : task is AiTaskSeekEntity && owner.AvailableHunter(animal, now);
             }
             if (task.GetType() == typeof(AiTaskStayCloseToEntity) && owner.orders.TryGetValue(animal.EntityId, out var route)
                 && route.Action == "DenFeed") return false;
@@ -117,9 +120,9 @@ internal sealed partial class ScentCoordinator
     private void WatchMeals(EntityAgent animal)
     {
         if (animal.Code is not { Domain: "game" } code
-            || !(code.Path.StartsWith("wolf-") || code.Path.StartsWith("bear-") || code.Path.StartsWith("hyena-")
-                || code.Path.StartsWith("fox-") || code.Path.StartsWith("raccoon-"))
-            || code.Path.StartsWith("bear-panda-")) return;
+            || !(code.Path.StartsWith("wolf-", StringComparison.Ordinal) || code.Path.StartsWith("bear-", StringComparison.Ordinal) || code.Path.StartsWith("hyena-", StringComparison.Ordinal)
+                || code.Path.StartsWith("fox-", StringComparison.Ordinal) || code.Path.StartsWith("raccoon-", StringComparison.Ordinal))
+            || code.Path.StartsWith("bear-panda-", StringComparison.Ordinal)) return;
         var manager = animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager;
         if (mealGuards.TryGetValue(animal.EntityId, out var old) && old.Manager == manager) return;
         ReleaseMeals(animal.EntityId);
@@ -171,9 +174,9 @@ internal sealed partial class ScentCoordinator
         // Adult foxes and hyenas have no eat clip in 1.22.8. Use their
         // ground sniff and a small chewing motion instead of a missing clip.
         var stock = animal.Code.Domain == "game";
-        var hasEat = stock && (path.StartsWith("wolf-") || path.StartsWith("bear-") || path.StartsWith("raccoon-")
-            || path.StartsWith("pig-") || path.StartsWith("fox-") && path.Contains("-baby-"));
-        var sniff = stock && (path.StartsWith("fox-") || path.StartsWith("hyena-")) && !path.Contains("-baby-");
+        var hasEat = stock && (path.StartsWith("wolf-", StringComparison.Ordinal) || path.StartsWith("bear-", StringComparison.Ordinal) || path.StartsWith("raccoon-", StringComparison.Ordinal)
+            || path.StartsWith("pig-", StringComparison.Ordinal) || path.StartsWith("fox-", StringComparison.Ordinal) && path.Contains("-baby-"));
+        var sniff = stock && (path.StartsWith("fox-", StringComparison.Ordinal) || path.StartsWith("hyena-", StringComparison.Ordinal)) && !path.Contains("-baby-");
         if (animal.AnimManager is { } anim && (hasEat || sniff))
         {
             var clip = hasEat ? "eat" : "sniff";
@@ -192,8 +195,8 @@ internal sealed partial class ScentCoordinator
         }
         if (stock)
         {
-            var small = path.Contains("-baby-") || path.StartsWith("fox-") || path.StartsWith("raccoon-");
-            var sound = small ? "animal-eat-small" : path.StartsWith("pig-") ? "animal-eat2" : "animal-eat1";
+            var small = path.Contains("-baby-") || path.StartsWith("fox-", StringComparison.Ordinal) || path.StartsWith("raccoon-", StringComparison.Ordinal);
+            var sound = small ? "animal-eat-small" : path.StartsWith("pig-", StringComparison.Ordinal) ? "animal-eat2" : "animal-eat1";
             animal.World.PlaySoundAt(new AssetLocation("game:sounds/creature/" + sound), animal, null, true, 14, .65f);
         }
     }

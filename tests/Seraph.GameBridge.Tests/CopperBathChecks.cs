@@ -2,6 +2,7 @@ using System.Reflection;
 using Seraph;
 using Seraph.Core.Framework;
 using Seraph.World;
+using Seraph.Server;
 using Vintagestory.API.Common;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
@@ -29,17 +30,27 @@ internal static class CopperBathChecks
         var ice = new Block { BlockMaterial = EnumBlockMaterial.Ice };
         var iceBlocks = new HashSet<BlockPos>();
         var nativeFire = new BlockEntityFirepit { fuelBurnTime = 100, furnaceTemperature = 700 };
-        var blockHeat = new HeatBlock();
+        var blockHeat = new HeatBlock { BlockId = 2 };
+        var fireBlock = new Block { BlockId = 1, EntityClass = "Firepit" };
         var shadeBlock = new Block { Code = new("game:rock"), LightAbsorption = 15 };
         var anchor = new BlockPos(10, 20, 30, 0);
         BlockPos sourcePos = anchor.DownCopy();
         BlockPos? sunBlock = null;
         bool loaded = true, blockSource = false;
+        var scans = 0;
+        object? Walk(object?[] args)
+        {
+            scans++;
+            if (loaded && ((BlockPos)args[0]!).X <= sourcePos.X && ((BlockPos)args[1]!).X >= sourcePos.X)
+                ((Action<Block, int, int, int>)args[2]!)(blockSource ? blockHeat : fireBlock, sourcePos.X, sourcePos.Y, sourcePos.Z);
+            return null;
+        }
         int skylight = 31;
         int? unloadedAbove = null;
         var parts = new Dictionary<BlockPos, BlockEntityBathtub>();
         var accessor = Proxy<IBlockAccessor>((m, a) => m.Name switch
         {
+            "WalkBlocks" => Walk(a!),
             "GetClimateAt" => new ClimateCondition { Temperature = 20 },
             "GetChunkAtBlockPos" => loaded && (unloadedAbove is null || ((BlockPos)a![0]!).Y < unloadedAbove) ? chunk : null,
             "GetLightLevel" => skylight,
@@ -51,10 +62,12 @@ internal static class CopperBathChecks
             _ => throw new Exception("Unexpected bath accessor: " + m.Name)
         });
         double hours = 10;
+        long ms = 0;
         var calendar = Proxy<IGameCalendar>((m, _) => m.Name == "get_TotalHours" ? hours : null);
         var world = Proxy<IWorldAccessor>((m, _) => m.Name switch
         {
             "get_BlockAccessor" => accessor, "get_Side" => EnumAppSide.Server, "get_Calendar" => calendar,
+            "get_ElapsedMilliseconds" => ms,
             _ => throw new Exception("Unexpected bath world: " + m.Name)
         });
         var api = Proxy<ICoreAPI>((m, _) => m.Name switch
@@ -97,8 +110,46 @@ internal static class CopperBathChecks
         double HeatAt(BlockPos receiver) => (double)nearbyHeat.Invoke(null, [world, receiver])!;
         var close = HeatAt(sourcePos);
         var distant = HeatAt(sourcePos.AddCopy(4, 0, 0));
-        Require(close == 10 && distant > 0 && distant < close / 2 && HeatAt(sourcePos.AddCopy(5, 0, 0)) == 0,
-            "Player heat exposure failed to decay with distance from a burning native firepit.");
+        Require(close == 10 && distant > 0 && distant < close / 2 && HeatAt(sourcePos.AddCopy(6, 0, 0)) > 0
+            && HeatAt(sourcePos.AddCopy(7, 0, 0)) == 0, "Outdoor firepit radiation did not fall off over six blocks.");
+        var far = sourcePos.AddCopy(8, 0, 0);
+        var room = new Room {
+            Location = new Cuboidi(sourcePos.X, sourcePos.Y, sourcePos.Z, far.X, far.Y, far.Z),
+            PosInRoom = [255, 1], NonCoolingWallCount = 10
+        };
+        MicroclimateAdapter.RoomClimate Observe(BlockPos where, bool radiation = true) =>
+            MicroclimateAdapter.ObserveRoom(world, room, where, new(), radiation);
+        scans = 0;
+        Require(Observe(far).BonusC == 0, "First observation credited unobserved heating.");
+        hours += .5;
+        var distantRoom = Observe(far);
+        var nearRoom = Observe(sourcePos);
+        Require(scans == 1 && distantRoom.BonusC == 9 && nearRoom.BonusC == distantRoom.BonusC
+            && Observe(far, false).BonusC == 9 && nearRoom.RadiantStrength == 10 && distantRoom.RadiantStrength is > 0 and < 4,
+            "Room heat depended on player distance, doubled for a bath, or rescanned for each observer.");
+        ms += 2100;
+        nativeFire.fuelBurnTime = 0;
+        hours += 4;
+        Require(Math.Abs(Observe(far).BonusC - 4.5) < .01 && Observe(far).RadiantStrength == 0,
+            "Extinguished fire did not lose direct heat and retain decaying stored heat.");
+        nativeFire.fuelBurnTime = 100;
+        room.PosInRoom = [254, 1];
+        hours += 4;
+        Require(Observe(far).BonusC == 0 && Observe(far).RadiantStrength == 0, "Room mask allowed heat across a wall.");
+        room.PosInRoom = [255, 1];
+        room.AnyChunkUnloaded = 1;
+        Require(!Observe(far).Enclosed && Observe(far).BonusC == 0, "Incomplete room received heating.");
+        room.AnyChunkUnloaded = 0;
+        room.ExitCount = 1;
+        room.NonSkylightCount = 1;
+        Require(Observe(far).BonusC == 0 && Observe(far).RadiantStrength == null, "Open shelter kept whole-room heating.");
+        blockSource = true;
+        Require(HeatAt(sourcePos) == 10, "A block-only heat source was missed.");
+        blockHeat.Fail = true;
+        Require(HeatAt(sourcePos) == 0, "Broken third-party source escaped heat sampling.");
+        blockHeat.Fail = false;
+        blockSource = false;
+        Console.WriteLine("PASS shared room heat, near and far radiation, cooling, native masks, missing chunks and block heaters");
         var blocks = new Dictionary<string, BlockBathtub>();
         foreach (var code in new[] { "copperbathtub-part", "copperbathtub", "copperbathtub-end" })
         {

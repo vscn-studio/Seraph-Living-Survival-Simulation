@@ -136,8 +136,10 @@ internal static class BedRestChecks
             "EnqueueMainThreadTask" => Enqueue((Action)a![0]!), _ => throw new Exception(m.Name)
         });
         object? Enqueue(Action task) { tasks.Enqueue(task); return null; }
+        var logger = Proxy<ILogger>((m, _) => m.Name == "Warning" ? null : throw new Exception(m.Name));
         var api = Proxy<ICoreServerAPI>((m, _) => m.Name switch {
-            "get_World" => world, "get_Side" => EnumAppSide.Server, "get_Event" => events, _ => throw new Exception(m.Name)
+            "get_World" => world, "get_Side" => EnumAppSide.Server, "get_Event" => events,
+            "get_Logger" => logger, _ => throw new Exception(m.Name)
         });
         entity.World = world; entity.Api = api; bedEntity.Api = api;
         typeof(CollectibleObject).GetField("api", Flags)!.SetValue(bed, api);
@@ -441,10 +443,10 @@ internal static class BedRestChecks
         Require(allowance.Remaining == 9.75, "Short boost between physiology ticks escaped the quota.");
         serverType.GetMethod("ApplyTea", Flags)!.Invoke(server, [entity, .25f, "fine"]);
         var tea = (FrameworkState)sessionType.GetProperty("Framework")!.GetValue(session)!;
-        Require(tea.TeaUntilBioSeconds == 1800 && player.SentMessages[^1].Contains("提神"), "Consumed tea did not reach the server.");
+        Require(tea.TeaUntilBioSeconds == 7200 && player.SentMessages[^1].Contains("提神"), "Consumed tea did not reach the server.");
         Pressure(.95);
         var eyePressure = (double)serverType.GetMethod("EyePressure", Flags)!.Invoke(server, [session])!;
-        Require(Math.Abs(eyePressure - .85) < 1e-9 && ((BodyState)sessionType.GetProperty("State")!.GetValue(session)!).SleepPressure == .95,
+        Require(Math.Abs(eyePressure - .87) < 1e-9 && ((BodyState)sessionType.GetProperty("State")!.GetValue(session)!).SleepPressure == .95,
             "Tea failed to separate visual and biological pressure.");
 
         otherEntity.Api = api;

@@ -40,23 +40,46 @@ internal static class RestChecks
         Require(low.SleepBlurSeverity == 0, "Current sleep pressure did not clear blur.");
         var relieved = RestFeedback.Relieve(low, 100);
         Require(relieved.SleepBlurSeverity == 0 && relieved.AlertnessReliefUntilBioSeconds == 100 + RestFeedback.IntakeReliefSeconds, "Intake changed pressure feedback or relief duration.");
-        var tea = RestFeedback.DrinkTea(low, 100, .25, "fine");
-        Require(tea.TeaUntilBioSeconds == 1900 && tea.NextTeaBioSeconds == 7300 && tea.Validate() is null
-            && RestFeedback.TeaOffset(tea, 100) == .1 && RestFeedback.TeaOffset(tea, 1600) == .05
-            && RestFeedback.TeaOffset(tea, 1900) == 0 && RestFeedback.Advance(tea, b, false).SleepBlurSeverity == 0,
-            "Tea duration, visual relief or fade changed.");
-        Require(RestFeedback.DrinkTea(tea, 7000, .5, "mulled") == tea
-            && RestFeedback.DrinkTea(tea, 7300, 1, "mulled").TeaUntilBioSeconds == 9700
-            && RestFeedback.DrinkTea(low, 0, .125, "plain").TeaUntilBioSeconds == 600
-            && RestFeedback.DrinkTea(low, 0, .01, "fine") == low && RestFeedback.DrinkTea(low, 0, double.NaN, "fine") == low,
-            "Tea cooldown, serving bounds or partial dose failed.");
-        var asleep = RestFeedback.Advance(tea, b, true);
-        Require(asleep.TeaUntilBioSeconds == 0 && asleep.NextTeaBioSeconds == tea.NextTeaBioSeconds,
-            "Sleep must clear tea relief while preserving the cooldown.");
         var sleep = RestFeedback.Advance(relieved, b, true);
         Require(sleep.SleepBlurSeverity == 0 && sleep.AlertnessReliefUntilBioSeconds == 0, "Real sleep failed to clear feedback.");
         Require((new FrameworkState { SleepBlurSeverity = double.NaN }).Validate() is not null
             && (new FrameworkState { AlertnessReliefUntilBioSeconds = double.PositiveInfinity }).Validate() is not null, "Nonfinite feedback persisted.");
+    }
+    public static void Tea()
+    {
+        var rise = new StepInputs().SleepPressureRiseSeconds;
+        var body = BodyState.Create() with { SleepPressure = .95, ElapsedBioSeconds = 100 };
+        foreach (var (grade, peak, minutes) in new[] { ("plain", .06, 90), ("fine", .08, 120), ("mulled", .10, 150) })
+        {
+            var tea = RestFeedback.DrinkTea(new(), 100, .25, grade, rise);
+            var until = 100 + minutes * 60;
+            Require(tea.Validate() is null && tea.TeaUntilBioSeconds == until
+                && tea.NextTeaBioSeconds == until + 1800 && RestFeedback.TeaOffset(tea, 100) == peak
+                && RestFeedback.TeaOffset(tea, until - minutes * 15) == peak
+                && RestFeedback.TeaOffset(tea, until - minutes * 7.5) == peak / 2
+                && RestFeedback.TeaOffset(tea, until) == 0, "Tea pacing, cooldown or fade failed.");
+            Require(RestFeedback.Advance(tea, body, false).SleepBlurSeverity == 0
+                && RestFeedback.Advance(tea, body with { ElapsedBioSeconds = until }, false).SleepBlurSeverity > 0,
+                "Tea did not give temporary visual relief.");
+            Require(RestFeedback.DrinkTea(tea, until + 1799, .5, grade, rise) == tea
+                && RestFeedback.DrinkTea(tea, until + 1800, 1, grade, rise).TeaUntilBioSeconds == until + 1800 + minutes * 60,
+                "A second dose stacked or exceeded the serving cap.");
+            var half = RestFeedback.DrinkTea(new(), 100, .125, grade, rise / 2);
+            Require(half.TeaUntilBioSeconds == 100 + minutes * 15 && half.NextTeaBioSeconds == half.TeaUntilBioSeconds + 900
+                && RestFeedback.TeaOffset(half, 100) == peak / 2, "Serving size or custom sleep pressure rate ignored.");
+            var asleep = RestFeedback.Advance(tea, body, true);
+            Require(asleep.TeaUntilBioSeconds == 0 && asleep.NextTeaBioSeconds == tea.NextTeaBioSeconds,
+                "Sleep must clear tea relief while preserving the cooldown.");
+        }
+        var old = new FrameworkState { TeaUntilBioSeconds = 1900, NextTeaBioSeconds = 7300 };
+        Require(RestFeedback.TeaOffset(old, 1600) == .05 && RestFeedback.DrinkTea(old, 7300, .05, "fine", rise).TeaUntilBioSeconds == 8740,
+            "Legacy dose or minimum serving changed.");
+        foreach (var litres in new[] { .049, double.NaN, double.PositiveInfinity })
+            Require(RestFeedback.DrinkTea(old, 7300, litres, "fine", rise) == old, "Invalid serving accepted.");
+        Require(RestFeedback.DrinkTea(old, 7300, .25, "wine", rise) == old
+            && RestFeedback.DrinkTea(old, 7300, .25, "fine", double.NaN) == old
+            && (old with { TeaFadeSeconds = 0 }).Validate() != null && (old with { TeaPeakOffset = .11 }).Validate() != null,
+            "Invalid grade, clock or save accepted.");
     }
     public static void Movement()
     {

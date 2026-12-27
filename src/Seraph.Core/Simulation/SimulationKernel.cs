@@ -46,9 +46,10 @@ public sealed class SimulationKernel
         var dry = DryHeatPowerW(skin, environment);
         if (dry is null) return null;
         var target = dry.Value + environment.ContactConductanceWPerK * (skin - environment.ContactTemperatureC);
-        double? At(double temperature) => DryHeatPowerW(skin, environment with {
-            AirTemperatureC = temperature, RadiantTemperatureC = temperature, WindSpeedMps = 0,
-            AbsorbedSolarPowerW = 0, ContactConductanceWPerK = 0, WaterImmersionFraction = 0 });
+        // DryHeatPowerW validated the sample. Only the two temperatures vary
+        // during the search, both within the validated range [-80, 100].
+        double? At(double temperature) => TryDryHeat(skin, environment.ClothingInsulationClo, 4,
+            temperature, temperature, 0, 0, out var watts) ? watts : null;
         var hottestBoundary = Math.Max(environment.AirTemperatureC, environment.RadiantTemperatureC);
         if (environment.ContactConductanceWPerK > 0)
             hottestBoundary = Math.Max(hottestBoundary, environment.ContactTemperatureC);
@@ -392,22 +393,27 @@ public sealed class SimulationKernel
     }
 
     private bool TryDryHeat(double skinC, EnvironmentSample environment, double hc, out double dryHeatW)
+        => TryDryHeat(skinC, environment.ClothingInsulationClo, hc, environment.AirTemperatureC,
+            environment.RadiantTemperatureC, environment.AbsorbedSolarPowerW, environment.WaterImmersionFraction, out dryHeatW);
+
+    private bool TryDryHeat(double skinC, double clothingClo, double hc, double airC, double radiantC,
+        double solarW, double immersion, out double dryHeatW)
     {
         dryHeatW = 0;
-        if (!options.EnableDryHeatExchange || environment.WaterImmersionFraction >= 1) return true;
-        var resistanceM2KPerW = environment.ClothingInsulationClo * 0.155;
-        double SurfaceOutflow(double surfaceC) => profile.SurfaceAreaM2 * hc * (surfaceC - environment.AirTemperatureC)
+        if (!options.EnableDryHeatExchange || immersion >= 1) return true;
+        var resistanceM2KPerW = clothingClo * 0.155;
+        var radiantFourth = Math.Pow(radiantC + 273.15, 4);
+        double SurfaceOutflow(double surfaceC) => profile.SurfaceAreaM2 * hc * (surfaceC - airC)
             + 0.95 * StefanBoltzmann * profile.SurfaceAreaM2
-            * (Math.Pow(surfaceC + 273.15, 4) - Math.Pow(environment.RadiantTemperatureC + 273.15, 4))
-            - environment.AbsorbedSolarPowerW;
+            * (Math.Pow(surfaceC + 273.15, 4) - radiantFourth) - solarW;
         if (resistanceM2KPerW < 1e-9)
         {
-            dryHeatW = SurfaceOutflow(skinC) * (1 - environment.WaterImmersionFraction);
+            dryHeatW = SurfaceOutflow(skinC) * (1 - immersion);
             return double.IsFinite(dryHeatW);
         }
         double Residual(double surfaceC) => profile.SurfaceAreaM2 * (skinC - surfaceC) / resistanceM2KPerW - SurfaceOutflow(surfaceC);
-        var low = Math.Min(skinC, Math.Min(environment.AirTemperatureC, environment.RadiantTemperatureC)) - 50;
-        var high = Math.Max(skinC, Math.Max(environment.AirTemperatureC, environment.RadiantTemperatureC)) + 100;
+        var low = Math.Min(skinC, Math.Min(airC, radiantC)) - 50;
+        var high = Math.Max(skinC, Math.Max(airC, radiantC)) + 100;
         if (Residual(low) < 0 || Residual(high) > 0) return false;
         var middle = 0.0;
         for (var iteration = 0; iteration < 32; iteration++)
@@ -418,7 +424,7 @@ public sealed class SimulationKernel
             if (residual > 0) low = middle;
             else high = middle;
         }
-        dryHeatW = profile.SurfaceAreaM2 * (skinC - middle) / resistanceM2KPerW * (1 - environment.WaterImmersionFraction);
+        dryHeatW = profile.SurfaceAreaM2 * (skinC - middle) / resistanceM2KPerW * (1 - immersion);
         return double.IsFinite(dryHeatW);
     }
 

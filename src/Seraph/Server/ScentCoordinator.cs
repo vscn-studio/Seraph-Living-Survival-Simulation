@@ -353,11 +353,29 @@ internal sealed partial class ScentCoordinator : IDisposable
             Current?.RecordBlood(__instance.Pos.AsBlockPos, killer.PlayerUID);
     }
 
+    // Transient only. A burst must expire even when the animal leaves the ecology
+    // sample (e.g. enters water), and must not be saved as its normal speed.
+    private sealed record Burst(long Start, double Peak);
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<EntityAgent, Burst> bursts = new();
+
+    private void StartBurst(EntityAgent animal)
+    {
+        var now = api.World.ElapsedMilliseconds;
+        if (bursts.TryGetValue(animal, out var prior) && now - prior.Start < 15000) return;
+        bursts.AddOrUpdate(animal, new(now, 1.1 * ScentModel.AgeMobility(animal.Code.Path)));
+    }
+
+    internal static double BurstSpeed(double normal, double peak, long elapsedMs)
+        => normal + Math.Max(0, peak - normal) * Math.Clamp((5000 - elapsedMs) / 2000d, 0, 1);
+
     private static void WildlifeWalkSpeed(EntityAgent __instance, ref double __result)
     {
         if (__instance is EntityPlayer || __instance.World?.Side != EnumAppSide.Server) return;
         var factor = __instance.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1);
-        if (float.IsFinite(factor)) __result *= Math.Clamp(factor, .25f, 1f);
+        double speed = float.IsFinite(factor) ? Math.Clamp(factor, .25f, 1f) : 1;
+        if (Current is { } server && server.bursts.TryGetValue(__instance, out var burst))
+            speed = BurstSpeed(speed, burst.Peak, __instance.World.ElapsedMilliseconds - burst.Start);
+        __result *= speed;
     }
 
     private static void Butchered(BlockEntity __instance, IPlayer __0, bool __result)

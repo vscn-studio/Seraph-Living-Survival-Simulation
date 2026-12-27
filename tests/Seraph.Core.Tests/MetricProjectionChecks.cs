@@ -21,6 +21,33 @@ internal static class MetricProjectionChecks
         }
         Near(FrameworkKernel.ImmuneSupport(frame with { Dirtiness = 1 }, body, profile, environment),
             FrameworkKernel.ImmuneSupport(frame, body, profile, environment));
+        var dressing = new TreatmentDefinition { Id = "bandage", Group = "bandage", Route = TreatmentRoute.Topical,
+            RequiresWound = true, WoundRepair = .5, CleanFraction = .6, Hemostasis = .4 };
+        var pair = kernel.AddWound(frame, WoundKind.Cut, .2, 0).State;
+        pair = pair with { TreatmentEffectsEnabled = true, Treatments = [
+            new(dressing, "first", pair.Wounds[0].EventSequence, 0, 10),
+            new(dressing, "second", pair.Wounds[1].EventSequence, 10, 20)
+        ] };
+        foreach (var now in new[] { 0, 10, 20 })
+        {
+            var clinical = pair with { TreatmentClockBioSeconds = now };
+            var current = body with { ElapsedBioSeconds = now };
+            var rates = kernel.WoundHealingRates(clinical, clinical.Wounds, current, profile, true, 1);
+            var baseline = kernel.WoundHealingRate(clinical with { Treatments = [] }, pair.Wounds[0], current, profile, true);
+            Near(rates.First, baseline * (now == 0 ? 1.5 : 1));
+            Near(rates.Min, baseline);
+            Near(rates.Max, baseline * (now == 20 ? 1 : 1.5));
+            var next = kernel.Advance(clinical, current, profile, environment, new(0, false, true, false, false, 1, true), 8);
+            Require(next.Accepted);
+            for (var i = 0; i < 2; i++)
+            {
+                var active = now == i * 10;
+                var w = next.State.Wounds[i];
+                Near(w.Healing, 8 * baseline * (active ? 1.5 : 1));
+                Near(w.BandageQuality, active ? .4 : 0);
+                Near(w.Contamination, pair.Wounds[i].Contamination * (active ? Math.Exp(-8d / 1800 * .6) : 1));
+            }
+        }
         var physics = new SimulationKernel(profile);
         var total = physics.Advance(body, environment, new(), 8);
         var first = physics.Advance(body, environment, new(), 3);

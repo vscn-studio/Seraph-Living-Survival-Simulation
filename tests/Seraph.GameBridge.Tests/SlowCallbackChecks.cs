@@ -35,8 +35,13 @@ internal static class SlowCallbackChecks
         var responsive = new SlowCallbackProbe("test.short-stall", 50);
         var previousCount = warnings.Count;
         responsive.Record(api, 49, 200000);
-        responsive.Record(api, 50, 200001);
+        responsive.Record(api, 50, 200001, 14.5, 1024);
+        Require((double)warnings[^1][4]! == 14.5 && (long)warnings[^1][5]! == 1024,
+            "Slow warning lost process GC or thread allocation context.");
         Require(warnings.Count == previousCount + 1, "Short-stall probe ignored its configured threshold.");
+        var always = new SlowCallbackProbe("test.context", 0);
+        using (always.Measure(api)) GC.KeepAlive(new byte[1024]);
+        Require((double)warnings[^1][4]! >= 0 && (long)warnings[^1][5]! >= 1024, "Measurement omitted thread allocation.");
         Console.WriteLine("PASS slow callback timing: pause gaps excluded, warnings throttled with peaks, normal path allocation-free");
     }
 }

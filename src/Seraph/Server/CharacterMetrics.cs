@@ -15,31 +15,35 @@ internal sealed partial class ServerCoordinator
 
     private PanelMetric[] StatusMetrics(Session s) => BuildStatusMetrics(s, HudGauges(s));
 
-    private PanelMetric[] BuildStatusMetrics(Session s, HudGauge[] gauges)
+    private PanelMetric[] BuildStatusMetrics(Session s, HudGauge[] gauges, bool details = true)
     {
         var health = gauges.First(g => g.Key == "health");
         var oxygen = gauges.First(g => g.Key == "oxygen");
-        var flows = s.Flows;
-        var flowState = s.PhysiologyAdvancing ? "" : L(s.Player, "flow-paused");
-        var waterDetail = flowState + L(s.Player, "flow-water", flows.Hourly(flows.AbsorbedWaterL * 1000), flows.Hourly(flows.LostWaterL * 1000));
-        var toxicityDetail = L(s.Player, "blood-toxicity-detail",
-            Number(s.Framework.Blood.WasteMl / BloodCirculation.WasteCapacityMl(s.State, s.Profile) * 100, "0.0"),
-            Number(s.Framework.Blood.WasteMl, "0.0"), Number(BloodCirculation.WasteCapacityMl(s.State, s.Profile), "0.0"),
-            Number(s.Framework.Blood.Toxicity * 100, "0.0"));
-        var wasteDetail = flowState + L(s.Player, "flow-waste", flows.Hourly(flows.WasteProducedMl), flows.Hourly(flows.WasteClearedMl))
-            + "\n" + toxicityDetail;
-        var fuelDetail = flowState + L(s.Player, "flow-fuel", flows.Hourly(flows.GlycogenKJ) / 4.184,
-            flows.Hourly(flows.FatKJ) / 4.184, flows.Hourly(flows.MuscleKJ) / 4.184);
+        string waterDetail = "", toxicityDetail = "", wasteDetail = "", fuelDetail = "";
+        if (details)
+        {
+            var flows = s.Flows;
+            var flowState = s.PhysiologyAdvancing ? "" : L(s.Player, "flow-paused");
+            waterDetail = flowState + L(s.Player, "flow-water", flows.Hourly(flows.AbsorbedWaterL * 1000), flows.Hourly(flows.LostWaterL * 1000));
+            toxicityDetail = L(s.Player, "blood-toxicity-detail",
+                Number(s.Framework.Blood.WasteMl / BloodCirculation.WasteCapacityMl(s.State, s.Profile) * 100, "0.0"),
+                Number(s.Framework.Blood.WasteMl, "0.0"), Number(BloodCirculation.WasteCapacityMl(s.State, s.Profile), "0.0"),
+                Number(s.Framework.Blood.Toxicity * 100, "0.0"));
+            wasteDetail = flowState + L(s.Player, "flow-waste", flows.Hourly(flows.WasteProducedMl), flows.Hourly(flows.WasteClearedMl))
+                + "\n" + toxicityDetail;
+            fuelDetail = flowState + L(s.Player, "flow-fuel", flows.Hourly(flows.GlycogenKJ) / 4.184,
+                flows.Hourly(flows.FatKJ) / 4.184, flows.Hourly(flows.MuscleKJ) / 4.184);
+        }
         return [
             Metric("bleeding", ClinicalBleeding(s) * 60000, "mL/min"),
             Metric("health", health.Available ? health.Value : null, maximum: health.Maximum),
             Metric("stamina", s.Framework.Stamina * 100, maximum: 100,
-                detail: L(s.Player, "activity-" + s.MovementActivity.ToString().ToLowerInvariant()) + " · "
+                detail: !details ? "" : L(s.Player, "activity-" + s.MovementActivity.ToString().ToLowerInvariant()) + " · "
                     + L(s.Player, "recovery-stage-" + s.Framework.ExertionRecoveryStage.ToString().ToLowerInvariant())
                     + "\n" + L(s.Player, "stamina-net-rate", s.ActivityRateStamina * 100)
                     + "\n" + L(s.Player, "stamina-nutrition-bonus", NutrientInteractions.StaminaBonus(s.Framework.Nutrition) * 100)),
             Metric("fatigue", s.Framework.Fatigue * 100, maximum: 100),
-            Metric("pain", s.Framework.Pain * 100, maximum: 100, detail: L(s.Player, "pain-exercise-detail",
+            Metric("pain", s.Framework.Pain * 100, maximum: 100, detail: !details ? "" : L(s.Player, "pain-exercise-detail",
                 s.Framework.MuscleSoreness * 100)),
             Metric("bodywater", ReserveDisplay.HydrationG(s.State, s.Profile), "g", ReserveDisplay.HydrationCapacityG, detail: waterDetail),
             Metric("blood", s.State.BloodVolumeL(s.Profile), "L", s.Profile.ReferenceBloodVolumeL),
@@ -53,16 +57,15 @@ internal sealed partial class ServerCoordinator
             Metric("breathrate", s.Framework.BreathDemandPerMinute, "min⁻¹"),
             Metric("bloodglucose", s.Framework.Clinical.BloodGlucoseMmol, "mmol/L", 15),
             Metric("whitecells", s.Framework.Clinical.WhiteCellReserve * 100, "%", 100),
-            Metric("ketosis", s.Framework.Clinical.Ketosis * 100, "%", 100, detail: L(s.Player, "effect-help-ketosis")),
+            Metric("ketosis", s.Framework.Clinical.Ketosis * 100, "%", 100, detail: !details ? "" : L(s.Player, "effect-help-ketosis")),
             Metric("renalfiltration", s.State.RenalFiltrationMlPerGameHour, "mL/h"),
             Metric("oxygen", oxygen.Available ? ReserveDisplay.Score(oxygen.Value, oxygen.Maximum) : null, maximum: 100),
             Metric("bowel", s.Interactions.BowelUnits, "g", BowelSettlement.CapacityG),
             Metric("sleeppressure", s.State.SleepPressure * 100, maximum: 100,
-                detail: L(s.Player, "sleep-debt-detail", s.Framework.SleepDebt * 100)
-                    + (s.Framework.TeaUntilBioSeconds > s.State.ElapsedBioSeconds
-                        ? "\n" + L(s.Player, "tea-alertness", Math.Ceiling((s.Framework.TeaUntilBioSeconds - s.State.ElapsedBioSeconds) / 60)) : "")),
+                detail: !details ? "" : L(s.Player, "sleep-debt-detail", s.Framework.SleepDebt * 100)
+                    + TeaDetail(s)),
             Metric("musclemass", s.State.MuscleMassG / 1000, "kg", s.Profile.MuscleMassMaxG / 1000,
-                detail: L(s.Player, "muscle-range", s.Profile.InitialMuscleMassG / 1000, s.State.MuscleTrainingStimulus * 100)),
+                detail: !details ? "" : L(s.Player, "muscle-range", s.Profile.InitialMuscleMassG / 1000, s.State.MuscleTrainingStimulus * 100)),
             Metric("energybasal", s.HasEnergySnapshot ? s.EnergyBasalKcalPerGameHour : null, "kcal/h"),
             Metric("energycold", s.HasEnergySnapshot ? s.EnergyColdKcalPerGameHour : null, "kcal/h"),
             Metric("energyactivity", s.HasEnergySnapshot ? s.EnergyActivityKcalPerGameHour : null, "kcal/h"),
@@ -71,45 +74,67 @@ internal sealed partial class ServerCoordinator
         ];
     }
 
-    private PanelMetric[] FunctionMetrics(Session s) => BuildFunctionMetrics(s, RecoveryMetrics(s));
+    private PanelMetric[] FunctionMetrics(Session s) => ProjectFunctionMetrics(s, RecoveryMetrics(s), true);
 
+    // Seraph Civilization Patches appends skill rows to this exact two-argument
+    // builder. Both compact and detailed snapshots must pass through its postfix.
     private PanelMetric[] BuildFunctionMetrics(Session s, PanelMetric[] recoveryMetrics)
     {
         var f = EffectiveFunctions(s);
         var eyesClosed = EyesClosed(s);
-        var dodgeReason = eyesClosed ? "closed-eyes" : "normal";
-        PanelMetric Function(string key, double value, string reason) => Metric(key, value * 100, "%",
-            text: (value * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%",
-            detail: L(s.Player, "function-reason-" + reason));
-        var jumpAllowed = JumpAllowed(s);
-        var jumpValue = NativeInjuryActionBridge.AppliedJumpMultiplier(f.Jump, jumpAllowed);
-        var jumpDetail = L(s.Player, "function-reason-" + (jumpValue < 1 ? f.JumpReason : "normal"));
-        if (s.SprintExhausted) jumpDetail = (f.CanJump ? "" : jumpDetail + "\n")
-            + L(s.Player, "jump-exhausted-detail", s.JumpCooldownRemaining, settings.Config.Exertion.UnlockStamina * 100);
+        static PanelMetric Function(string key, double value) => Metric(key, value * 100, "%",
+            text: (value * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%");
         return [
-            Function("consciousness", f.Consciousness, f.ConsciousnessReason),
-            MobilityMetric(s, f),
-            Function("respiratory", f.RespiratoryCapacity, f.RespiratoryReason),
-            Function("circulation", f.Circulation, f.CirculationReason),
-            Function("digestion", f.Digestion, f.DigestionReason),
-            Function("immunity", f.Immunity, f.ImmunityReason),
-            Function("manipulation", f.Manipulation, f.ManipulationReason),
-            Metric("jump", jumpValue * 100, "%", text: (jumpValue * 100).ToString("0",
-                System.Globalization.CultureInfo.InvariantCulture) + "%", detail: jumpDetail),
-            Function("filtration", f.Filtration, "normal"),
-            Function("dodge", eyesClosed ? 0 : f.Dodge, dodgeReason),
-            Function("dodgefront", eyesClosed ? 0 : CombatFunctions.FacingDodge(f.Dodge, 1), dodgeReason),
-            Function("dodgeback", eyesClosed ? 0 : CombatFunctions.FacingDodge(f.Dodge, -1), dodgeReason),
-            Function("fatprotection", f.FatDamageReduction, "normal"),
-            Function("musclemelee", f.MuscleMeleeBonus, "normal"),
+            Function("consciousness", f.Consciousness),
+            Function("mobility", NativeStatInputs.Multiplier(s.Player.Entity, "walkspeed")),
+            Function("respiratory", f.RespiratoryCapacity),
+            Function("circulation", f.Circulation),
+            Function("digestion", f.Digestion),
+            Function("immunity", f.Immunity),
+            Function("manipulation", f.Manipulation),
+            Function("jump", NativeInjuryActionBridge.AppliedJumpMultiplier(f.Jump, JumpAllowed(s))),
+            Function("filtration", f.Filtration),
+            Function("dodge", eyesClosed ? 0 : f.Dodge),
+            Function("dodgefront", eyesClosed ? 0 : CombatFunctions.FacingDodge(f.Dodge, 1)),
+            Function("dodgeback", eyesClosed ? 0 : CombatFunctions.FacingDodge(f.Dodge, -1)),
+            Function("fatprotection", f.FatDamageReduction),
+            Function("musclemelee", f.MuscleMeleeBonus),
             recoveryMetrics.First(m => m.Key == "healingrate")
         ];
     }
 
-    private PanelMetric MobilityMetric(Session s, BodyFunctions functions)
+    private PanelMetric[] ProjectFunctionMetrics(Session s, PanelMetric[] recoveryMetrics, bool details)
+    {
+        var metrics = BuildFunctionMetrics(s, recoveryMetrics);
+        if (!details) return metrics;
+        var f = EffectiveFunctions(s);
+        var dodgeReason = EyesClosed(s) ? "closed-eyes" : "normal";
+        string Reason(string reason) => L(s.Player, "function-reason-" + reason);
+        foreach (var metric in metrics)
+        {
+            metric.Detail = metric.Key switch {
+                "consciousness" => Reason(f.ConsciousnessReason),
+                "mobility" => MobilityDetail(s, f, metric.Value),
+                "respiratory" => Reason(f.RespiratoryReason),
+                "circulation" => Reason(f.CirculationReason),
+                "digestion" => Reason(f.DigestionReason),
+                "immunity" => Reason(f.ImmunityReason),
+                "manipulation" => Reason(f.ManipulationReason),
+                "jump" => Reason(metric.Value < 100 ? f.JumpReason : "normal"),
+                "filtration" or "fatprotection" or "musclemelee" => Reason("normal"),
+                "dodge" or "dodgefront" or "dodgeback" => Reason(dodgeReason),
+                _ => metric.Detail
+            };
+            if (metric.Key == "jump" && s.SprintExhausted)
+                metric.Detail = (f.CanJump ? "" : metric.Detail + "\n")
+                    + L(s.Player, "jump-exhausted-detail", s.JumpCooldownRemaining, settings.Config.Exertion.UnlockStamina * 100);
+        }
+        return metrics;
+    }
+
+    private string MobilityDetail(Session s, BodyFunctions functions, double combinedPercent)
     {
         var entity = s.Player.Entity;
-        var combined = NativeStatInputs.Multiplier(entity, "walkspeed");
         var factors = functions.MobilityFactors;
         var lines = new List<string> { L(s.Player, "mobility-body-detail", functions.Mobility * 100) };
         if (factors.Limit < 1)
@@ -136,16 +161,15 @@ internal sealed partial class ServerCoordinator
             lines.Add(weight == 1 ? L(s.Player, "mobility-points-detail", label, value * 100)
                 : L(s.Player, "mobility-source-detail", label, value * 100, weight));
         }
-        lines.Add(L(s.Player, "mobility-combined-detail", combined * 100));
-        return Metric("mobility", combined * 100, "%", text: (combined * 100).ToString("0",
-            System.Globalization.CultureInfo.InvariantCulture) + "%", detail: string.Join("\n", lines));
+        lines.Add(L(s.Player, "mobility-combined-detail", combinedPercent));
+        return string.Join("\n", lines);
     }
 
     // Environmental and personal thermal metrics share the existing append-only network list.
     private PanelMetric[] TemperatureMetrics(Session s) =>
         BuildTemperatureMetrics(s, s.Environment is { } boundary ? s.Kernel.EquivalentTemperatureC(boundary) : null);
 
-    private PanelMetric[] BuildTemperatureMetrics(Session s, double? feelsLike)
+    private PanelMetric[] BuildTemperatureMetrics(Session s, double? feelsLike, bool details = true)
     {
         var t = s.Thermal;
         double? Rate(double value) => t.Seconds > 0 ? value : null;
@@ -155,14 +179,14 @@ internal sealed partial class ServerCoordinator
             Metric("wind", s.Environment?.WindSpeedMps, "m/s"),
             Metric("roomheat", s.Environment?.RoomHeatDeltaC, "°C"),
             Metric("ventilation", s.Environment?.RoomVentilation * 100, "%"),
-            Metric("airpollution", s.Environment?.AirPollution * 100, "%", detail: PollutionDetail(s, air: true)),
-            Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%", detail: PollutionDetail(s, air: false)),
-            Metric("coretemp", s.State.CoreTemperatureC, "°C", detail: CoreWarmingDetail(s)),
+            Metric("airpollution", s.Environment?.AirPollution * 100, "%", detail: !details ? "" : PollutionDetail(s, air: true)),
+            Metric("environmentalcontamination", s.Environment?.EnvironmentalContamination * 100, "%", detail: !details ? "" : PollutionDetail(s, air: false)),
+            Metric("coretemp", s.State.CoreTemperatureC, "°C", detail: !details ? "" : CoreWarmingDetail(s)),
             Metric("skintemp", s.State.SkinTemperatureC, "°C"),
             Metric("feelslike", feelsLike, "°C"),
             Metric("radianttemp", s.Environment?.RadiantTemperatureC, "°C"),
             Metric("feversetpoint", DiseaseSyndromes.FeverSetpointC(s.Framework), "°C"),
-            ClothingMetric(s),
+            ClothingMetric(s, details),
             Metric("wetness", s.Player.Entity.WatchedAttributes.TryGetFloat("wetness") is { } wet ? wet * 100 : null, "%"),
             Metric("heatproduction", Rate(t.HeatInW * 3600 / 4184), "kcal/h"),
             Metric("heatloss", Rate(t.HeatOutW * 3600 / 4184), "kcal/h"),
@@ -202,7 +226,7 @@ internal sealed partial class ServerCoordinator
         return currentSun + string.Join("\n", lines);
     }
 
-    private PanelMetric ClothingMetric(Session s)
+    private PanelMetric ClothingMetric(Session s, bool details)
     {
         if (s.Environment is not { } environment) return Metric("clothing");
         var clothed = s.Kernel.DryHeatPowerW(s.State.SkinTemperatureC, environment);
@@ -212,45 +236,58 @@ internal sealed partial class ServerCoordinator
         var losingHeat = clothed is >= 0 && bare is > 0;
         return Metric("clothing",
             text: losingHeat ? L(s.Player, "clothing-insulation-value", Math.Clamp(100 * (1 - clothed!.Value / bare!.Value), 0, 100)) : L(s.Player, "clothing-no-outward-loss"),
-            detail: L(s.Player, "clothing-physical-detail", environment.ClothingInsulationClo) + "\n" + (losingHeat ? L(s.Player, "clothing-heat-comparison", bare!.Value * 3600 / 4184, clothed!.Value * 3600 / 4184)
+            detail: !details ? "" : L(s.Player, "clothing-physical-detail", environment.ClothingInsulationClo) + "\n" + (losingHeat ? L(s.Player, "clothing-heat-comparison", bare!.Value * 3600 / 4184, clothed!.Value * 3600 / 4184)
                 : L(s.Player, "clothing-heat-no-loss")));
     }
 
-    private PanelMetric[] RecoveryMetrics(Session s)
+    private PanelMetric[] RecoveryMetrics(Session s) => BuildRecoveryMetrics(s, true, null);
+
+    private PanelMetric[] BuildRecoveryMetrics(Session s, bool details, ClinicalEffect[]? effects)
     {
-        var frame = s.Framework with { TreatmentClockBioSeconds = s.State.ElapsedBioSeconds };
+        var frame = s.Framework;
+        if (frame.TreatmentClockBioSeconds != s.State.ElapsedBioSeconds)
+        {
+            frame = frame with { TreatmentClockBioSeconds = s.State.ElapsedBioSeconds };
+            effects = null; // Active treatments can change at the projection time.
+        }
+        effects ??= ClinicalEffects.Evaluate(frame, s.State, s.Profile);
         var resting = IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None
             || s.Player.Entity.WatchedAttributes.GetTreeAttribute("tiredness")?.GetInt("isSleeping") > 0;
         var wounds = frame.Wounds.Where(w => w.Healing < 1).ToArray();
         // With no wound, explicitly project the untreated new-wound rate at the current posture.
-        var rates = (wounds.Length == 0 ? new[] { new Wound() } : wounds)
-            .Select(w => frameworkKernel.WoundHealingRate(frame, w, s.State, s.Profile, resting, NativeStatInputs.PhysiologyMultiplier(s.Player.Entity, "healingeffectivness")) * 360000).ToArray();
-        var healing = rates.Max() - rates.Min() < .005 ? L(s.Player, "healing-rate-value", rates[0])
-            : L(s.Player, "healing-rate-range", rates.Min(), rates.Max());
-        var care = L(s.Player, wounds.Length == 0 ? "healing-rate-new-wound" : "healing-rate-existing");
-        foreach (var treatment in Treatments.Active(frame).Where(t => t.Definition.Id is "horsetail-tincture" or "horsetail-poultice"))
-            care += "\n" + L(s.Player, "care-" + treatment.Definition.Id,
-                (treatment.EndsBioSeconds - frame.TreatmentClockBioSeconds) / 60);
+        var rates = frameworkKernel.WoundHealingRates(frame, wounds, s.State, s.Profile, resting,
+            NativeStatInputs.PhysiologyMultiplier(s.Player.Entity, "healingeffectivness"));
+        var healing = rates.Max * 360000 - rates.Min * 360000 < .005 ? L(s.Player, "healing-rate-value", rates.First * 360000)
+            : L(s.Player, "healing-rate-range", rates.Min * 360000, rates.Max * 360000);
+        var care = "";
+        if (details)
+        {
+            care = L(s.Player, wounds.Length == 0 ? "healing-rate-new-wound" : "healing-rate-existing");
+            foreach (var treatment in Treatments.Active(frame))
+                if (treatment.Definition.Id is "horsetail-tincture" or "horsetail-poultice")
+                    care += "\n" + L(s.Player, "care-" + treatment.Definition.Id,
+                        (treatment.EndsBioSeconds - frame.TreatmentClockBioSeconds) / 60);
+        }
         return [
-            Metric("dirtiness", frame.Dirtiness * 100, "%", detail: DirtinessDetail(s)),
+            Metric("dirtiness", frame.Dirtiness * 100, "%", detail: !details ? "" : DirtinessDetail(s)),
             Metric("immune", frame.ImmuneReserve * 100, "%"),
             Metric("immunesystem", ImmuneSystem.Effective(frame) * 100, "%"),
             Metric("healingrate", text: healing, detail: care),
-            .. ClinicalEffects.Evaluate(frame, s.State, s.Profile)
+            .. effects
                 .Where(e => e.Id is "fever" or "food-poisoning" or "dysentery" or "sepsis" or "insect-carrier" or "renal-hyperactivity" or "smoke-inhalation"
                     or "water-scald" or "cold-stomach" or "hot-stomach")
                 .Select(e => Metric("syndrome-" + e.Id, text: L(s.Player, "syndrome-row", L(s.Player, "effect-" + e.Id), e.Severity * 100),
-                    detail: DescribeSyndrome(s, frame, e.Id))),
+                    detail: !details ? "" : DescribeSyndrome(s, frame, e.Id))),
             .. wounds.OrderByDescending(w => w.EventSequence).Select(w => Metric("wound-" + w.EventSequence,
                 text: L(s.Player, "wound-status-row",
                     L(s.Player, "body-region-" + (Anatomy.Known(w.Region) ? w.Region : "general")),
                     L(s.Player, "character-wound-" + w.Kind.ToString().ToLowerInvariant()), BodyFunctionResolver.Remaining(w) * 100),
-                detail: L(s.Player, "wound-status-detail", w.Healing * 100,
+                detail: !details ? "" : L(s.Player, "wound-status-detail", w.Healing * 100,
                     ClinicalBleeding(s, frame with { Wounds = [w] }) * 60000))),
             .. frame.Diseases.Select(d => Metric("disease-" + d.Pathogen,
                 text: L(s.Player, "disease-row", L(s.Player, "effect-" + d.Pathogen),
                     L(s.Player, "disease-phase-" + d.Phase.ToString().ToLowerInvariant()), Treatments.Burden(frame, d) * 100),
-                detail: L(s.Player, d.Phase == DiseasePhase.Exposed ? "disease-source-recent" : "disease-source",
+                detail: !details ? "" : L(s.Player, d.Phase == DiseasePhase.Exposed ? "disease-source-recent" : "disease-source",
                     ExposureDescription(s.Player, d.Pathogen, d.Source)) + "\n" + DescribeDisease(s, d)))
         ];
     }
@@ -297,6 +334,17 @@ internal sealed partial class ServerCoordinator
         var vitaminC = KnownBurden(s, "c");
         var scentActive = scent?.HasScent(s.Player) == true;
         var nearbyBait = scent?.HasNearbyBait(s.Player) == true;
+        StatusIconSnapshot ClinicalIcon(string key)
+        {
+            var icon = new StatusIconSnapshot { Key = key, Available = true };
+            foreach (var effect in clinicalEffects)
+            {
+                if (effect.Key != key && !(key == "dehydration" && effect.Key == "thirst")) continue;
+                icon.Detail = icon.Active ? icon.Detail + "\n" + effect.Description : effect.Description;
+                icon.Active = true;
+            }
+            return icon;
+        }
         return [
         new() { Key = "blood", Available = true,
             Active = ClinicalBleeding(s) > 0 },
@@ -327,11 +375,8 @@ internal sealed partial class ServerCoordinator
             Detail = s.SmokeExposureSeconds >= 30 ? L(s.Player, "status-icon-help-smoke") : "" },
         new() { Key = "chemical-gas", Available = true, Active = s.ChemicalExposure > 0 || s.Environment?.ToxicGas > 0,
             Detail = s.ChemicalExposure > 0 || s.Environment?.ToxicGas > 0 ? L(s.Player, "status-icon-help-chemical-gas") : "" },
-        .. new[] { "dehydration", "hypothermia", "heat-illness", "ketosis", "bone-weakness", "anemia" }.Select(key => new StatusIconSnapshot {
-            Key = key, Available = true, Active = clinicalEffects.Any(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
-                : e.Key == key),
-            Detail = string.Join("\n", clinicalEffects.Where(e => key == "dehydration" ? e.Key is "thirst" or "dehydration"
-                : e.Key == key).Select(e => e.Description)) })
+        ClinicalIcon("dehydration"), ClinicalIcon("hypothermia"), ClinicalIcon("heat-illness"),
+        ClinicalIcon("ketosis"), ClinicalIcon("bone-weakness"), ClinicalIcon("anemia")
         ];
     }
 

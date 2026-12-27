@@ -146,7 +146,7 @@ Vintage Story **1.22.8** · 2026-12-27 · **150 个模组**
 | [Seraph Achievements](https://mods.vintagestory.at/samod) | `vssamod` | 26.12.9 |
 | [Seraph Civilization Patches](https://mods.vintagestory.at/scpmod) | `vsscpmod` | 1.0.19 |
 | [Seraph Civilization Simulation](https://mods.vintagestory.at/scsmod) | `vsscsmod` | 1.0.12 |
-| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.35 |
+| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.36 |
 | [炽天使：科技树](https://mods.vintagestory.at/sttmod) | `vssttmod` | 26.12.4 |
 | [Walkable Entities](https://mods.vintagestory.at/walkableentities) | `walkableentities` | 1.0.52 |
 | [Algernons Watersheds](https://mods.vintagestory.at/algernonswatersheds) | `watersheds` | 7.0.6 |

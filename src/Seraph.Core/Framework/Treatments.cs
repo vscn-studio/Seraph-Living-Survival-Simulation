@@ -50,11 +50,34 @@ public sealed record Complaint(string Id, string Source, double StartsBioSeconds
 public static class Treatments
 {
     private static double Strength(TreatmentDefinition d) => d.Relief + d.RecoveryBonus + d.WoundRepair + d.CleanFraction + d.Hemostasis + d.SleepSupport;
-    public static IEnumerable<ActiveTreatment> Active(FrameworkState s, double? at = null) => s.Treatments.Where(t => s.TreatmentEffectsEnabled &&
-        t.StartsBioSeconds <= (at ?? s.TreatmentClockBioSeconds) && t.EndsBioSeconds > (at ?? s.TreatmentClockBioSeconds));
-    public static double Relief(FrameworkState s, string symptom, long wound = 0) => Math.Min(.6,
-        1 - Active(s).Where(t => t.Definition.Symptoms.Contains(symptom) && (t.Wound == 0 || t.Wound == wound))
-            .Aggregate(1d, (r, t) => r * (1 - t.Definition.Relief)));
+    private static bool EffectiveAt(ActiveTreatment t, double now) => t.StartsBioSeconds <= now && t.EndsBioSeconds > now;
+    public static IEnumerable<ActiveTreatment> Active(FrameworkState s, double? at = null) => s.Treatments.Where(t =>
+        s.TreatmentEffectsEnabled && EffectiveAt(t, at ?? s.TreatmentClockBioSeconds));
+
+    internal static (double Repair, double Clean, double Hemostasis) WoundEffects(FrameworkState s, long wound)
+    {
+        if (!s.TreatmentEffectsEnabled) return default;
+        double repair = 0, clean = 0, hemostasis = 0;
+        foreach (var t in s.Treatments)
+        {
+            if (t.Wound != wound || !EffectiveAt(t, s.TreatmentClockBioSeconds)) continue;
+            repair = Math.Max(repair, t.Definition.WoundRepair);
+            clean = Math.Max(clean, t.Definition.CleanFraction);
+            hemostasis = Math.Max(hemostasis, t.Definition.Hemostasis);
+        }
+        return (repair, clean, hemostasis);
+    }
+
+    public static double Relief(FrameworkState s, string symptom, long wound = 0)
+    {
+        if (!s.TreatmentEffectsEnabled || s.Treatments.Length == 0) return 0;
+        var remaining = 1d;
+        foreach (var t in s.Treatments)
+            if (EffectiveAt(t, s.TreatmentClockBioSeconds)
+                && (t.Wound == 0 || t.Wound == wound) && t.Definition.Symptoms.Contains(symptom))
+                remaining *= 1 - t.Definition.Relief;
+        return Math.Min(.6, 1 - remaining);
+    }
     public static double Speed(FrameworkState s, string pathogen, double? at = null) => Math.Min(2.5,
         1 + Active(s, at).Where(t => t.Definition.Pathogens.Contains(pathogen)).Sum(t => t.Definition.RecoveryBonus));
     public static double Burden(FrameworkState s, DiseaseState d) => d.Burden * (1 - Relief(s, d.Pathogen));
@@ -68,9 +91,15 @@ public static class Treatments
         var relief = s.TreatmentEffectsEnabled ? s.ExternalPainRelief : 0;
         return (relief < 0 ? Math.Min(1, pain - relief) : pain * (1 - relief)) * AdrenalineEffects.Pain(s);
     }
-    public static double ComplaintSeverity(FrameworkState s, string id) => s.Complaints.Where(c => c.Id == id)
-        .Select(c => c.Severity * Math.Clamp((c.EndsBioSeconds - s.TreatmentClockBioSeconds)
-            / (c.EndsBioSeconds - c.StartsBioSeconds), 0, 1)).DefaultIfEmpty().Max() * (1 - Relief(s, id));
+    public static double ComplaintSeverity(FrameworkState s, string id)
+    {
+        var severity = 0d;
+        foreach (var c in s.Complaints)
+            if (c.Id == id)
+                severity = Math.Max(severity, c.Severity * Math.Clamp((c.EndsBioSeconds - s.TreatmentClockBioSeconds)
+                    / (c.EndsBioSeconds - c.StartsBioSeconds), 0, 1));
+        return severity == 0 ? 0 : severity * (1 - Relief(s, id));
+    }
     public static int RecentDoses(FrameworkState s, string group, double now) => s.TreatmentDoses.Count(d =>
         d.Group == group && d.BioSeconds <= now && now - d.BioSeconds < 18000);
     public static bool MatchesWound(TreatmentDefinition d, Wound w) => w.Healing < 1

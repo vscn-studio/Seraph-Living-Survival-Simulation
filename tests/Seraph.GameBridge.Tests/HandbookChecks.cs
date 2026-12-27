@@ -74,11 +74,22 @@ internal static class HandbookChecks
                         .GetField("comps", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!;
                     using var rich = new GuiElementRichtext(null!, components, ElementBounds.Fixed(0, 0, width, 100).WithEmptyParent());
                     rich.CalcHeightAndPositions();
-                    if (rich.MaxLineWidth > width * scale + 2 || !double.IsFinite(rich.Bounds.fixedHeight) || rich.Bounds.fixedHeight <= 100)
-                        throw new Exception($"Native handbook clipped/empty: {locale}/{scale}/{width}/{path}: {rich.MaxLineWidth}");
-                    var links = components.OfType<LinkTextComponent>().ToArray();
-                    if (links.Length == 0 || links.Any(l => !paths.Any(p => "handbook://vsslssmod:" + Path.GetFileNameWithoutExtension(p)[3..] == l.Href)))
-                        throw new Exception("Native chapter links missing or broken: " + path);
+                    // Native inline links can leave an empty wrap line whose padding
+                    // extends past the edge. Only nonempty lines draw glyphs.
+                    var widest = components.OfType<RichTextComponent>().SelectMany(part => part.Lines)
+                        .Where(line => !string.IsNullOrWhiteSpace(line.Text))
+                        .MaxBy(line => line.Bounds.X + line.Bounds.Width);
+                    if (widest is null || widest.Bounds.X + widest.Bounds.Width > width * scale + 2
+                        || !double.IsFinite(rich.Bounds.fixedHeight) || rich.Bounds.fixedHeight <= 100)
+                        throw new Exception($"Native handbook clipped/empty: {locale}/{scale}/{width}/{path}: '{widest?.Text}'");
+                    // Test-Handbook.ps1 validates target chapters, recipe assets and companion pages.
+                    // Check that the native parser preserves every authored link in order.
+                    var links = components.OfType<LinkTextComponent>().Select(link => link.Href);
+                    var markup = System.Xml.Linq.XElement.Parse("<root>" + Lang.Get(textKey).Replace("<br>", "<br/>") + "</root>");
+                    var expected = markup.Descendants("a").Select(link => link.Attribute("href")?.Value).ToArray();
+                    if (expected.Length == 0 || expected.Any(href => href?.StartsWith("handbook://", StringComparison.Ordinal) != true)
+                        || !links.SequenceEqual(expected))
+                        throw new Exception("Native handbook links missing or changed: " + path);
                     // Include the longer metric references, not only the short practical pages.
                     if (scale == 1 && width == 550 && new[] { ":start", ":filter", ":vitals", ":functions", ":environment", ":nutrition-recovery" }
                         .Any(code => page.pageCode.EndsWith(code, StringComparison.Ordinal)))

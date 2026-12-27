@@ -22,6 +22,7 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
     internal void UpdatePressure(PressureStatus? status) => pressure = status;
     private static readonly string[] GaugeKeys = ["health", "hydration", "oxygen", "stamina", "fatigue", "bowel"];
     private readonly (float Value, float Maximum, string Tooltip)[] barValues = new (float, float, string)[6];
+    private readonly GuiElementStatbar?[] gaugeBars = new GuiElementStatbar?[GaugeKeys.Length];
     private float adrenalineBonus;
     private LoadedTexture? adrenalineFill;
     private (double Width, double Height, int Start, int End, int Lines) lastFill;
@@ -72,17 +73,25 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
             {
                 var n = i;
                 var bar = bars.GetStatbar("bar" + i);
+                gaugeBars[i] = bar;
+                bar.ShowValueOnHover = false;
                 MetricTrendDisplay.For(capi)?.Bind(bar, "hud-" + GaugeKeys[i]);
                 bar.onGetStatbarValue = () => barValues[n].Tooltip ?? "";
                 bar.SetLineInterval(GaugeKeys[i] switch { "health" => 1, "oxygen" => 1000, "bowel" => 1000, "hydration" => 1000, _ => 0.1f });
             }
         }
-        for (var i = 0; i < 6; i++)
+        var healthValid = false;
+        var oxygenValid = false;
+        for (var i = 0; i < GaugeKeys.Length; i++)
         {
             var key = GaugeKeys[i];
-            var g = snapshot.Gauges.FirstOrDefault(g => g.Key == key);
+            HudGauge? g = null;
+            foreach (var gauge in snapshot.Gauges)
+                if (gauge.Key == key) { g = gauge; break; }
             var valid = !stale && g is { Available: true } && double.IsFinite(g.Value) && double.IsFinite(g.Maximum)
                 && g.Maximum > 0 && g.Maximum <= float.MaxValue;
+            if (key == "health") healthValid = valid;
+            if (key == "oxygen") oxygenValid = valid;
             var value = valid ? (float)Math.Clamp(g!.Value, 0, g.Maximum) : 0;
             var maximum = valid ? (float)g!.Maximum : 1;
             if (key == "stamina") adrenalineBonus = valid && double.IsFinite(g!.HighlightValue) ? (float)Math.Clamp(g!.HighlightValue, 0, value) : 0;
@@ -99,22 +108,44 @@ internal sealed class SurvivalHud(ICoreClientAPI api, Func<bool>? fresh = null, 
             var previous = barValues[i];
             if (previous == next) continue;
             barValues[i] = next;
-            // Tiny numeric differences do not require a new Cairo bar texture.
-            if (previous.Maximum == maximum && previous.Tooltip == tooltip
-                && MathF.Round(previous.Value * 350 / maximum) == MathF.Round(value * 350 / maximum)) continue;
-            SingleComposer.GetStatbar("bar" + i).SetValues(value, 0, maximum);
+            var bar = gaugeBars[i]!;
+            // Native SetValues builds the hover texture synchronously when enabled.
+            // Leave hidden text dirty until the pointer first reaches this bar.
+            if (previous.Tooltip != tooltip) bar.ShowValueOnHover = false;
+            if (previous.Maximum != maximum || FillChanged(bar.Bounds.InnerWidth, bar.GetValue(), value, maximum))
+            {
+                bar.ShowValueOnHover = bar.Bounds.PointInside(capi.Input.MouseX, capi.Input.MouseY);
+                bar.SetValues(value, 0, maximum);
+            }
         }
         if (!IsOpened()) TryOpen();
-        NativeHudReplacement.Active = NativeHudReplacement.Available && IsOpened() && !stale
-            && new[] { "health", "oxygen" }.All(key => snapshot.Gauges.Any(g => g.Key == key && g.Available
-                && double.IsFinite(g.Value) && double.IsFinite(g.Maximum) && g.Maximum > 0 && g.Maximum <= float.MaxValue));
+        NativeHudReplacement.Active = NativeHudReplacement.Available && IsOpened() && healthValid && oxygenValid;
         SingleComposer.Enabled = NativeHudReplacement.Active;
+    }
+
+    internal static bool FillChanged(double width, float previous, float value, float maximum)
+        => width <= 0 || (previous / (double)maximum > .01) != (value / (double)maximum > .01)
+            || Math.Round(width * previous / maximum) != Math.Round(width * value / maximum);
+
+    private void RefreshHoveredGauge()
+    {
+        var x = capi.Input.MouseX;
+        var y = capi.Input.MouseY;
+        for (var i = 0; i < gaugeBars.Length; i++)
+        {
+            var bar = gaugeBars[i];
+            if (bar is null || bar.ShowValueOnHover || !bar.Bounds.PointInside(x, y)) continue;
+            var gauge = barValues[i];
+            bar.ShowValueOnHover = true;
+            bar.SetValues(gauge.Value, 0, gauge.Maximum);
+        }
     }
 
     public override void OnRenderGUI(float deltaTime)
     {
         var valid = !isStale && (fresh?.Invoke() ?? true);
         statusIcons.Update(valid ? current : null, darkStage?.Invoke() ?? 0);
+        if (SingleComposer is { Enabled: true }) RefreshHoveredGauge();
         base.OnRenderGUI(deltaTime);
         if (valid && adrenalineBonus > 0 && SingleComposer is { Enabled: true }
             && SingleComposer.GetElement("bar3") is GuiElementStatbar staminaBar)

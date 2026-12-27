@@ -107,12 +107,13 @@ public static class BodyFunctionResolver
     private static double RegionalLoss(FrameworkState state, string region)
     {
         var index = Anatomy.VitalIndex(region);
-        if (index < 0 || region.EndsWith("-hand") || region.EndsWith("-foot")) return 0;
+        if (index < 0 || region is "left-hand" or "right-hand" or "left-foot" or "right-foot") return 0;
         var loss = state.Vitals.EffectiveMaximumFor(index) - state.Vitals.EffectiveFor(index);
         if (index == 1)
         {
-            var located = state.Wounds.Where(w => w.Region is "chest" or "abdomen")
-                .Sum(w => (w.IntegrityDamage ?? 0) * (1 - w.Healing));
+            var located = 0d;
+            foreach (var w in state.Wounds)
+                if (w.Region is "chest" or "abdomen") located += (w.IntegrityDamage ?? 0) * (1 - w.Healing);
             loss = Math.Max(0, loss - located);
         }
         return Math.Clamp(loss / state.Vitals.EffectiveMaximumFor(index), 0, 1);
@@ -125,15 +126,22 @@ public static class BodyFunctionResolver
     // Regional integrity and the wound describing the same injury are alternatives, never additive damage.
     public static double StructuralDamage(FrameworkState state, string region)
     {
-        var index = Anatomy.VitalIndex(region);
-        var vital = RegionalLoss(state, region);
-        var wound = state.Wounds.Where(w => w.Region == region || w.Region == Anatomy.Parent(region))
-            .Select(Remaining).DefaultIfEmpty().Max();
-        return Math.Clamp(Math.Max(vital, wound), 0, 1);
+        var damage = RegionalLoss(state, region);
+        if (state.Wounds.Length == 0) return damage;
+        var parent = Anatomy.Parent(region);
+        foreach (var w in state.Wounds)
+            if (w.Region == region || w.Region == parent) damage = Math.Max(damage, Remaining(w));
+        return damage;
     }
 
-    private static (double Value, string Reason) Limit(params (double Value, string Reason)[] limits)
-        => limits.MinBy(x => x.Value);
+    private static (double Value, string Reason) Limit(params ReadOnlySpan<(double Value, string Reason)> limits)
+    {
+        // Retain the first reason when limits tie, without allocating a candidate array.
+        var result = limits[0];
+        foreach (var candidate in limits[1..])
+            if (candidate.Value < result.Value) result = candidate;
+        return result;
+    }
 
     private static (double Value, string Reason) DigestiveLimit(FrameworkState state, BodyState body, BodyProfile profile)
         => Limit((Hydration.OrganFactor(Hydration.Stage(body, profile)), "dehydration"),
@@ -153,36 +161,43 @@ public static class BodyFunctionResolver
             1 - ClinicalEffects.EntericBurden(state) * .4)
             * NutrientInteractions.WaterAbsorptionSupport(state.Nutrition);
 
+    private static double InjuryAt(FrameworkState state, string region)
+    {
+        var damage = RegionalLoss(state, region);
+        foreach (var w in state.Wounds)
+        {
+            if (w.Region != region) continue;
+            var type = w.Kind switch { WoundKind.Fracture => 1.25, WoundKind.Sprain => 1.05,
+                WoundKind.Contusion => region == "head-neck" ? 1 : .65,
+                WoundKind.Cut => .8, WoundKind.Burn => .85, _ => .9 };
+            damage = Math.Max(damage, Math.Clamp((Remaining(w) - .1) / .9 * type, 0, 1));
+        }
+        return damage;
+    }
+
+    internal static (double Value, string Reason) RespiratoryLimit(FrameworkState state)
+    {
+        var chest = Math.Max(InjuryAt(state, "torso"), InjuryAt(state, "chest"));
+        var respiratoryDisease = 0d;
+        foreach (var d in state.Diseases)
+            if (Pathogens.Airborne(d.Pathogen)) respiratoryDisease = Math.Max(respiratoryDisease, Treatments.Burden(state, d));
+        return Limit((1 - Math.Max(0, chest - .25) * .9, "torso"),
+            (1 - respiratoryDisease * .45, "respiratory-disease"),
+            (SmokeInhalation.Capacity(state.SmokeDose), "smoke"),
+            (1 - Math.Max(state.CarbonMonoxideBurden * .55, state.ToxicBurden * .4), "gas"));
+    }
+
     public static BodyFunctions Evaluate(FrameworkState state, BodyState body, BodyProfile profile,
         double nativeAlcohol = 0, double nativePsychedelic = 0, double bowelUnits = 0)
     {
-        double At(string region)
-        {
-            var wound = state.Wounds.Where(w => w.Region == region).Select(w => {
-                var type = w.Kind switch { WoundKind.Fracture => 1.25, WoundKind.Sprain => 1.05,
-                    WoundKind.Contusion => region == "head-neck" ? 1 : .65,
-                    WoundKind.Cut => .8, WoundKind.Burn => .85, _ => .9 };
-                return Math.Clamp((Remaining(w) - .1) / .9 * type, 0, 1);
-            }).DefaultIfEmpty().Max();
-            var index = Anatomy.VitalIndex(region);
-            var vital = RegionalLoss(state, region);
-            return Math.Max(wound, vital);
-        }
-        var leftLeg = Math.Max(At("left-leg"), At("left-foot"));
-        var rightLeg = Math.Max(At("right-leg"), At("right-foot"));
-        var head = At("head-neck");
-        var torso = At("torso");
-        var chest = Math.Max(torso, At("chest"));
+        var leftLeg = Math.Max(InjuryAt(state, "left-leg"), InjuryAt(state, "left-foot"));
+        var rightLeg = Math.Max(InjuryAt(state, "right-leg"), InjuryAt(state, "right-foot"));
+        var head = InjuryAt(state, "head-neck");
         var bloodRatio = Math.Clamp(body.BloodVolumeL(profile) / profile.ReferenceBloodVolumeL, 0, 1);
         // Blood loss has a grace band, then a progressively stronger circulatory limit.
         var bloodDeficit = Math.Clamp((.9 - bloodRatio) / .6, 0, 1);
         var circulation = Limit((BloodCirculation.Pumping(state, body, profile), bloodDeficit > 0 ? "blood" : "torso"));
-        var respiratoryDisease = state.Diseases.Where(d => Pathogens.Airborne(d.Pathogen))
-            .Select(d => Treatments.Burden(state, d)).DefaultIfEmpty().Max();
-        var respiration = Limit((1 - Math.Max(0, chest - .25) * .9, "torso"),
-            (1 - respiratoryDisease * .45, "respiratory-disease"),
-            (SmokeInhalation.Capacity(state.SmokeDose), "smoke"),
-            (1 - Math.Max(state.CarbonMonoxideBurden * .55, state.ToxicBurden * .4), "gas"));
+        var respiration = RespiratoryLimit(state);
         var alcohol = Math.Max(state.AlcoholBurden, double.IsFinite(nativeAlcohol) ? Math.Clamp(nativeAlcohol, 0, 1.1) : 0);
         var psychedelic = double.IsFinite(nativePsychedelic) ? Math.Clamp(nativePsychedelic, 0, 2) : 0;
         var asphyxia = !state.HasAir && state.OxygenKnown ? Math.Clamp((.1 - state.OxygenAvailability) / .1, 0, 1) : 0;
@@ -216,14 +231,20 @@ public static class BodyFunctionResolver
             (Math.Min(1, conscious.Value + .2), "consciousness"));
         // Muscle supports melee damage only; there is no generic nutrition/action buff.
         var muscleBonus = body.MuscleMassG >= 45000 ? .10 : body.MuscleMassG >= 25000 ? .05 : 0;
-        var manipulation = muscleRatio * (1 - (Math.Max(At("left-arm"), At("left-hand")) + Math.Max(At("right-arm"), At("right-hand"))) / 2) * workPerformance;
-        var forceLimit = Limit((1 - Math.Max(At("right-arm") * .85, At("right-hand")), "right-arm"),
+        var leftArm = InjuryAt(state, "left-arm");
+        var leftHand = InjuryAt(state, "left-hand");
+        var rightArm = InjuryAt(state, "right-arm");
+        var rightHand = InjuryAt(state, "right-hand");
+        var manipulation = muscleRatio * (1 - (Math.Max(leftArm, leftHand) + Math.Max(rightArm, rightHand)) / 2) * workPerformance;
+        var forceLimit = Limit((1 - Math.Max(rightArm * .85, rightHand), "right-arm"),
             (conscious.Value < .5 ? conscious.Value * 2 : 1, "consciousness"),
             (fatLimit, "composition"),
             (1 - Treatments.ComplaintSeverity(state, "dermatitis") * .15, "skin"));
         var bowLimit = Limit((forceLimit.Value, forceLimit.Reason),
-            (1 - Math.Max(At("left-arm") * .85, At("left-hand")), "left-arm"));
-        var anemia = Math.Max(NutrientInteractions.Burden(state.Nutrition, "iron"), NutrientInteractions.Burden(state.Nutrition, "bcomplex"));
+            (1 - Math.Max(leftArm * .85, leftHand), "left-arm"));
+        var rightDisabled = StructuralDamage(state, "right-arm") >= .95 || StructuralDamage(state, "right-hand") >= .95;
+        var bowDisabled = rightDisabled || StructuralDamage(state, "left-arm") >= .95 || StructuralDamage(state, "left-hand") >= .95;
+        var forceStage = rightDisabled || forceLimit.Value <= .150001 ? 0 : ActionStage(forceLimit.Value);
         var laborEndurance = Limit((respiration.Value, "respiratory"), (circulation.Value, "circulation"),
             (Math.Clamp(muscleRatio, .55, 1), "muscle"),
             (1 - Math.Clamp((.35 - body.ElectrolyteBalance) * 1.2, 0, .45), "electrolytes"),
@@ -255,12 +276,13 @@ public static class BodyFunctionResolver
             Consciousness = Math.Clamp(conscious.Value * bMultiplier * (1 + .25 * adrenaline), 0, 1.25),
             MobilityFactors = mobility, Mobility = mobility.Value,
             RespiratoryCapacity = respiration.Value, Circulation = circulation.Value,
-            Digestion = Digestion(state, body, profile), Immunity = ImmuneSystem.Effective(state),
+            Digestion = Math.Clamp(digestiveLimit.Value * AdrenalineEffects.Digestion(state), .15, 1), Immunity = ImmuneSystem.Effective(state),
             Balance = balance.Value, Endurance = endurance.Value, LaborEndurance = laborEndurance.Value,
             LaborLoad = laborLoadFactor.Value, SprintLoad = sprintLoadFactor.Value,
-            Attack = (StructuralDamage(state, "right-arm") >= .95 || StructuralDamage(state, "right-hand") >= .95 || forceLimit.Value <= .150001 ? 0 : ActionStage(forceLimit.Value)) * muscleRatio * (1 + muscleBonus) * workPerformance,
-            Mining = StructuralDamage(state, "right-arm") >= .95 || StructuralDamage(state, "right-hand") >= .95 || forceLimit.Value <= .150001 ? 0 : ActionStage(forceLimit.Value) * muscleRatio * workPerformance,
-            Bow = StructuralDamage(state, "left-arm") >= .95 || StructuralDamage(state, "left-hand") >= .95 || StructuralDamage(state, "right-arm") >= .95 || StructuralDamage(state, "right-hand") >= .95 || bowLimit.Value <= .150001 ? 0 : ActionStage(bowLimit.Value) * muscleRatio * workPerformance, StrengthBonus = 1 + muscleBonus,
+            Attack = forceStage * muscleRatio * (1 + muscleBonus) * workPerformance,
+            Mining = forceStage * muscleRatio * workPerformance,
+            Bow = bowDisabled || bowLimit.Value <= .150001 ? 0 : ActionStage(bowLimit.Value) * muscleRatio * workPerformance,
+            StrengthBonus = 1 + muscleBonus,
             Jump = legDamage >= .8 ? .5 : hardJump ? .89 : 1 + .20 * adrenaline,
             Sprint = Math.Min(ActionStage(sprint.Value), 1 - .1 * state.MuscleSoreness) * sprintLoadFactor.Value,
             SprintPermitted = Math.Max(leftLeg, rightLeg) < .6,

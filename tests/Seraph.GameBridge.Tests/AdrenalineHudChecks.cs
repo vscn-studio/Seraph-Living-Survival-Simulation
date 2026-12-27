@@ -14,6 +14,10 @@ internal static class AdrenalineHudChecks
         if (configureCairo) System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Context).Assembly, (name, _, _) =>
             System.Runtime.InteropServices.NativeLibrary.Load(System.IO.Path.Combine(nativeGame!, "Lib", "libcairo-2.dll")));
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        if (SurvivalHud.FillChanged(350, .5f, .501f, 1)
+            || !SurvivalHud.FillChanged(700, .5f, .501f, 1)
+            || !SurvivalHud.FillChanged(100, .009f, .011f, 1))
+            throw new Exception("Gauge invalidation ignored scaling or the native visibility threshold.");
         if (SurvivalHud.BonusSpan(350, .65, .25, 1) != (122, 210)
             || SurvivalHud.BonusSpan(350, 1, .2, 1) != (0, 70)
             || SurvivalHud.BonusSpan(350, .2, .25, 1) != (280, 350)

@@ -1,6 +1,32 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.35 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.36 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.36 — 2026-12-27
+
+**中文**
+- 修复野生动物追击、逃跑时重复减速的问题。伤势、流血和 Progressive Bleeding 造成的减速只取最重的一项，年龄和疲劳仍会影响移动速度。
+- 野生动物受到直接攻击后可爆发奔跑 3 秒，随后在 2 秒内逐渐减速。两次爆发至少间隔 15 秒，持续流血不会重新触发爆发。
+- 饱食和疲劳会降低捕猎意愿。猎物进入 9 格内时，距离越近，捕食者越可能出击，4 格内概率最高。单独追猎和狼群围猎都遵循这一规则。
+- 成年狼、熊和鬣狗即使疲惫，受击后 6 秒内也会优先反击攻击者。修复野兽退开后又冲过火把防护圈的问题。火把内圈最多 2 格，允许一次反击。燃烧的篝火和火坑保护整个范围。
+- 封闭房间内的热源会共同加热整间屋子，地下房间也能正常供暖。房间大小、墙体材料和通风影响升温，默认增温上限为 18°C。无额外通风时，熄火后余热每 4 个游戏小时减半。室外热辐射的水平范围扩大到 6 格，实墙可阻挡辐射。
+- Herbal Infusions 茶饮的提神时长随睡压增长速度调整。默认饮用 250 毫升普通茶、优质茶或煮制茶，可分别提神 90、120、150 个游戏分钟。小杯的效果和时长按比例减少，最后四分之一时间逐渐减弱。悬停睡压可查看剩余时间或冷却时间，睡压和缺觉仍照常累积。
+- 修复木炭吸附袋误占背包装备栏、无法放入普通背包和储物容器的问题。已装备的吸附袋取出后仍保留剩余有效期。
+- 减少身体指标、伤口恢复、体感温度和环境采样的重复计算与内存分配，降低动物识别、高温探测、巢穴搜索和状态同步的开销。
+- 关闭角色面板时，服务器跳过面板专用提示，继续更新 HUD、指标趋势和技能数据。状态条按显示精度刷新，鼠标悬停时才生成数值贴图。
+- 慢回调警告新增进程 GC 暂停时长和当前线程的内存分配量，单独记录耗时较长的生理结算。
+
+**English**
+- Fixed wildlife slowing down twice during pursuit and flight. Only the strongest slowdown from injury, bleeding or Progressive Bleeding applies. Age and fatigue still affect movement speed.
+- A direct hit can trigger a 3-second sprint that fades over the next 2 seconds. Bursts are at least 15 seconds apart. Ongoing bleeding cannot trigger another burst.
+- Full or tired predators are less likely to hunt. Within 9 blocks, closer prey are more likely to trigger a chase. The chance peaks within 4 blocks. This applies to lone hunters and wolf packs.
+- Even exhausted adult wolves, bears and hyenas prioritize their attacker for 6 seconds after a hit. Fixed predators charging back through a torch's protective ring after retreating. The inner radius of up to 2 blocks allows one counterattack. Lit campfires and firepits protect their entire area.
+- Heat sources warm the whole enclosed room, including underground rooms. Room size, wall materials and ventilation affect heating. The default temperature gain is capped at 18°C. Without extra ventilation, residual heat halves every 4 game hours after the fire goes out. Outdoors, radiant heat reaches 6 blocks horizontally. Solid walls block it.
+- Herbal Infusions tea lasts longer when sleep pressure rises more slowly. By default, 250 ml of plain, fine or brewed tea provides 90, 120 or 150 game minutes of relief respectively. Smaller servings reduce both strength and duration proportionally. Relief fades over the final quarter. Hover over sleep pressure to check the remaining effect or cooldown. Sleep pressure and sleep debt still accumulate.
+- Fixed charcoal odor absorbers occupying backpack equipment slots and being rejected by ordinary bags and storage containers. Removing an equipped absorber preserves its remaining duration.
+- Reduced repeated calculations and memory allocations for body metrics, wound healing, perceived temperature and environmental sampling. Wildlife identification, heat detection, den searches and state updates also cost less.
+- With character panels closed, the server skips panel tooltips while continuing to update the HUD, trends and skill metrics. Status bars refresh when their visible fill changes and generate value textures on hover.
+- Slow callback warnings now report process-wide GC pause time and bytes allocated on the current thread during the callback. Slow physiology updates are logged separately.
 
 ## 1.0.35 — 2026-12-27
 

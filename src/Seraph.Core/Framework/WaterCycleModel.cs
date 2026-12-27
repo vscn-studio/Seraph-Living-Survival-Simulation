@@ -146,25 +146,33 @@ public readonly record struct RoomThermalInputs(
     int CoolingWallCount,
     int NonCoolingWallCount,
     double RoomVolumeBlocks,
-    double ElapsedGameHours)
+    double ElapsedGameHours,
+    double Ventilation = .04)
 {
     public string? Validate() => !double.IsFinite(ClimateTemperatureC)
         || !double.IsFinite(HeatSourceStrength) || HeatSourceStrength < 0
         || CoolingWallCount < 0 || NonCoolingWallCount < 0
         || !double.IsFinite(RoomVolumeBlocks) || RoomVolumeBlocks is <= 0 or > 100000
         || !double.IsFinite(ElapsedGameHours) || ElapsedGameHours is < 0 or > 24
+        || !double.IsFinite(Ventilation) || Ventilation is < 0 or > 1
         ? "Invalid room thermal inputs." : null;
 }
 
 public static class RoomTemperatureModel
 {
+    // One firepit heats a 5 x 5 x 3 room. Larger interiors need more firepower, not a
+    // linearly increasing wait for the same eventual temperature. The sealed draft is .04.
+    private static double Size(RoomThermalInputs inputs) => Math.Sqrt(Math.Max(1, inputs.RoomVolumeBlocks / 75));
+    private static double Exchange(RoomThermalInputs inputs) => 1 + 1.5 * Math.Max(0, inputs.Ventilation - .04);
+
     public static double TargetTemperature(RoomThermalInputs inputs, double maxHeatBonusC = 18, double celsiusPerStrength = 1.8)
     {
         if (inputs.Validate() is { } error) throw new ArgumentException(error, nameof(inputs));
         if (!inputs.Enclosed) return inputs.ClimateTemperatureC;
         var totalWalls = inputs.CoolingWallCount + inputs.NonCoolingWallCount;
-        var retention = totalWalls == 0 ? 0.5 : Math.Clamp(inputs.NonCoolingWallCount / (double)totalWalls, 0.2, 1);
-        return inputs.ClimateTemperatureC + Math.Clamp(inputs.HeatSourceStrength * celsiusPerStrength * retention, 0, maxHeatBonusC);
+        var insulation = totalWalls == 0 ? .5 : inputs.NonCoolingWallCount / (double)totalWalls;
+        var heat = inputs.HeatSourceStrength * celsiusPerStrength * (.6 + .4 * insulation);
+        return inputs.ClimateTemperatureC + Math.Clamp(heat / (Size(inputs) * Exchange(inputs)), 0, maxHeatBonusC);
     }
 
     public static double Advance(double previousRoomC, RoomThermalInputs inputs, double halfLifeHours = 4,
@@ -173,8 +181,11 @@ public static class RoomTemperatureModel
         if (!double.IsFinite(previousRoomC) || !double.IsFinite(halfLifeHours) || halfLifeHours <= 0)
             throw new ArgumentOutOfRangeException(nameof(previousRoomC));
         var target = TargetTemperature(inputs, maxHeatBonusC, celsiusPerStrength);
-        var volumeFactor = Math.Max(1, inputs.RoomVolumeBlocks / 27d);
-        var alpha = 1 - Math.Exp(-Math.Clamp(inputs.ElapsedGameHours, 0, 24) / (halfLifeHours * volumeFactor));
+        if (!inputs.Enclosed) return target;
+        // Half-life governs residual heat. Active fires reach half the target in 30 game
+        // minutes at default settings in a reference room. Drafts speed up heat loss.
+        var halfTime = target > previousRoomC ? halfLifeHours * Size(inputs) / 8 : halfLifeHours / Exchange(inputs);
+        var alpha = 1 - Math.Exp(-Math.Log(2) * inputs.ElapsedGameHours / halfTime);
         return previousRoomC + (target - previousRoomC) * alpha;
     }
 }

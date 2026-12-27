@@ -131,6 +131,14 @@ internal static class CharacterMetricChecks
         Set("Framework", frame with { Fatigue = 1, SleepDebt = .33 });
         var sleepDetail = Read("StatusMetrics").Single(m => m.Key == "sleeppressure").Detail;
         Check(sleepDetail.Contains("睡眠不足 33%"), "Sleep debt tooltip did not show the stored debt as a percentage.");
+        Set("Framework", RestFeedback.DrinkTea(frame, 0, .25, "plain", 90000));
+        string TeaDetail(double now)
+        {
+            Set("State", body with { ElapsedBioSeconds = now });
+            return Read("StatusMetrics").Single(m => m.Key == "sleeppressure").Detail;
+        }
+        Check(TeaDetail(0).Contains("剩余 90 游戏分钟") && TeaDetail(5400).Contains("再过 30 游戏分钟")
+            && !TeaDetail(7200).Contains("茶"), "Tea effect and cooldown display are out of sync.");
         Set("State", body); Set("Framework", frame);
         Set("EnergyBasalKcalPerGameHour", 80d); Set("EnergyColdKcalPerGameHour", 15d);
         Set("EnergyActivityKcalPerGameHour", 120d); Set("EnergyRecoveryKcalPerGameHour", 4d);

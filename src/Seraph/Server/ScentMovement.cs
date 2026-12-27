@@ -85,8 +85,10 @@ internal sealed partial class ScentCoordinator
     private bool StartMove(EntityAgent animal, Source target, ScentResponse response, double seconds, bool approach = false, bool escape = false)
     {
         var flee = target.Kind == SourceKind.Fire || response == ScentResponse.Avoid;
-        var counter = approach && response == ScentResponse.Aggressive && target.Kind == SourceKind.Carrier;
-        if (!flee && !escape && !counter && orders.GetValueOrDefault(animal.EntityId).Action != "Withdraw"
+        var counter = approach && response == ScentResponse.Aggressive
+            && target.Kind is SourceKind.Carrier or SourceKind.LivePredator;
+        var hunt = approach && target.Kind == SourceKind.LivePrey;
+        if (!flee && !escape && !counter && !hunt && orders.GetValueOrDefault(animal.EntityId).Action != "Withdraw"
             && (recovering.Contains(animal.EntityId) || animal.WatchedAttributes.GetDouble("vsslssmodFatigue", 0) >= .88)) return false;
         if (!flee && !approach && target.DistanceSquared(animal.Pos) <= 4) return false;
         if (moves.ContainsKey(animal.EntityId) || animal.GetBehavior<EntityBehaviorTaskAI>() is not { PathTraverser: not null } ai)
@@ -226,15 +228,17 @@ internal sealed partial class ScentCoordinator
 
         public bool ShouldExecute() => !done && !running && (manager.ActiveTasksBySlot[Slot] is not { } active
             || Ambient(active));
-        private float ChaseSpeed() => .052f * Math.Clamp(animal.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1), .25f, 1f);
+        // The physics step applies mobility to both native and scent paths.
+        // Passing it to the traverser as well would square it and freeze it until repathing.
+        private const float ChaseSpeed = .052f;
 
         // Keep the task and its playing clip alive while the traverser replaces
         // the route. Stopping the task here caused a visible gap on every turn.
         internal bool Redirect(Source goal)
         {
-            if (!pursuit || !running || done || goal.Kind is not (SourceKind.LivePrey or SourceKind.Carrier)) return false;
+            if (!pursuit || !running || done || goal.Kind is not (SourceKind.LivePrey or SourceKind.Carrier or SourceKind.LivePredator)) return false;
             var next = new Vec3d(goal.X, goal.Y + animal.Pos.InternalY - animal.Pos.Y, goal.Z);
-            return path.NavigateTo_Async(next, ChaseSpeed(), .75f, Finish, NoPath, NoPath, 650, 1);
+            return path.NavigateTo_Async(next, ChaseSpeed, .75f, Finish, NoPath, NoPath, 650, 1);
         }
 
         public void StartExecute()
@@ -242,8 +246,7 @@ internal sealed partial class ScentCoordinator
             var dx = point.X - animal.Pos.X;
             var dz = point.Z - animal.Pos.Z;
             var sprinting = pursuit || flee || escape || hunter && !inspect && dx * dx + dz * dz > 64;
-            var mobility = Math.Clamp(animal.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor", 1), .25f, 1f);
-            var baseSpeed = pursuit ? ChaseSpeed() : (sprinting ? .042f : drag ? .012f : .02f) * mobility;
+            var baseSpeed = pursuit ? ChaseSpeed : sprinting ? .042f : drag ? .012f : .02f;
             running = true;
             var accepted = flee
                 ? path.Flee_Async(point, Math.Min(28, radius * 1.5f + 2), baseSpeed, Finish, NoPath, NoPath, 400)

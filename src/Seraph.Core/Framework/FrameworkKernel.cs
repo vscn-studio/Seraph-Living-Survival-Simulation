@@ -70,7 +70,8 @@ public sealed class FrameworkKernel
         var observed = old with { HasAir = activity.HasAir, OxygenKnown = activity.OxygenKnown,
             OxygenAvailability = activity.OxygenKnown ? activity.OxygenAvailability : old.OxygenAvailability };
         var condition = PlayerCondition.Evaluate(observed, body, profile);
-        var functions = BodyFunctionResolver.Evaluate(observed, body, profile);
+        var circulation = BloodCirculation.Pumping(observed, body, profile);
+        var respiratoryCapacity = BodyFunctionResolver.RespiratoryLimit(observed).Value;
         var stamina = old.Stamina; // The adapter owns the real-time action ledger.
         var restSupport = 1 + Treatments.Relief(old, "fatigue") * .5;
         var sleepSupport = restSupport * NutrientInteractions.FatigueMultiplier(old.Nutrition)
@@ -85,15 +86,23 @@ public sealed class FrameworkKernel
         var debtRate = activity.Sleeping ? -activity.SleepQuality / 14400
             : Math.Max(0, (body.SleepPressure - .7) / .3) / 28800;
         var recoveryMultiplier = condition.RecoveryMultiplier * activity.HealingMultiplier;
-        var wounds = old.Wounds.Select(w => WoundPain.Advance(w, dt, options.Pain) with
+        var wounds = old.Wounds.Length == 0 ? Array.Empty<Wound>() : new Wound[old.Wounds.Length];
+        var healing = wounds.Length == 0 ? default : HealingFactors(old, recoveryMultiplier);
+        for (var i = 0; i < wounds.Length; i++)
         {
-            BleedLps = Math.Max(w.NaturalClotFloorLps, w.BleedLps - options.CoagulationLpsPerGameHour * dt / 3600),
-            Healing = Math.Clamp(w.Healing + dt * HealingRate(old, w, body.ElapsedBioSeconds,
-                activity.Resting || activity.Sleeping, recoveryMultiplier), 0, 1),
-            Contamination = w.Contamination * Math.Exp(-dt / 1800 * Treatments.Active(old).Where(t => t.Wound == w.EventSequence).Select(t => t.Definition.CleanFraction).DefaultIfEmpty().Max()),
-            Pathogens = PathogenLoads.Scale(w.Pathogens, Math.Exp(-dt / 1800 * Treatments.Active(old).Where(t => t.Wound == w.EventSequence).Select(t => t.Definition.CleanFraction).DefaultIfEmpty().Max())),
-            BandageQuality = Math.Max(w.BandageQuality, Treatments.Active(old).Where(t => t.Wound == w.EventSequence).Select(t => t.Definition.Hemostasis).DefaultIfEmpty().Max())
-        }).ToArray();
+            var w = old.Wounds[i];
+            var care = Treatments.WoundEffects(old, w.EventSequence);
+            var contamination = Math.Exp(-dt / 1800 * care.Clean);
+            wounds[i] = WoundPain.Advance(w, dt, options.Pain) with
+            {
+                BleedLps = Math.Max(w.NaturalClotFloorLps, w.BleedLps - options.CoagulationLpsPerGameHour * dt / 3600),
+                Healing = Math.Clamp(w.Healing + dt * HealingRate(healing, w, body.ElapsedBioSeconds,
+                    activity.Resting || activity.Sleeping, care.Repair), 0, 1),
+                Contamination = w.Contamination * contamination,
+                Pathogens = PathogenLoads.Scale(w.Pathogens, contamination),
+                BandageQuality = Math.Max(w.BandageQuality, care.Hemostasis)
+            };
+        }
         old = ExerciseMuscles.Recover(old, dt, activity.Sleeping, activity.Resting, power > 250);
         var pain = Treatments.Pain(old with { Wounds = wounds }, BloodCirculation.LactateCapacityG(body, profile));
         var oxygen = activity.OxygenKnown ? activity.OxygenAvailability : old.OxygenAvailability;
@@ -118,8 +127,8 @@ public sealed class FrameworkKernel
             Fatigue = Math.Clamp(fatigue, 0, 1),
             Pain = pain, Wounds = wounds, LastActivityPowerW = power,
             Dirtiness = old.Dirtiness,
-            HasAir = activity.HasAir, OxygenAvailability = oxygen, OxygenKnown = activity.OxygenKnown, PerfusionTrend = functions.Circulation,
-            BreathDemandPerMinute = Math.Min(120, ((14 + 26 * effort) / Math.Max(.3, functions.RespiratoryCapacity) + 20 * (1 - oxygen)) * AdrenalineEffects.Ventilation(old)),
+            HasAir = activity.HasAir, OxygenAvailability = oxygen, OxygenKnown = activity.OxygenKnown, PerfusionTrend = circulation,
+            BreathDemandPerMinute = Math.Min(120, ((14 + 26 * effort) / Math.Max(.3, respiratoryCapacity) + 20 * (1 - oxygen)) * AdrenalineEffects.Ventilation(old)),
             NutritionTrend = Math.Clamp(old.NutritionTrend + trendAlpha * (nutritionSufficiency - old.NutritionTrend), 0, 1),
             ImmuneReserve = Math.Clamp(old.ImmuneReserve + immuneAlpha * (immuneTarget - old.ImmuneReserve), 0, 1),
             AirPollution = Math.Clamp(old.AirPollution + pollutionAlpha * (environment.AirPollution - old.AirPollution), 0, 1),
@@ -203,15 +212,48 @@ public sealed class FrameworkKernel
 
     /// <summary>Fraction of wound closure per calendar second, before the remaining-wound clamp.</summary>
     public double WoundHealingRate(FrameworkState state, Wound wound, BodyState body, BodyProfile profile, bool resting, double healingMultiplier = 1)
-        => HealingRate(state, wound, body.ElapsedBioSeconds, resting, PlayerCondition.Evaluate(state, body, profile).RecoveryMultiplier
-            * (BodyProfile.In(healingMultiplier, 0, 100) ? healingMultiplier : 1));
+        => HealingRate(ProjectionFactors(state, body, profile, healingMultiplier), wound, body.ElapsedBioSeconds,
+            resting, Treatments.WoundEffects(state, wound.EventSequence).Repair);
 
-    private double HealingRate(FrameworkState state, Wound wound, double now, bool resting, double recovery)
-        => 2d / 3600 / Math.Max(1, WoundRecovery.DamagePoints(wound)) / Math.Max(1, state.Wounds.Count(w => w.Healing < 1))
+    // Use one set of systemic factors for the entire projection, just as in Advance.
+    public (double First, double Min, double Max) WoundHealingRates(FrameworkState state, ReadOnlySpan<Wound> wounds,
+        BodyState body, BodyProfile profile, bool resting, double healingMultiplier)
+    {
+        var factors = ProjectionFactors(state, body, profile, healingMultiplier);
+        double Rate(Wound w) => HealingRate(factors, w, body.ElapsedBioSeconds, resting,
+            Treatments.WoundEffects(state, w.EventSequence).Repair);
+        var first = Rate(wounds.IsEmpty ? new Wound() : wounds[0]);
+        double min = first, max = first;
+        for (var i = 1; i < wounds.Length; i++)
+        {
+            var rate = Rate(wounds[i]);
+            min = Math.Min(min, rate);
+            max = Math.Max(max, rate);
+        }
+        return (first, min, max);
+    }
+
+    private static (int Count, double Recovery, double Disease) ProjectionFactors(FrameworkState state,
+        BodyState body, BodyProfile profile, double multiplier)
+        => HealingFactors(state, PlayerCondition.Evaluate(state, body, profile).RecoveryMultiplier
+            * (BodyProfile.In(multiplier, 0, 100) ? multiplier : 1));
+
+    private static (int Count, double Recovery, double Disease) HealingFactors(FrameworkState state, double recovery)
+    {
+        var count = 0;
+        foreach (var wound in state.Wounds) if (wound.Healing < 1) count++;
+        var burden = 0d;
+        foreach (var disease in state.Diseases)
+            if (Pathogens.Wound(disease.Pathogen)) burden = Math.Max(burden, Treatments.Burden(state, disease));
+        return (Math.Max(1, count), recovery, 1 - burden);
+    }
+
+    private double HealingRate((int Count, double Recovery, double Disease) factors, Wound wound,
+        double now, bool resting, double repair)
+        => 2d / 3600 / Math.Max(1, WoundRecovery.DamagePoints(wound)) / factors.Count
             * (86400 / options.WoundHealingSeconds) * (resting ? 1 : .5)
-            * (wound.CleanUntilBioSeconds > now ? 1 : .75) * recovery
-            * (1 + Math.Max(wound.BandageQuality, Treatments.Active(state).Where(t => t.Wound == wound.EventSequence).Select(t => t.Definition.WoundRepair).DefaultIfEmpty().Max()))
-            * (1 - state.Diseases.Where(d => Pathogens.Wound(d.Pathogen)).Select(d => Treatments.Burden(state, d)).DefaultIfEmpty().Max());
+            * (wound.CleanUntilBioSeconds > now ? 1 : .75) * factors.Recovery
+            * (1 + Math.Max(wound.BandageQuality, repair)) * factors.Disease;
 
     // Stored wound rates predate this balance adjustment. Scale at settlement so old
     // wounds receive the same protection without rewriting their clotting history.

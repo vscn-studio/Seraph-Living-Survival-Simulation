@@ -145,6 +145,7 @@ internal static class Program
             ("Pollution rejects invalid persistence and bounds extreme sources", PollutionChecks.Bounds),
             ("Dehydration and hunger affect fatigue and gate high sleep pressure", RestChecks.Stress),
             ("Current sleep pressure clears legacy blur; verified intake grants temporary relief", RestChecks.PersistentBlur),
+            ("Tea duration tracks serving, grade and sleep pressure rise with a separate cooldown", RestChecks.Tea),
             ("Fatigue movement anchors preserve 85–100 percent without duplicate endurance", RestChecks.Movement),
             ("Held pressure and bandage affect exactly one wound", ClinicalChecks.SinglePressure),
             ("Aggregated wounds retain unique treatment identities", ClinicalChecks.CapacityIdentity),
@@ -750,6 +751,21 @@ internal static class Program
         True(advanced > -10 && advanced <= target);
         var custom = RoomTemperatureModel.Advance(-10, enclosed, 4, maxHeatBonusC: 2, celsiusPerStrength: 0.5);
         True(custom > -10 && custom < advanced);
+        var reference = enclosed with { RoomVolumeBlocks = 75, ElapsedGameHours = .5 };
+        Near(9, RoomTemperatureModel.Advance(-10, reference) + 10);
+        Near(0, RoomTemperatureModel.Advance(10, reference with { HeatSourceStrength = 0, ElapsedGameHours = 4 }));
+        Near(-10, RoomTemperatureModel.Advance(10, open));
+        var stone = reference with { CoolingWallCount = 6, NonCoolingWallCount = 0 };
+        var large = stone with { RoomVolumeBlocks = 147 };
+        Near(5.4, RoomTemperatureModel.Advance(-10, stone) + 10);
+        True(RoomTemperatureModel.Advance(-10, large) < RoomTemperatureModel.Advance(-10, stone)
+            && RoomTemperatureModel.Advance(-10, large with { HeatSourceStrength = 20 }) > RoomTemperatureModel.Advance(-10, large));
+        True(RoomTemperatureModel.TargetTemperature(large with { Ventilation = .8 }) < RoomTemperatureModel.TargetTemperature(large)
+            && RoomTemperatureModel.Advance(8, stone with { HeatSourceStrength = 0, Ventilation = .8 })
+                < RoomTemperatureModel.Advance(8, stone with { HeatSourceStrength = 0 }));
+        Near(8, RoomTemperatureModel.TargetTemperature(stone with { HeatSourceStrength = 1000 }));
+        Near(6, MicroclimateTemperatureModel.UndergroundAir(10, -10, 30, 6)
+            - MicroclimateTemperatureModel.UndergroundAir(10, -10, 30));
     }
 
     private static void EquivalentTemperatureDirections()

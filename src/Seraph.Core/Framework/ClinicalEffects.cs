@@ -76,8 +76,13 @@ public static class ClinicalEffects
         return Math.Max(Math.Max(toxic, Math.Max(0, state.Blood.Toxicity - .5) * .06), Math.Max(water, Math.Max(shock, thermal)));
     }
 
-    public static double EntericBurden(FrameworkState state) => state.Diseases
-        .Where(d => Pathogens.Enteric(d.Pathogen)).Select(d => Treatments.Burden(state, d)).DefaultIfEmpty().Max();
+    public static double EntericBurden(FrameworkState state)
+    {
+        var burden = 0d;
+        foreach (var d in state.Diseases)
+            if (Pathogens.Enteric(d.Pathogen)) burden = Math.Max(burden, Treatments.Burden(state, d));
+        return burden;
+    }
 
     // Dysentery has a fixed acute flow. Other enteric illness retains its existing burden-scaled flow;
     // correlated symptoms select the larger flow rather than draining the same water twice.

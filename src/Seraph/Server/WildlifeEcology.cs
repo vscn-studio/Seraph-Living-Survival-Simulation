@@ -28,8 +28,14 @@ internal sealed partial class ScentCoordinator
     private double nextSupplement;
     private int routeCursor;
 
-    internal static bool Young(string path) => path.Split('-').Any(part =>
-        part is "baby" or "juvenile" or "pup" or "cub" or "calf" or "fawn" or "young" or "chick" or "kid" or "lamb");
+    internal static bool Young(string path)
+    {
+        var parts = path.AsSpan();
+        foreach (var range in parts.Split('-'))
+            if (parts[range] is "baby" or "juvenile" or "pup" or "cub" or "calf" or "fawn" or "young" or "chick" or "kid" or "lamb")
+                return true;
+        return false;
+    }
 
     private static bool EcologyAnimal(EntityAgent a) => a.Alive && a.MountedOn == null
         && !a.WatchedAttributes.GetBool("tamed")
@@ -49,10 +55,8 @@ internal sealed partial class ScentCoordinator
         {
             if (!Biological(a) || !EcologyAnimal(a)) continue;
             UpdateFatigue(a, seconds);
-            var seasonal = Seasonal(a.Code.Path);
-            var species = a.Code.Domain + ":" + SpeciesKey(a.Code.Path);
-            if (!seasonal && !DenSpecies(species) && a.HerdId <= 0) continue;
             var key = FamilyKey(a);
+            if (a.HerdId <= 0 && !DenSpecies(key.Species) && !Seasonal(a.Code.Path)) continue;
             if (!families.TryGetValue(key, out var f)) families[key] = f = new();
             f.Members.Add(a);
             if (Young(a.Code.Path)) f.Young++;
@@ -99,17 +103,21 @@ internal sealed partial class ScentCoordinator
                 if (attrs.GetString("vsslssmodDenKind") != (f.Kind ?? "none")) attrs.SetString("vsslssmodDenKind", f.Kind ?? "none");
                 if (f.Den is { } den)
                 {
-                    attrs.SetInt("vsslssmodDenX", den.X);
-                    attrs.SetInt("vsslssmodDenY", den.Y);
-                    attrs.SetInt("vsslssmodDenZ", den.Z);
-                    attrs.SetInt("vsslssmodDenDimension", den.dimension);
+                    if (attrs.GetInt("vsslssmodDenX", int.MinValue) != den.X) attrs.SetInt("vsslssmodDenX", den.X);
+                    if (attrs.GetInt("vsslssmodDenY", int.MinValue) != den.Y) attrs.SetInt("vsslssmodDenY", den.Y);
+                    if (attrs.GetInt("vsslssmodDenZ", int.MinValue) != den.Z) attrs.SetInt("vsslssmodDenZ", den.Z);
+                    if (attrs.GetInt("vsslssmodDenDimension", int.MinValue) != den.dimension) attrs.SetInt("vsslssmodDenDimension", den.dimension);
                 }
                 if (f.Route is { } route && f.Leader != null && route.Dimension == a.Pos.Dimension)
                 {
                     var remaining = Math.Sqrt(route.DistanceSquared(a.Pos));
-                    attrs.SetFloat("vsslssmodMigrationDistance", (float)remaining);
-                    attrs.SetFloat("vsslssmodMigrationProgress", MigrationProgress(f.StartDistance, remaining));
-                    attrs.SetBool("vsslssmodMigrationActive", remaining > 3);
+                    var progress = MigrationProgress(f.StartDistance, remaining);
+                    if (attrs.GetFloat("vsslssmodMigrationDistance") != (float)remaining)
+                        attrs.SetFloat("vsslssmodMigrationDistance", (float)remaining);
+                    if (attrs.GetFloat("vsslssmodMigrationProgress") != progress)
+                        attrs.SetFloat("vsslssmodMigrationProgress", progress);
+                    if (attrs.GetBool("vsslssmodMigrationActive") != (remaining > 3))
+                        attrs.SetBool("vsslssmodMigrationActive", remaining > 3);
                     if (a != f.Leader && a.Pos.SquareDistanceTo(f.Leader.Pos) > 49) route = At(f.Leader);
                     if (route.DistanceSquared(a.Pos) > 9 && !recovering.Contains(a.EntityId))
                         orders[a.EntityId] = ("Migrate", route);
@@ -131,21 +139,21 @@ internal sealed partial class ScentCoordinator
         SupplementWildlife(seconds);
     }
 
-    private string? Shelter(BlockPos p)
+    private string? Shelter(BlockPos p, BlockPos probe)
     {
         var b = api.World.BlockAccessor;
-        if (b.GetChunkAtBlockPos(p) == null || b.GetBlock(p).Id != 0 || b.GetBlock(p.UpCopy()).Id != 0) return null;
-        var floor = b.GetBlock(p.DownCopy());
+        if (b.GetChunkAtBlockPos(p) == null || b.GetBlock(p).Id != 0 || b.GetBlock(probe.Set(p.X, p.Y + 1, p.Z)).Id != 0) return null;
+        var floor = b.GetBlock(probe.Set(p.X, p.Y - 1, p.Z));
         if (!floor.SideSolid[BlockFacing.UP.Index] || floor.BlockMaterial is EnumBlockMaterial.Air or EnumBlockMaterial.Water or EnumBlockMaterial.Lava) return null;
-        var roofBlock = b.GetBlock(p.UpCopy(2));
+        var roofBlock = b.GetBlock(probe.Set(p.X, p.Y + 2, p.Z));
         if (roofBlock.Id == 0 || !roofBlock.SideSolid[BlockFacing.DOWN.Index]) return null;
         var wood = roofBlock.BlockMaterial == EnumBlockMaterial.Wood;
         var exits = 0;
         foreach (var side in BlockFacing.HORIZONTALS)
         {
-            var adjacent = p.AddCopy(side);
+            var adjacent = probe.Set(p.X, p.Y, p.Z).Add(side);
             var wall = b.GetBlock(adjacent);
-            if (wall.Id == 0 && b.GetBlock(adjacent.UpCopy()).Id == 0) exits++;
+            if (wall.Id == 0 && b.GetBlock(adjacent.Up()).Id == 0) exits++;
         }
         if (exits == 0 || api.World.Claims?.Get(p)?.Length > 0) return null;
         return wood ? "tree-or-rock-hollow" : "cave";
@@ -169,23 +177,25 @@ internal sealed partial class ScentCoordinator
             f.Den = new(data.GetInt("seraphDenX"), data.GetInt("seraphDenY"), data.GetInt("seraphDenZ"), center.dimension);
         bool Available(BlockPos p) => !families.Values.Any(other => other != f && other.Den is { } d
             && d.dimension == p.dimension && Math.Pow(d.X-p.X,2)+Math.Pow(d.Z-p.Z,2) < Math.Pow(f.Radius+other.Radius+8,2));
+        var probe = center.Copy();
         if (f.Den is { } saved)
         {
             if (api.World.BlockAccessor.GetChunkAtBlockPos(saved) == null) return;
-            if ((f.Kind = Shelter(saved)) != null && Available(saved)) { f.NextDen = seconds + 45; return; }
+            if ((f.Kind = Shelter(saved, probe)) != null && Available(saved)) { f.NextDen = seconds + 45; return; }
             f.Den = null;
             f.Kind = null;
             data.RemoveAttribute("seraphDenX");
         }
         // Scan a bounded slice of a permuted 65 x 65 footprint per family.
+        var candidate = center.Copy();
         for (int n = 0; n < 32; n++)
         {
             var i = f.Scan++ * 67 % 4225;
-            var p = center.AddCopy(i % 65 - 32, 0, i / 65 - 32);
+            var p = candidate.Set(center.X + i % 65 - 32, center.Y, center.Z + i / 65 - 32);
             for (int dy = -4; dy <= 4; dy++)
             {
                 p.Y = center.Y + dy;
-                if (Shelter(p) is not { } kind || !Available(p)) continue;
+                if (Shelter(p, probe) is not { } kind || !Available(p)) continue;
                 f.Den = p;
                 f.Kind = kind;
                 f.NextDen = seconds + 45;
@@ -228,7 +238,8 @@ internal sealed partial class ScentCoordinator
             {
                 if (p.Pos.Dimension != leader.Pos.Dimension || !WildAnimal(p)) continue;
                 var d = p.Pos.SquareDistanceTo(leader.Pos);
-                if (d >= best || !Hunts(leader.Code.Path, p.Code.Path)) continue;
+                if (d >= best || !Hunts(leader.Code.Path, p.Code.Path)
+                    || !CanHuntNow(leader, seconds, p, commit: false)) continue;
                 if (--sightBudget < 0) break;
                 if (!ClearPath(api.World.BlockAccessor, leader.Pos.XYZ.Add(0, .8, 0),
                     p.Pos.XYZ.Add(0, p.SelectionBox.Y2 * .55, 0), collision: true)) continue;
@@ -242,6 +253,7 @@ internal sealed partial class ScentCoordinator
             foreach (var hunter in family.Members)
             {
                 if (hunter != leader && (!Available(hunter) || hunter.Pos.SquareDistanceTo(leader.Pos) > 32 * 32)) continue;
+                if (!CanHuntNow(hunter, seconds, prey)) continue;
                 var distance = hunter.Pos.SquareDistanceTo(prey.Pos);
                 var slot = hunter == leader ? 0 : ++rank;
                 var intercept = PackIntercept(prey.Pos.X, prey.Pos.Z, leader.Pos.X, leader.Pos.Z,
@@ -255,7 +267,7 @@ internal sealed partial class ScentCoordinator
             }
         }
 
-        bool Available(EntityAgent a) => !orders.ContainsKey(a.EntityId) && CanHuntNow(a, seconds)
+        bool Available(EntityAgent a) => !orders.ContainsKey(a.EntityId) && AvailableHunter(a, seconds)
             && !a.WatchedAttributes.GetBool("vsslssmodTerritoryConflict")
             && !(minds.TryGetValue(a.EntityId, out var mind) && (mind.ReactionUntil > seconds || mind.Retry > seconds));
     }
@@ -284,7 +296,7 @@ internal sealed partial class ScentCoordinator
                 || !ClearPath(api.World.BlockAccessor, leader.Pos.XYZ.Add(0,.6,0), opponent.Pos.XYZ.Add(0,.6,0), collision: true)) continue;
 
             var fight = a.Adults == b.Adults && a.Young + b.Young == 0 && HasWolfTasks(leader)
-                && CanHuntNow(leader, seconds) && CanHuntNow(opponent, seconds) && Contact(leader, opponent, false);
+                && ReadyForConflict(leader, seconds) && ReadyForConflict(opponent, seconds) && Contact(leader, opponent, false);
             foreach (var member in a.Members) SetDecision(member, fight ? "fight" : "challenge");
             foreach (var member in b.Members) SetDecision(member, fight ? "fight" : b.Young > 0 ? "protect-and-yield" : "yield");
             if (fight)
@@ -403,42 +415,59 @@ internal sealed partial class ScentCoordinator
         return light >= rules.MinLightLevel && light <= rules.MaxLightLevel && climate != null && rules.MatchesClimate(climate) && rules.MatchesForestation(climate);
     }
 
+    // Progressive Bleeding scales the control vector before ground physics.
+    // Read the actual configured multiplier only for wounded animals, once per sample.
+    private static double ExternalWoundSpeed(EntityAgent animal)
+    {
+        if (!animal.Attributes.GetBool("progressivebleeding:wounded")
+            || animal.GetBehavior("progressivebleeding") is not { } behavior) return 1;
+        try
+        {
+            return behavior.GetType().GetProperty("SpeedMultiplier")?.GetValue(behavior) is float speed
+                && speed is > 0 and <= 1 ? speed : 1;
+        }
+        catch (System.Reflection.TargetInvocationException) { return 1; }
+    }
+
+    internal static double WildlifeMobility(double age, double health, bool bleeding, double fatigue, double external)
+    {
+        // A wound, its blood trail and the external bleed effect describe the same injury.
+        var injury = Math.Min(.55 + .45 * health, bleeding ? .85 : 1);
+        var residual = Math.Min(injury, external) / external;
+        return Math.Clamp(age * residual * (1 - .35 * fatigue), .25, 1);
+    }
+
     private void UpdateFatigue(EntityAgent animal, double seconds)
     {
         var old = animal.WatchedAttributes.GetDouble("vsslssmodFatigue");
+        var next = old;
+        var position = animal.Pos.XYZ;
+        var bleeding = AnimalBleeding(animal);
+        var health = animal.WatchedAttributes.GetTreeAttribute("health");
+        var healthRatio = health?.GetFloat("maxhealth") > 0
+            ? Math.Clamp(health.GetFloat("currenthealth") / health.GetFloat("maxhealth"), 0, 1) : 1;
+        var age = ScentModel.AgeMobility(animal.Code?.Path);
         if (ecologyPositions.TryGetValue(animal.EntityId, out var last))
         {
-            var distance = Math.Sqrt(animal.Pos.XYZ.SquareDistanceTo(last.Position));
+            var distance = Math.Sqrt(position.SquareDistanceTo(last.Position));
             var dt = Math.Clamp(seconds - last.Time, 0, 3);
-            var bleeding = AnimalBleeding(animal);
-            var health = animal.WatchedAttributes.GetTreeAttribute("health");
-            var healthRatio = health?.GetFloat("maxhealth") > 0
-                ? Math.Clamp(health.GetFloat("currenthealth") / health.GetFloat("maxhealth"), 0, 1) : 1;
-            var age = ScentModel.AgeMobility(animal.Code?.ToString());
             var speed = distance / Math.Max(.25, dt);
             var effort = Math.Clamp(speed / (4.5 * age), 0, 1.5);
             // Path jitter and slow walking are not sustained exertion.
-            var next = Math.Clamp(old + (speed > 1.1 || hauls.ContainsKey(animal.EntityId) && distance > .02
+            next = Math.Clamp(old + (speed > 1.1 || hauls.ContainsKey(animal.EntityId) && distance > .02
                 ? dt * (.004 + (hauls.GetValueOrDefault(animal.EntityId)?.Drag == true ? .024 : .012) * effort + (bleeding ? .006 : 0) + (1 - healthRatio) * .01)
                 : -dt * (speed < .15 ? .02 : .008)), 0, 1);
             if (old != next) animal.WatchedAttributes.SetDouble("vsslssmodFatigue", next);
-            if (ShouldRecover(old, next, recovering.Contains(animal.EntityId)))
-                recovering.Add(animal.EntityId);
-            else if (next <= .52)
-                recovering.Remove(animal.EntityId);
-            var mobility = Math.Clamp(age * (.55 + .45 * healthRatio) * (bleeding ? .72 : 1) * (1 - .35 * next), .25, 1);
-            animal.WatchedAttributes.SetFloat("vsslssmodWildlifeSpeedFactor", (float)mobility);
             if (distance > .5 && distance < 9) Trample(animal);
         }
-        else
-        {
-            if (old >= .88) recovering.Add(animal.EntityId);
-            animal.WatchedAttributes.SetFloat("vsslssmodWildlifeSpeedFactor",
-                (float)Math.Clamp(ScentModel.AgeMobility(animal.Code?.ToString()) * (AnimalBleeding(animal) ? .72 : 1), .25, 1));
-        }
+        if (ShouldRecover(old, next, recovering.Contains(animal.EntityId))) recovering.Add(animal.EntityId);
+        else recovering.Remove(animal.EntityId);
+        var mobility = (float)WildlifeMobility(age, healthRatio, bleeding, next, ExternalWoundSpeed(animal));
+        if (animal.WatchedAttributes.GetFloat("vsslssmodWildlifeSpeedFactor") != mobility)
+            animal.WatchedAttributes.SetFloat("vsslssmodWildlifeSpeedFactor", mobility);
         if (recovering.Contains(animal.EntityId) && mealGuards.TryGetValue(animal.EntityId, out var guard))
             guard.Recheck();
-        ecologyPositions[animal.EntityId] = (animal.Pos.XYZ, seconds);
+        ecologyPositions[animal.EntityId] = (position, seconds);
     }
 
     internal static bool ShouldRecover(double previous, double current, bool recovering)
@@ -461,8 +490,11 @@ internal sealed partial class ScentCoordinator
     internal static string SpeciesKey(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "unknown";
-        var parts = path.Split('-', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length == 0 ? path : parts[0];
+        var start = 0;
+        while (start < path.Length && path[start] == '-') start++;
+        if (start == path.Length) return path;
+        var end = path.IndexOf('-', start);
+        return end < 0 ? path[start..] : path[start..end];
     }
 
 
@@ -482,7 +514,7 @@ internal sealed partial class ScentCoordinator
     internal static double TrailPreference(Block? block)
     {
         if (block?.Code is not { Domain: "desirepaths" } code ||
-            !(code.Path.StartsWith("soilpath-") || code.Path.StartsWith("soilpathslab-"))) return 0;
+            !(code.Path.StartsWith("soilpath-", StringComparison.Ordinal) || code.Path.StartsWith("soilpathslab-", StringComparison.Ordinal))) return 0;
         return Math.Clamp((block.WalkSpeedMultiplier - 1) * 10, 0, 2);
     }
 

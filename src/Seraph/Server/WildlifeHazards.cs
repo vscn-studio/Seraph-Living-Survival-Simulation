@@ -68,8 +68,8 @@ internal sealed partial class ScentCoordinator
     {
         if (b.Id == 0) return false;
         var path = b.Code?.Path;
-        if (b.BlockMaterial == EnumBlockMaterial.Fire || path == "ember" || path?.StartsWith("lava-") == true
-            || path?.StartsWith("boilingwater-") == true) return true;
+        if (b.BlockMaterial == EnumBlockMaterial.Fire || path == "ember" || path?.StartsWith("lava-", StringComparison.Ordinal) == true
+            || path?.StartsWith("boilingwater-", StringComparison.Ordinal) == true) return true;
         if (b is BlockFirepit || LitTorch(path)) return false;
         return b.GetCollectibleInterface<IHeatSource>()?.GetHeatStrength(world, pos, receiver) >= 8;
     }

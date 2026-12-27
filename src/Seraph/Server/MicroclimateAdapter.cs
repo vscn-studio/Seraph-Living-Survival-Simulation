@@ -21,18 +21,28 @@ internal sealed record MicroclimateResult(EnvironmentSample Environment, bool Sh
 
 internal static class MicroclimateAdapter
 {
-    private sealed class RoomCache
+    private readonly record struct HeatSource(BlockPos Pos, double Strength);
+    private readonly record struct RoomKey(int Dimension, int X1, int Y1, int Z1, int X2, int Y2, int Z2);
+    private sealed class RoomCache : Dictionary<RoomKey, RoomState>;
+    private sealed class RoomState(byte[] mask, double now)
     {
-        internal readonly Dictionary<string, (long Until, double Factor)> Drafts = new();
-        internal readonly Dictionary<string, (double CalendarHours, double TemperatureC)> Temperatures = new(StringComparer.Ordinal);
+        internal readonly byte[] Mask = mask;
+        internal readonly List<HeatSource> Sources = [];
+        internal readonly double Volume = mask.Sum(b => System.Numerics.BitOperations.PopCount((uint)b));
+        internal double CalendarHours = now;
+        internal double BonusC;
+        internal double Strength;
+        internal double Ventilation;
+        internal long RefreshAt;
+        internal int Exits = -1;
     }
+    internal readonly record struct RoomClimate(double BonusC, bool Enclosed, double Ventilation, double? RadiantStrength);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IWorldAccessor, RoomCache> RoomCaches = new();
 
     internal static double RoomAirTemperature(ICoreServerAPI api, BlockPos pos, double climateTemperatureC,
         SeraphServerConfig config)
     {
-        var heat = NearbyHeatSourceStrength(api.World, pos);
-        var air = SampleRoom(api, pos, climateTemperatureC, (float)heat, config)?.TemperatureC ?? climateTemperatureC;
+        var air = climateTemperatureC + (SampleRoom(api, pos, config, false)?.BonusC ?? 0);
         return air - NearbyIceCooling(api.World.BlockAccessor, pos, air);
     }
 
@@ -57,11 +67,11 @@ internal static class MicroclimateAdapter
         clo = Math.Clamp(clo * (1 - 0.4 * wet), 0, 10);
         // The native bodyTemp value is a client-side cache and can remain stale
         // after leaving a heat source. Use the server's current world sample.
-        var sampledHeat = NearbyHeatSourceStrength(api.World, pos);
+        var room = SampleRoom(api, pos, config, true);
+        var sampledHeat = room?.RadiantStrength ?? NearbyHeatSourceStrength(api.World, pos);
         var heat = Math.Clamp(sampledHeat, 0, 10) * config.HeatCacheToRadiantC;
         var rainfall = float.IsFinite(climate.Rainfall) ? Math.Clamp(climate.Rainfall, 0, 1) : 0;
-        var room = SampleRoom(api, pos, climate.Temperature, (float)sampledHeat, config);
-        var roomAir = room?.TemperatureC;
+        var roomHeatDelta = room?.BonusC ?? 0;
         var enclosed = room?.Enclosed == true;
         if (enclosed) sheltered = true;
         var terrainHeight = 0;
@@ -74,9 +84,9 @@ internal static class MicroclimateAdapter
                 annualTemperature = annualClimate.Temperature;
         }
         catch { /* Terrain and worldgen climate are unavailable in some dimensions. */ }
-        var roomHeatDelta = Math.Clamp((roomAir ?? climate.Temperature) - climate.Temperature, -100, 100);
         var depth = Math.Max(0, terrainHeight - pos.Y);
-        var air = MicroclimateTemperatureModel.UndergroundAir(annualTemperature, roomAir ?? climate.Temperature, depth);
+        var air = MicroclimateTemperatureModel.UndergroundAir(annualTemperature, climate.Temperature, depth, roomHeatDelta);
+        double? roomAir = room is null ? null : air;
         var ventilation = room?.Ventilation ?? 1;
         var ice = NearbyIceCooling(blocks, pos, air);
         air -= ice;
@@ -164,14 +174,14 @@ internal static class MicroclimateAdapter
     {
         if (sun.Y <= 0) return 0;
         var visible = 1d;
-        BlockPos? previous = null;
+        var pos = new BlockPos(dimension);
         for (var distance = .5; distance <= 128; distance += .5)
         {
-            var pos = new BlockPos((int)Math.Floor(origin.X + sun.X * distance),
-                (int)Math.Floor(origin.Y + sun.Y * distance),
-                (int)Math.Floor(origin.Z + sun.Z * distance), dimension);
-            if (previous is not null && previous.Equals(pos)) continue;
-            previous = pos;
+            var x = (int)Math.Floor(origin.X + sun.X * distance);
+            var y = (int)Math.Floor(origin.Y + sun.Y * distance);
+            var z = (int)Math.Floor(origin.Z + sun.Z * distance);
+            if (distance > .5 && pos.X == x && pos.Y == y && pos.Z == z) continue;
+            pos.Set(x, y, z);
             if (blocks.GetChunkAtBlockPos(pos) is null)
                 return Math.Min(visible, SkyLightVisibility(blocks, origin, dimension));
             var block = blocks.GetBlock(pos);
@@ -305,27 +315,41 @@ internal static class MicroclimateAdapter
 
     private static double NearbyHeatSourceStrength(IWorldAccessor world, BlockPos center)
     {
-        var blocks = world.BlockAccessor;
+        // Outdoor radiation is local. WalkBlocks visits loaded chunks only, including both
+        // fluid and solid layers, without a per-cell chunk or block-entity lookup for air.
         var strength = 0d;
-        for (var dx = -4; dx <= 4; dx++)
-        for (var dy = -2; dy <= 2; dy++)
-        for (var dz = -4; dz <= 4; dz++)
+        var pos = center.Copy();
+        world.BlockAccessor.WalkBlocks(center.AddCopy(-6, -3, -6), center.AddCopy(6, 3, 6), (block, x, y, z) =>
         {
-            var pos = center.AddCopy(dx, dy, dz);
-            if (blocks.GetChunkAtBlockPos(pos) is null) continue;
-            if (blocks.GetBlockEntity(pos) is not IHeatSource source) continue;
-            try
-            {
-                // Native firepits report source strength independent of the receiver position.
-                var distanceSq = pos.DistanceSqToNearerEdge(center.X + .5, center.Y + .9, center.Z + .5);
-                var proximity = Math.Min(1, 9 / (8 + Math.Pow(distanceSq, 1.25)));
-                var raw = source.GetHeatStrength(world, pos, center);
-                if (float.IsFinite(raw) && raw > 0) strength += raw * proximity;
-            }
-            catch { /* An incompatible third-party heat source is ignored. */ }
-            if (strength >= 10) return 10;
+            if (strength >= 10 || block.Id == 0) return;
+            pos.Set(x, y, z);
+            var raw = HeatAt(world, block, pos, center);
+            if (raw > 0) strength += Radiation(world.BlockAccessor, center, pos, raw, false);
+        });
+        return Math.Min(10, strength);
+    }
+
+    private static double HeatAt(IWorldAccessor world, Block block, BlockPos pos, BlockPos receiver)
+    {
+        try
+        {
+            // As in vanilla, query one provider per block. A HeatSource behavior may
+            // itself delegate to the block entity (including stone-upgraded firepits).
+            var source = block.GetInterface<IHeatSource>(world, block.EntityClass is null ? null : pos);
+            if (source is null) return 0;
+            var raw = source.GetHeatStrength(world, pos.Copy(), receiver.Copy());
+            return float.IsFinite(raw) && raw > 0 ? raw : 0;
         }
-        return Math.Clamp(strength, 0, 10);
+        catch { return 0; } // A third-party heater cannot invalidate the other sources.
+    }
+
+    private static double Radiation(IBlockAccessor blocks, BlockPos center, BlockPos pos, double raw, bool indoors)
+    {
+        var distanceSq = pos.DistanceSqToNearerEdge(center.X + .5, center.Y + .9, center.Z + .5);
+        if (distanceSq > 1 && !ScentCoordinator.ClearPath(blocks,
+            new Vec3d(pos.X + .5, pos.InternalY + .5, pos.Z + .5),
+            new Vec3d(center.X + .5, center.InternalY + .9, center.Z + .5))) return 0;
+        return raw * Math.Min(1, 9 / (8 + Math.Pow(distanceSq, indoors ? .875 : 1.25)));
     }
 
     // Six short rays through loaded air. Solid walls stop cooling and unrelated chunks stay unloaded.
@@ -388,51 +412,87 @@ internal static class MicroclimateAdapter
         return DraftFactor(room.ExitCount, volume, flow);
     }
 
-    private static (double TemperatureC, bool Enclosed, double Ventilation)? SampleRoom(ICoreServerAPI api, BlockPos pos,
-        double climateTemperatureC, float heatSourceStrength, SeraphServerConfig config)
+    private static RoomClimate? SampleRoom(ICoreServerAPI api, BlockPos pos, SeraphServerConfig config, bool radiation)
     {
         try
         {
-            var registry = api.ModLoader.GetModSystem<RoomRegistry>();
-            var room = registry.GetRoomForPosition(pos);
+            var room = api.ModLoader.GetModSystem<RoomRegistry>()?.GetRoomForPosition(pos);
             if (room?.Location is null) return null;
-            var enclosed = room.ExitCount == 0 || room.SkylightCount < room.NonSkylightCount;
-            if (!enclosed) return (climateTemperatureC, false, 1);
-            var location = room.Location;
-            var key = $"{pos.dimension}:{location.X1},{location.Y1},{location.Z1}:{location.X2},{location.Y2},{location.Z2}";
-            var volume = Math.Max(1, (double)(location.X2 - location.X1 + 1)
-                * (location.Y2 - location.Y1 + 1) * (location.Z2 - location.Z1 + 1));
-            var now = api.World.Calendar.TotalHours;
-            var cache = RoomCaches.GetValue(api.World, static _ => new RoomCache());
-            var ms = api.World.ElapsedMilliseconds;
-            if (!cache.Drafts.TryGetValue(key, out var draft) || draft.Until <= ms || draft.Until - ms > 2000)
-            {
-                if (cache.Drafts.Count >= 1024) cache.Drafts.Clear();
-                draft = (ms + 2000, RoomDraft(api.World.BlockAccessor, room, pos, volume));
-                cache.Drafts[key] = draft;
-            }
-            var ventilation = draft.Factor;
-            if (!cache.Temperatures.TryGetValue(key, out var previous))
-            {
-                cache.Temperatures[key] = (now, climateTemperatureC);
-                return (climateTemperatureC, true, ventilation);
-            }
-            var dt = Math.Clamp(now - previous.CalendarHours, 0, 24);
-            var inputs = new RoomThermalInputs(climateTemperatureC, float.IsFinite(heatSourceStrength)
-                ? Math.Clamp(heatSourceStrength, 0, 10) : 0, true, Math.Max(0, room.CoolingWallCount),
-                Math.Max(0, room.NonCoolingWallCount), volume, dt);
-            var temperature = RoomTemperatureModel.Advance(previous.TemperatureC, inputs, config.RoomHeatHalfLifeHours,
-                config.RoomHeatMaxBonusC, config.RoomHeatCelsiusPerStrength);
-            if (!double.IsFinite(temperature)) return null;
-            cache.Temperatures[key] = (now, temperature);
-            if (cache.Temperatures.Count > 1024) cache.Temperatures.Clear();
-            return (Math.Clamp(temperature, -80, 100), true, ventilation);
+            return ObserveRoom(api.World, room, pos, config, radiation);
         }
         catch
         {
-            // Room lookup is an optional observation. A missing or incompatible room provider
-            // must leave the original climate sample usable.
+            // A missing room provider must leave the original climate and local heat usable.
             return null;
         }
+    }
+
+    internal static RoomClimate ObserveRoom(IWorldAccessor world, Room room, BlockPos pos,
+        SeraphServerConfig config, bool radiation)
+    {
+        var enclosed = room.ExitCount == 0 || room.SkylightCount < room.NonSkylightCount;
+        if (!enclosed || room.AnyChunkUnloaded != 0) return new(0, false, 1, null);
+        var box = room.Location;
+        var key = new RoomKey(pos.dimension, box.X1, box.Y1, box.Z1, box.X2, box.Y2, box.Z2);
+        var cache = RoomCaches.GetValue(world, static _ => new RoomCache());
+        var now = world.Calendar.TotalHours;
+        if (!cache.TryGetValue(key, out var state) || !room.PosInRoom.AsSpan().SequenceEqual(state.Mask)
+            || now < state.CalendarHours)
+        {
+            if (cache.Count >= 1024) cache.Clear();
+            cache[key] = state = new RoomState(room.PosInRoom, now);
+        }
+        var ms = world.ElapsedMilliseconds;
+        if (state.Exits != room.ExitCount || state.RefreshAt <= ms || state.RefreshAt - ms > 2000)
+        {
+            state.Ventilation = RoomDraft(world.BlockAccessor, room, pos, state.Volume);
+            state.Sources.Clear();
+            if (room.ExitCount == 0)
+            {
+                var cursor = pos.Copy();
+                world.BlockAccessor.WalkBlocks(new BlockPos(box.X1, box.Y1, box.Z1, pos.dimension),
+                    new BlockPos(box.X2, box.Y2, box.Z2, pos.dimension), (block, x, y, z) =>
+                {
+                    if (block.Id == 0) return;
+                    cursor.Set(x, y, z);
+                    if (!room.Contains(cursor)) return;
+                    // Evaluate at the source, so neither a distant player nor a bath can
+                    // reduce the energy supplied to a shared room.
+                    var raw = HeatAt(world, block, cursor, cursor);
+                    if (raw > 0) state.Sources.Add(new(cursor.Copy(), raw));
+                });
+            }
+            state.Exits = room.ExitCount;
+            state.RefreshAt = ms + 2000;
+        }
+        // A roof still shelters the player but an open volume cannot store room heat.
+        if (room.ExitCount != 0)
+        {
+            state.Strength = state.BonusC = 0;
+            state.CalendarHours = now;
+            return new(0, true, state.Ventilation, null);
+        }
+
+        var strength = 0d;
+        var direct = 0d;
+        foreach (var source in state.Sources)
+        {
+            strength += source.Strength;
+            if (radiation && direct < 10)
+                direct += Radiation(world.BlockAccessor, pos, source.Pos, source.Strength, true);
+        }
+        // Only store the excess over local climate. A newly observed fire cannot heat
+        // the room retroactively over a long absence. Each calendar interval settles once.
+        var dt = Math.Clamp(now - state.CalendarHours, 0, 24);
+        if (dt > 0)
+        {
+            var inputs = new RoomThermalInputs(0, Math.Min(state.Strength, strength), true,
+                Math.Max(0, room.CoolingWallCount), Math.Max(0, room.NonCoolingWallCount), state.Volume, dt, state.Ventilation);
+            state.BonusC = RoomTemperatureModel.Advance(state.BonusC, inputs, config.RoomHeatHalfLifeHours,
+                config.RoomHeatMaxBonusC, config.RoomHeatCelsiusPerStrength);
+        }
+        state.CalendarHours = now;
+        state.Strength = strength;
+        return new(state.BonusC, true, state.Ventilation, Math.Min(10, direct));
     }
 }

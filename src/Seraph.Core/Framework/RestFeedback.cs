@@ -35,16 +35,25 @@ public static class RestFeedback
         : .10 + .05 * Math.Clamp((fatigue - .9) / .1, 0, 1);
     // Tea offsets only the visual and involuntary eye response. Fatigue, debt and work use raw pressure.
     public static double TeaOffset(FrameworkState state, double now) =>
-        .10 * Math.Clamp((state.TeaUntilBioSeconds - now) / 600, 0, 1);
+        state.TeaPeakOffset * Math.Clamp((state.TeaUntilBioSeconds - now) / state.TeaFadeSeconds, 0, 1);
 
-    public static FrameworkState DrinkTea(FrameworkState state, double now, double litres, string quality)
+    public static FrameworkState DrinkTea(FrameworkState state, double now, double litres, string quality,
+        double sleepPressureRiseSeconds)
     {
-        if (now < state.NextTeaBioSeconds || !double.IsFinite(litres) || litres < .05) return state;
-        var minutes = quality switch { "plain" => 20, "fine" => 30, "mulled" => 40, _ => 0 };
-        if (minutes == 0) return state;
+        if (!double.IsFinite(now) || now < state.NextTeaBioSeconds || now < state.TeaUntilBioSeconds
+            || !double.IsFinite(litres) || litres < .05 || !BodyProfile.In(sleepPressureRiseSeconds, 60, 1e8)) return state;
+        var peak = quality switch { "plain" => .06, "fine" => .08, "mulled" => .10, _ => 0 };
+        if (peak == 0) return state;
+        // One dose lasts as long as waking would take to accumulate its offset. Leave a further
+        // two pressure points between doses, even if sleep ends the effect early.
+        peak *= Math.Min(1, litres / .25);
+        var duration = peak * sleepPressureRiseSeconds;
+        var until = now + duration;
         return state with {
-            TeaUntilBioSeconds = now + minutes * 60 * Math.Min(1, litres / .25),
-            NextTeaBioSeconds = now + 7200
+            TeaPeakOffset = peak,
+            TeaFadeSeconds = duration / 4,
+            TeaUntilBioSeconds = until,
+            NextTeaBioSeconds = until + .02 * sleepPressureRiseSeconds
         };
     }
 

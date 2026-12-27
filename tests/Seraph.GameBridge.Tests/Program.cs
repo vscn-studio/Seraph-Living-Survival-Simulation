@@ -68,7 +68,7 @@ try
     if (args.Contains("--fixture-help")) { FixtureHelpChecks.Run(); return 0; }
     if (args.Contains("--hot-water")) {
         var root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../../../"));
-        FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); CopperBathChecks.Run(root); BathActionChecks.Run(); StoneFirepitChecks.Run(gamePath); return 0;
+        FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); CopperBathChecks.Run(root); RoomHeatingChecks.Run(); BathActionChecks.Run(); StoneFirepitChecks.Run(gamePath); return 0;
     }
     if (args.Contains("--well-structure"))
     {

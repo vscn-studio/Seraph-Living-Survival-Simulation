@@ -13,14 +13,44 @@ internal sealed partial class ScentCoordinator
     private readonly HashSet<long> recovering = [];
     private readonly Dictionary<long, (long Victim, double Due, bool Territorial)> pendingBites = [];
 
-    internal static bool ReadyToHunt(double appetite, double fatigue, bool resting)
-        => appetite > Full && double.IsFinite(appetite) && (resting ? fatigue <= .52 : fatigue < .88);
+    internal static double HuntChance(double appetite, double fatigue, double distanceSquared)
+    {
+        if (!double.IsFinite(appetite) || !double.IsFinite(fatigue)
+            || !double.IsFinite(distanceSquared) || distanceSquared < 0) return 0;
+        var hunger = Math.Clamp(appetite / .65, 0, 1);
+        var energy = 1 - Math.Clamp((fatigue - .52) / .48, 0, 1);
+        var normal = (.08 + .92 * hunger) * (.10 + .90 * energy);
+        var close = Math.Clamp((9 - Math.Sqrt(distanceSquared)) / 5, 0, 1);
+        return normal + (1 - normal) * close * (.45 + .25 * hunger + .12 * energy);
+    }
 
-    internal static bool CanRetaliate(bool aggressive, bool recovering, bool alive, bool downed, bool inReach)
-        => aggressive && !recovering && alive && !downed && inReach;
+    // One draw per hunter, shared by native tasks, pack orders and scent selection.
+    // An approaching target can cross the threshold without rerolling. Once chosen,
+    // allow the hunter to close and wind up even if the prey runs out of the near zone.
+    internal struct HuntWindow
+    {
+        private double until, roll;
+        private long quarry;
 
-    internal static bool CanAttackTarget(bool aggressivePlayer, bool retaliating, bool huntingReady)
-        => aggressivePlayer || retaliating || huntingReady;
+        internal bool Allows(double now, long prey, double chance, bool commit, Random random)
+        {
+            if (chance <= 0) return false;
+            if (now >= until)
+            {
+                roll = random.NextDouble();
+                until = now + 8;
+                quarry = 0;
+            }
+            if (quarry != 0 && quarry == prey) return true;
+            if (roll >= chance) return false;
+            if (commit)
+            {
+                quarry = prey;
+                until = Math.Max(until, now + 3);
+            }
+            return true;
+        }
+    }
 
     private static bool HasWolfTasks(EntityAgent animal)
         => animal.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager is { } manager && VerifiedWolf(animal.Code, manager);
@@ -35,6 +65,9 @@ internal sealed partial class ScentCoordinator
 
     private static bool FacingAttacker(Mind mind, EntityPlayer player, double now)
         => mind.ProvokedUntil > now && mind.Reaction?.ItemId == player.EntityId;
+
+    private bool Countering(long id, double now)
+        => minds.TryGetValue(id, out var m) && m.ProvokedUntil > now && m.Reaction != null;
 
     private bool PursuingPlayer(EntityAgent a, EntityPlayer player, double now)
         => minds.TryGetValue(a.EntityId, out var mind) && mind.ReactionUntil > now
@@ -62,13 +95,25 @@ internal sealed partial class ScentCoordinator
 
     private bool Busy(EntityAgent a, double now)
         => carried.ContainsKey(a.EntityId) || disengaged.GetValueOrDefault(a.EntityId) > now
-            || Alarmed(a.EntityId, now)
+            || Alarmed(a.EntityId, now) || Countering(a.EntityId, now)
             || minds.TryGetValue(a.EntityId, out var m) && (m.Eating || m.InspectUntil > now || m.WithdrawUntil > now);
 
-    private bool CanHuntNow(EntityAgent a, double now)
+    private bool AvailableHunter(EntityAgent a, double now)
         => WildAnimal(a) && a.State == EnumEntityState.Active && !Young(a.Code.Path) && !Busy(a, now)
-            && ReadyToHunt(Appetite(a, api.World.Calendar.TotalHours),
-                a.WatchedAttributes.GetDouble("vsslssmodFatigue"), recovering.Contains(a.EntityId));
+            && !(minds.TryGetValue(a.EntityId, out var m) && m.Reaction != null && m.ReactionUntil > now);
+
+    private bool CanHuntNow(EntityAgent a, double now, Entity prey, bool commit = true)
+    {
+        if (!AvailableHunter(a, now) || !prey.Alive || prey.Pos.Dimension != a.Pos.Dimension) return false;
+        if (!minds.TryGetValue(a.EntityId, out var m)) minds[a.EntityId] = m = new Mind(a.EntityId);
+        var chance = HuntChance(Appetite(a, api.World.Calendar.TotalHours),
+            a.WatchedAttributes.GetDouble("vsslssmodFatigue"), a.Pos.SquareDistanceTo(prey.Pos));
+        return m.Hunt.Allows(now, prey.EntityId, chance, commit, api.World.Rand);
+    }
+
+    private bool ReadyForConflict(EntityAgent a, double now)
+        => AvailableHunter(a, now) && Appetite(a, api.World.Calendar.TotalHours) > Full
+            && !recovering.Contains(a.EntityId);
 
     private bool AreaFireCovers(EntityAgent animal, EntityPlayer player)
     {
@@ -107,12 +152,13 @@ internal sealed partial class ScentCoordinator
         if (victim is not { Alive: true } || victim == a || victim.Pos.Dimension != a.Pos.Dimension) return false;
         var defending = minds.TryGetValue(a.EntityId, out var m) && m.ReactionUntil > now
             && m.Reaction?.ItemId == victim.EntityId;
+        if (!defending && Countering(a.EntityId, now) || Alarmed(a.EntityId, now)) return false;
         if (victim is EntityPlayer player)
         {
             if (!EligiblePlayer(player)) return false;
             if (ProfileFor(a).Response == ScentResponse.Aggressive && !Young(a.Code.Path))
             {
-                if (Alarmed(a.EntityId, now) || AreaFireCovers(a, player)
+                if (AreaFireCovers(a, player)
                     || !HostileToPlayer(api.World.Config?.GetString("creatureHostility"),
                         defending && FacingAttacker(m!, player, now))) return false;
                 // Native melee checks its own species-specific reach and facing.
@@ -140,7 +186,7 @@ internal sealed partial class ScentCoordinator
             && (!WildAnimal(other) || SpeciesKey(a.Code.Path) == SpeciesKey(other.Code.Path))) return false;
         if (pendingBites.ContainsKey(a.EntityId)
             || contact && lastStrike.GetValueOrDefault(a.EntityId, -10) + 2.2 > now) return false;
-        return (defending || CanHuntNow(a, now)) && (!contact || Contact(a, victim));
+        return (defending || CanHuntNow(a, now, victim)) && (!contact || Contact(a, victim));
     }
 
     // Revalidate the target on the native impact frame, including gates closed during wind-up.
@@ -161,14 +207,16 @@ internal sealed partial class ScentCoordinator
     // species without melee tasks and limited territorial encounters.
     private void QueueBite(EntityAgent a, EntityAgent victim, double now, bool territorial = false)
     {
-        var retaliating = victim is EntityPlayer && minds.TryGetValue(a.EntityId, out var mind)
-            && mind.ReactionUntil > now && mind.Reaction?.ItemId == victim.EntityId;
-        if (victim is not EntityPlayer && !WildAnimal(victim) || !retaliating && !CanHuntNow(a, now)
+        var retaliating = minds.TryGetValue(a.EntityId, out var mind)
+            && mind.ReactionUntil > now && mind.Reaction?.ItemId == victim.EntityId
+            && (victim is EntityPlayer || mind.ProvokedUntil > now);
+        if (victim is not EntityPlayer && !WildAnimal(victim)
+            || !territorial && !retaliating && !CanHuntNow(a, now, victim)
             || lastStrike.GetValueOrDefault(a.EntityId, -10) + 2.2 > now || pendingBites.ContainsKey(a.EntityId)
             || !Contact(a, victim, false)) return;
         var tasks = a.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager;
-        if (!retaliating && tasks?.ActiveTasksBySlot.Any(t => t is AiTaskMeleeAttack or AiTaskFleeEntity) == true) return;
-        if (!territorial && tasks?.AllTasks.Any(t => t is AiTaskMeleeAttack) == true
+        if (tasks?.ActiveTasksBySlot.Any(t => t is AiTaskMeleeAttack or AiTaskFleeEntity) == true) return;
+        if (!territorial && (!retaliating || victim is EntityPlayer) && tasks?.AllTasks.Any(t => t is AiTaskMeleeAttack) == true
             && (victim is EntityPlayer || !HasWolfTasks(a) || victim.Code.Domain == "game" && SpeciesKey(victim.Code.Path)
                 is "chicken" or "hare" or "deer" or "goat" or "gazelle" or "raccoon")) return;
         Face(a, At(victim));
@@ -186,15 +234,13 @@ internal sealed partial class ScentCoordinator
             if (now - bite.Due > .45 || tracked.GetValueOrDefault(id) is not EntityAgent a
                 || tracked.GetValueOrDefault(bite.Victim) is not EntityAgent b
                 || b is not EntityPlayer && !WildAnimal(b)
-                || !CanHuntNow(a, now) && !(b is EntityPlayer && minds.GetValueOrDefault(id)?.Reaction is { } reaction
-                    && reaction.ItemId == b.EntityId && minds[id].ReactionUntil > now)
                 || !Contact(a, b) || b is not EntityPlayer && b.GetBehavior<EntityBehaviorHealth>() is not { }
                 || a.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager.ActiveTasksBySlot.Any(t => t is AiTaskMeleeAttack or AiTaskFleeEntity) == true
                     && !(minds.GetValueOrDefault(id)?.ProvokedUntil > now))
                 continue;
             if (bite.Territorial)
             {
-                if (b.WatchedAttributes.GetString("vsslssmodConflictDecision") != "fight"
+                if (!ReadyForConflict(a, now) || b.WatchedAttributes.GetString("vsslssmodConflictDecision") != "fight"
                     || b.GetBehavior<EntityBehaviorHealth>() is not { } health || health.Health <= 3) continue;
                 Disengage(a, now);
                 Disengage(b, now);
@@ -216,7 +262,7 @@ internal sealed partial class ScentCoordinator
         if (minds.TryGetValue(id, out var mind))
         {
             mind.Reaction = mind.Last = mind.Target = null;
-            mind.ReactionUntil = mind.Retry = 0;
+            mind.ReactionUntil = mind.ProvokedUntil = mind.Retry = 0;
         }
         CancelMove(id);
         if (mealGuards.TryGetValue(id, out var guard)) guard.Recheck();

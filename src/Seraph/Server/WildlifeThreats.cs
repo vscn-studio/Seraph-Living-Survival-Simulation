@@ -161,6 +161,8 @@ internal sealed partial class ScentCoordinator
             var areaFire = HasAreaFireCover(alert.Action, alert.Source.Kind) || aggressiveAdult && AreaFireCovers(a, other);
             var ground = alert.Source.Kind == SourceKind.GroundTorch ? alert.Source : person.GroundTorch;
             var exposed = !areaFire && !person.Torch && ground == null;
+            // Blood or proximity must not redirect a counterattack to a bystander.
+            if (exposed && Countering(a.EntityId, now) && !FacingAttacker(m, other, now)) continue;
 
             // Blood can be smelled without a sightline, but never overrides fire cover.
             if (aggressiveAdult && hostile && person.Bleeding && exposed)
@@ -245,7 +247,7 @@ internal sealed partial class ScentCoordinator
             // A close visible player can provoke a chase without carrying meat.
             // A confirmed hit takes priority over intimidation by the attacker's weapon.
             if (aggressiveAdult && EligiblePlayer(other) && hostile && d <= 8 && exposed
-                && !a.Code.Path.StartsWith("bear-sun-")
+                && !a.Code.Path.StartsWith("bear-sun-", StringComparison.Ordinal)
                 && !recovering.Contains(a.EntityId) && d <= 8 * other.Stats.GetBlended("animalSeekingRange")
                     * (other.Controls.Sneak && other.OnGround ? .6 : 1)
                 && (m.ReactionUntil <= now || m.Reaction?.ItemId == other.EntityId))
@@ -277,6 +279,7 @@ internal sealed partial class ScentCoordinator
 
     private void SetHumanReaction(EntityAgent animal, Mind mind, EntityPlayer player, double now, double duration)
     {
+        if (Countering(animal.EntityId, now)) return;
         if (mind.Reaction?.ItemId != player.EntityId || mind.ReactionUntil <= now)
         {
             ResetHead(animal.EntityId);

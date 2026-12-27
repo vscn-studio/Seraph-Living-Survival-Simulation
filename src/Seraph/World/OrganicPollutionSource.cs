@@ -6,8 +6,13 @@ namespace Seraph.World;
 
 internal static class OrganicPollutionSource
 {
-    internal static bool IsFantasy(AssetLocation code) => code.Domain == "game" && code.Path.Split('-')[0]
-        is "drifter" or "shiver" or "bowtorn" or "bell" or "locust" or "eidolon" or "immobilizer";
+    internal static bool IsFantasy(AssetLocation code)
+    {
+        if (code.Domain != "game") return false;
+        var end = code.Path.IndexOf('-');
+        var kind = code.Path.AsSpan(0, end < 0 ? code.Path.Length : end);
+        return kind is "drifter" or "shiver" or "bowtorn" or "bell" or "locust" or "eidolon" or "immobilizer";
+    }
 
     // The Dead mod represents a player's remains with a live entity object.
     // Identify that explicit asset instead of assuming every "dead*" entity is biological.

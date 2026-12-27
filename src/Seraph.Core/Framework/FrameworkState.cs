@@ -111,6 +111,9 @@ public sealed record FrameworkState
     public double AlertnessReliefUntilBioSeconds { get; init; }
     public double TeaUntilBioSeconds { get; init; }
     public double NextTeaBioSeconds { get; init; }
+    // Saves from before dose scaling retain their original strength and ten-minute fade.
+    public double TeaPeakOffset { get; init; } = .10;
+    public double TeaFadeSeconds { get; init; } = 600;
     /// <summary>Short emergency response. The level is derived from the active window and never a permanent buff.</summary>
     public double AdrenalineLevel { get; init; }
     public double AdrenalineFatigueDebt { get; init; }
@@ -215,6 +218,7 @@ public sealed record FrameworkState
             || !BodyProfile.In(ExerciseLoad, 0, 1) || !BodyProfile.In(MuscleSoreness, 0, 1)
             || !BodyProfile.In(SleepBlurSeverity, 0, 1) || !BodyProfile.In(AlertnessReliefUntilBioSeconds, 0, 1e15)
             || !BodyProfile.In(TeaUntilBioSeconds, 0, 1e15) || !BodyProfile.In(NextTeaBioSeconds, 0, 1e15)
+            || !BodyProfile.In(TeaPeakOffset, 0, .10) || !BodyProfile.In(TeaFadeSeconds, .01, 1e8)
             || !BodyProfile.In(AdrenalineLevel, 0, 1)
             || !BodyProfile.In(AdrenalineFatigueDebt, 0, 1) || !BodyProfile.In(AdrenalineSleepDebt, 0, 1)
             || !BodyProfile.In(AdrenalineRemainingSeconds, 0, 60) || !BodyProfile.In(AdrenalineCooldownRemainingSeconds, 0, 43200)

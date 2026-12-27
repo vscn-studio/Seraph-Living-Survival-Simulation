@@ -89,6 +89,7 @@ public sealed record SeraphServerConfig
     public double SolarPowerWAtFullExposure { get; init; } = 120;
     public double RoomHeatMaxBonusC { get; init; } = 18;
     public double RoomHeatCelsiusPerStrength { get; init; } = 1.8;
+    // Half-life of stored heat in a closed room once the fire goes out.
     public double RoomHeatHalfLifeHours { get; init; } = 4;
     public double RainGameUnitToFilmKgPerSecond { get; init; } = 0.0001;
     public Dictionary<string, double> ClothingCloByCode { get; init; } = new(StringComparer.Ordinal);

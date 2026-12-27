@@ -31,7 +31,7 @@ internal sealed partial class ScentCoordinator
 
     internal static bool Biological(Entity entity) => entity is EntityAgent and not EntityPlayer && entity.Code is { } code
         && !OrganicPollutionSource.IsFantasy(code) && !OrganicPollutionSource.IsPlayerCorpse(code)
-        && !code.Path.StartsWith("trader") && !code.Path.StartsWith("villager");
+        && !code.Path.StartsWith("trader", StringComparison.Ordinal) && !code.Path.StartsWith("villager", StringComparison.Ordinal);
 
     internal static bool DeadPlayerCorpse(Entity entity) => entity.Code is { Domain: "dead", Path: "playercorpse" }
         || entity.GetType().FullName == "Dead.Entities.EntityPlayerCorpse";
@@ -138,10 +138,11 @@ internal sealed partial class ScentCoordinator
                 sources.Add(new(animal.Pos.X, animal.Pos.Y, animal.Pos.Z, animal.Pos.Dimension,
                     SourceKind.LivePrey, 18, Owner: animal.Code.Path, ItemId: animal.EntityId));
             }
-            if (ProfileFor(animal).Response != ScentResponse.Ignore && ProfileFor(animal).Scavenger
-                && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-"))
+            var profile = ProfileFor(animal);
+            if (profile.Response == ScentResponse.Ignore) continue;
+            if (profile.Scavenger && animal.Code.Domain == "game" && !animal.Code.Path.StartsWith("pig-", StringComparison.Ordinal))
                 WatchMeals(animal);
-            if (ProfileFor(animal).Response != ScentResponse.Ignore) animals.Add(animal);
+            animals.Add(animal);
         }
         using (ecologyProbe.Measure(api))
         {
@@ -187,6 +188,7 @@ internal sealed partial class ScentCoordinator
         else if (response != ScentResponse.Avoid)
         {
             radius *= .35 + .65 * appetite;
+            if (source.Kind == SourceKind.LivePrey) radius = Math.Max(radius, 8);
             if (response == ScentResponse.Curious && source.Kind == SourceKind.Carrier) radius *= .5 + .25 * courage;
         }
         return radius;
@@ -204,7 +206,8 @@ internal sealed partial class ScentCoordinator
         // Omnivores and raptors keep a curious response to humans, but still
         // need to rank live prey that their diet explicitly permits.
         var hunter = response == ScentResponse.Aggressive || liveHunter;
-        if (appetite <= Full && response != ScentResponse.Avoid && source.Kind is not (SourceKind.Fire or SourceKind.Blood))
+        if (appetite <= Full && response != ScentResponse.Avoid
+            && source.Kind is not (SourceKind.Fire or SourceKind.Blood or SourceKind.LivePrey))
             return double.NegativeInfinity;
         var priority = source.Kind switch
         {
@@ -219,7 +222,7 @@ internal sealed partial class ScentCoordinator
             SourceKind.Blood when hunter => 5,
             SourceKind.Waste when scavenger => 2,
             SourceKind.Trail when hunter => 2,
-            SourceKind.LivePrey when hunter && source.ItemId != 0 => 3,
+            SourceKind.LivePrey when hunter && source.ItemId != 0 => distance <= 36 ? 6 : 3,
             SourceKind.LivePredator when response == ScentResponse.Avoid => 7,
             _ => 0
         };

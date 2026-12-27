@@ -23,7 +23,7 @@
     "rotation": { "x": -4, "y": 47, "z": -17 },
     "scale": 0.81
   },
-  "storageFlags": 2,
+  "storageFlags": 1,
   "groundTransform": {
     "translation": { "x": 0, "y": 0, "z": 0 },
     "rotation": { "x": 180, "y": 33, "z": -180 },

@@ -225,7 +225,6 @@ internal sealed partial class ServerCoordinator : IDisposable
         public string SampleQuality { get; set; } = L(player, "server-environment-not-sampled");
         public string SleepObservationQuality { get; set; } = L(player, "server-sleep-not-sampled");
         public string VanillaProbe { get; set; } = L(player, "server-vanilla-not-sampled");
-        public string[] VanillaEnvironmentLines { get; set; } = [L(player, "server-clothing-not-sampled"), L(player, "server-heat-not-sampled")];
         public SessionFaultKind? Fault { get; set; }
         public HashSet<SessionFaultKind> LoggedFaults { get; } = new();
         public long LifeGeneration { get; set; }
@@ -757,6 +756,7 @@ internal sealed partial class ServerCoordinator : IDisposable
 
     private readonly SlowCallbackProbe tickProbe = new("server.coordinator.tick");
     private readonly SlowCallbackProbe exposureProbe = new("server.groundwater.exposure", 50);
+    private readonly SlowCallbackProbe settlementProbe = new("server.physiology.settle", 50);
     private readonly SlowCallbackProbe sampleProbe = new("server.environment.sample", 50);
     private readonly SlowCallbackProbe saveProbe = new("server.coordinator.save");
     private readonly SlowCallbackProbe buildSnapshotProbe = new("server.snapshot.build", 50);
@@ -793,6 +793,7 @@ internal sealed partial class ServerCoordinator : IDisposable
     // the current mount state, decides whether the elapsed time was spent sleeping.
     private bool SettleCalendarPeriod(Session session, CalendarSleepPeriod period)
     {
+        using var timing = settlementProbe?.Measure(api);
         var entity = session.Player.Entity;
         var sleeping = period.Sleeping;
         var elapsed = period.Hours / Math.Max(1, api.World.Calendar.HoursPerDay) * 86400;
@@ -990,8 +991,6 @@ internal sealed partial class ServerCoordinator : IDisposable
     {
         using var timing = sampleProbe?.Measure(api);
         session.LastSampleSeconds = ServerSeconds;
-        // Optional diagnostics have independent failure handling and never gate or change physical inputs.
-        session.VanillaEnvironmentLines = VanillaEnvironmentProbe.Capture(session.Player, session.LastSampleSeconds);
         try
         {
             var entity = session.Player.Entity;
@@ -1026,10 +1025,13 @@ internal sealed partial class ServerCoordinator : IDisposable
             session.Sanitation = ObserveSanitation(session, sample with { Environment = session.Environment });
             session.PollutionObservation = new(sample, baseEnvironment, smokeKnown) { Adjustments = adjustments.ToArray() };
             session.LastGoodSampleSeconds = ServerSeconds;
-            var bodyTemp = entity.WatchedAttributes.GetTreeAttribute("bodyTemp");
-            var oxygen = entity.WatchedAttributes.GetTreeAttribute("oxygen");
-            session.VanillaProbe = L(session.Player, "server-vanilla-probe", Number(bodyTemp?.GetFloat("bodytemp"), "0.00"),
-                Number(entity.WatchedAttributes.GetFloat("wetness"), "0.00"), Number(oxygen?.GetFloat("currentoxygen"), "0"), Number(oxygen?.GetFloat("maxoxygen"), "0"));
+            if (settings.Config.TelemetryEnabled)
+            {
+                var bodyTemp = entity.WatchedAttributes.GetTreeAttribute("bodyTemp");
+                var oxygen = entity.WatchedAttributes.GetTreeAttribute("oxygen");
+                session.VanillaProbe = L(session.Player, "server-vanilla-probe", Number(bodyTemp?.GetFloat("bodytemp"), "0.00"),
+                    Number(entity.WatchedAttributes.GetFloat("wetness"), "0.00"), Number(oxygen?.GetFloat("currentoxygen"), "0"), Number(oxygen?.GetFloat("maxoxygen"), "0"));
+            }
             session.SampleQuality = L(session.Player, "server-environment-quality", Number(sample.Rainfall, "0.00"), Number(sample.RawWind, "0.000"));
         }
         catch (Exception ex) { session.SampleQuality = L(session.Player, "server-sample-failed", ex.GetType().Name); }
@@ -1169,22 +1171,24 @@ internal sealed partial class ServerCoordinator : IDisposable
         double? feelsLike;
         using (snapshotMetricsProbe?.Measure(api))
         {
-            statusMetrics = BuildStatusMetrics(session, gauges);
+            // The HUD and trends consume values, labels and icons even with all panels closed.
+            // Only panel hover descriptions can be omitted from those snapshots.
+            statusMetrics = BuildStatusMetrics(session, gauges, includePanelDetails);
             feelsLike = sample is { } boundary ? session.Kernel.EquivalentTemperatureC(boundary) : null;
-            temperatureMetrics = BuildTemperatureMetrics(session, feelsLike);
-            clinicalEffects = ClinicalProjection(session);
-            recoveryMetrics = RecoveryMetrics(session);
+            temperatureMetrics = BuildTemperatureMetrics(session, feelsLike, includePanelDetails);
+            clinicalEffects = BuildClinicalProjection(session, out var effects);
+            recoveryMetrics = BuildRecoveryMetrics(session, includePanelDetails, effects);
             statusIcons = BuildStatusIcons(session, clinicalEffects);
             if (medicinals is not null && settings.Config.EnableClinicalEffects && settings.Config.EnableMedicalActions
                 && !session.Deceased && OwnsPhysiology(session.Player.Entity) && session.Player.Entity.Alive
                 && medicinals.Status(session.Player) is { } medicine)
             {
                 statusIcons = [.. statusIcons, medicine.Icon];
-                statusMetrics.First(m => m.Key == "pain").Detail += "\n" + medicine.Icon.Detail;
+                if (includePanelDetails) statusMetrics.First(m => m.Key == "pain").Detail += "\n" + medicine.Icon.Detail;
                 if (medicine.Conditions.Length > 0)
                     recoveryMetrics = [.. recoveryMetrics, .. medicine.Conditions];
             }
-            functionMetrics = BuildFunctionMetrics(session, recoveryMetrics);
+            functionMetrics = ProjectFunctionMetrics(session, recoveryMetrics, includePanelDetails);
             functions = ActionFunctions(session.Player.Entity);
             exertion = BuildExertionProjection(session, functions);
         }

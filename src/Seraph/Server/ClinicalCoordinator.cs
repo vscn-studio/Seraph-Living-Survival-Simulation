@@ -444,14 +444,16 @@ internal sealed partial class ServerCoordinator
         return true;
     }
 
-    private ClinicalEffectSnapshot[] ClinicalProjection(Session s)
+    private ClinicalEffectSnapshot[] ClinicalProjection(Session s) => BuildClinicalProjection(s, out _);
+
+    private ClinicalEffectSnapshot[] BuildClinicalProjection(Session s, out ClinicalEffect[]? effects)
     {
+        effects = null;
         if (s.Deceased || s.Fault is not null || !IsSurvivalTestPlayer(s.Player)
             || !settings.Config.EnableClinicalEffects) return [];
-        var effects = ClinicalEffects.Evaluate(s.Framework, s.State, s.Profile)
-            .Select(e => new ClinicalEffectSnapshot { Key = e.Id, Severity = e.Severity, Beneficial = e.Beneficial,
-                Description = L(s.Player, "effect-" + e.Id) + " · " + L(s.Player, "effect-help-" + e.Id) }).ToList();
-        return effects.ToArray();
+        effects = ClinicalEffects.Evaluate(s.Framework, s.State, s.Profile);
+        return effects.Select(e => new ClinicalEffectSnapshot { Key = e.Id, Severity = e.Severity, Beneficial = e.Beneficial,
+                Description = L(s.Player, "effect-" + e.Id) + " · " + L(s.Player, "effect-help-" + e.Id) }).ToArray();
     }
 
     private void AnnounceClinicalEffects(Session s)

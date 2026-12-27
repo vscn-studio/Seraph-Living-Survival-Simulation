@@ -99,6 +99,7 @@ internal sealed partial class ScentCoordinator
         retreats.Remove(id);
         lastStrike.Remove(id);
         recovering.Remove(id);
+        if (entity is EntityAgent animal) bursts.Remove(animal);
         // CheckStrides retires unloaded IDs when dequeued, avoiding duplicates on rapid reload.
         gestures.Remove(id);
         ecologyPositions.Remove(entity.EntityId);

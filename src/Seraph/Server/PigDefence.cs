@@ -20,12 +20,15 @@ internal sealed partial class ScentCoordinator
     // ScentCoordinator owns the compatibility reaction for animals whose mod
     // does not provide a usable hurt or retaliation task. PigDefence remains
     // the native pig-specific guard and is deliberately kept separate.
-    private static void WildlifeHurt(EntityAgent __instance, DamageSource __0, bool __result)
+    private static void WildlifeHurt(EntityAgent __instance, DamageSource __0, float __1, bool __result)
     {
         if (!__result || Current is not { } server || __instance.World != server.api.World
             || !Biological(__instance) || !WildAnimal(__instance)
-            || __0 is not { Type: not EnumDamageType.Heal, TicksPerDuration: <= 1 }
-            || server.pigManagers.ContainsKey(__instance.EntityId) && __0.GetCauseEntity() is EntityPlayer) return;
+            || __1 <= 0 || __0 is not { Type: not EnumDamageType.Heal, TicksPerDuration: <= 1 }
+            || __0.Source == EnumDamageSource.Internal || __0.Duration > TimeSpan.Zero
+            || __0.GetCauseEntity() is not EntityAgent cause || cause == __instance) return;
+        server.StartBurst(__instance);
+        if (server.pigManagers.ContainsKey(__instance.EntityId) && cause is EntityPlayer) return;
         server.ReactToAnimalDamage(__instance, __0);
     }
 
@@ -51,7 +54,7 @@ internal sealed partial class ScentCoordinator
         internal double Cooldown => Math.Max(0, resetAfter - Now) / 1000d;
 
         internal static bool Supported(EntityAgent a) => a.Code is { Domain: "game" } code
-            && (code.Path.StartsWith("pig-") || code.Path.StartsWith("boar-"))
+            && (code.Path.StartsWith("pig-", StringComparison.Ordinal) || code.Path.StartsWith("boar-", StringComparison.Ordinal))
             && (code.Path.Contains("-adult-") || code.Path.Contains("-elder-"));
 
         private bool Wild => pig.Alive && pig.MountedOn == null && pig.WatchedAttributes.GetInt("generation") == 0
@@ -95,7 +98,7 @@ internal sealed partial class ScentCoordinator
 
         private bool NearYoung(EntityAgent baby, EntityPlayer player) =>
             !baby.ShouldDespawn && baby.Code is { Domain: "game" } code
-            && (code.Path.StartsWith("pig-") || code.Path.StartsWith("boar-"))
+            && (code.Path.StartsWith("pig-", StringComparison.Ordinal) || code.Path.StartsWith("boar-", StringComparison.Ordinal))
             && code.Path.Contains("-baby-") && baby.HerdId == pig.HerdId && pig.HerdId > 0
             && baby.Pos.Dimension == pig.Pos.Dimension && baby.Pos.SquareDistanceTo(pig.Pos) <= 8 * 8
             && baby.Pos.SquareDistanceTo(player.Pos) <= 4 * 4;

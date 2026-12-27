@@ -16,6 +16,18 @@ internal static class SnapshotChecks
 {
     private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
+    private static long Measure(string name, Action action, int count)
+    {
+        for (var i = 0; i < 64; i++) action();
+        var begin = System.Diagnostics.Stopwatch.GetTimestamp();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < count; i++) action();
+        var bytes = (GC.GetAllocatedBytesForCurrentThread() - before) / count;
+        var us = System.Diagnostics.Stopwatch.GetElapsedTime(begin).TotalMicroseconds / count;
+        Console.WriteLine($"PERF {name}: {bytes} B/op, {us:F2} us/op ({count} calls)");
+        return bytes;
+    }
+
     internal static void Run((HerbalMedicinalsCompatibility Bridge, EntityPlayer Patient)? medication = null)
     {
         foreach (var requested in new[] { false, true })
@@ -75,6 +87,10 @@ internal static class SnapshotChecks
                 throw new Exception(m.Name);
             }));
         var sessionType = type.GetNestedType("Session", All)!;
+        var skillHook = type.GetMethod("BuildFunctionMetrics", All)!;
+        Require(skillHook.ReturnType == typeof(PanelMetric[])
+            && skillHook.GetParameters().Select(p => p.ParameterType).SequenceEqual([sessionType, typeof(PanelMetric[])]),
+            "Seraph Civilization Patches requires the two-parameter function metric builder.");
         var session = Activator.CreateInstance(sessionType, All, null, [player], null)!;
         ((IDictionary)type.GetField("sessions", All)!.GetValue(server)!).Add(player.PlayerUID, session);
         void Set(string name, object value) => sessionType.GetProperty(name)!.SetValue(session, value);
@@ -138,6 +154,45 @@ internal static class SnapshotChecks
             "A compact snapshot lost metric arrays during serialization.");
 
         Set("WantsPanelDetails", false);
+        // Include a clothed player with regional exposure and wounds. Neutral,
+        // uninjured snapshots skip most of the thermal and injury work.
+        var clothed = EnvironmentSample.Neutral with {
+            AirTemperatureC = -4, RadiantTemperatureC = 3, WindSpeedMps = 2, ClothingInsulationClo = 1.5,
+            ColdExposureByRegion = new Dictionary<string, double> { ["left-arm"] = .2, ["right-hand"] = .8, ["head-neck"] = .4 }
+        };
+        var injured = frame with { Wounds = [
+            new() { EventSequence = 1, Region = "left-arm", Kind = WoundKind.Cut, Severity = .45 },
+            new() { EventSequence = 2, Region = "chest", Kind = WoundKind.Contusion, Severity = .35 },
+            new() { EventSequence = 3, Region = "right-foot", Kind = WoundKind.Sprain, Severity = .6 }
+        ] };
+        Set("Environment", clothed);
+        Set("Framework", injured);
+        var kernel = new SimulationKernel(BodyProfile.Default);
+        // Guard allocations with headroom for runtime variation. Wall time is informational.
+        Require(Measure("body functions", () => BodyFunctionResolver.Evaluate(injured, body, BodyProfile.Default), 10000) < 2048,
+            "Regional function evaluation rebuilt temporary collections.");
+        Require(Measure("equivalent temperature", () => kernel.EquivalentTemperatureC(clothed), 5000) < 1024,
+            "Heat search cloned the environment on each iteration.");
+        Require(Measure("closed snapshot", () => Snapshot(), 512) < 48000,
+            "Closed-panel snapshot exceeded its allocation budget.");
+        static IEnumerable<PanelMetric> Metrics(ServerSnapshot snapshot) => snapshot.StatusMetrics
+            .Concat(snapshot.TemperatureMetrics).Concat(snapshot.FunctionMetrics).Concat(snapshot.RecoveryMetrics);
+        static (string, double, double, double, bool, bool, string, string) Value(PanelMetric m)
+            => (m.Key, m.Value, m.Maximum, m.Minimum, m.Available, m.Bar, m.Unit, m.Text);
+        var compact = RoundTrip(Snapshot());
+        Hello(new());
+        var detailed = RoundTrip(sent[^1]);
+        Require(Metrics(compact).All(m => m.Detail.Length == 0)
+            && detailed.RecoveryMetrics.Count(m => m.Key.StartsWith("wound-") && m.Detail.Length > 0) == 3
+            && detailed.FunctionMetrics.Single(m => m.Key == "mobility").Detail.Length > 0
+            && Metrics(compact).Select(Value).SequenceEqual(Metrics(detailed).Select(Value))
+            && Serialize(compact.StatusIcons).SequenceEqual(Serialize(detailed.StatusIcons))
+            && Serialize(compact.ClinicalEffects).SequenceEqual(Serialize(detailed.ClinicalEffects))
+            && Serialize(compact.Gauges).SequenceEqual(Serialize(detailed.Gauges)),
+            "Panel toggle changed live metrics, effects or HUD data, or failed to restore hover text.");
+        Hello(new() { RequestPanelDetails = false });
+        Set("Environment", EnvironmentSample.Neutral);
+        Set("Framework", frame);
         Set("WantsDiagnostics", true);
         Require(!Snapshot(true).CanViewDiagnostics && PanelLines(Snapshot(true)).All(lines => lines.Length == 0),
             "A non-admin detail request bypassed diagnostic permissions.");

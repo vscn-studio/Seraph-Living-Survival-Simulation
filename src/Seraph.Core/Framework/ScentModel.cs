@@ -60,14 +60,16 @@ public static class ScentModel
     }
 
     public static bool IsJuvenile(string? code)
-        => !string.IsNullOrWhiteSpace(code) && Has(code[(code.IndexOf(':') + 1)..].ToLowerInvariant(),
+        => !string.IsNullOrWhiteSpace(code) && JuvenilePath(code[(code.IndexOf(':') + 1)..]);
+
+    private static bool JuvenilePath(string path) => Has(path,
             "-baby-", "-juvenile-", "-pup-", "-cub-", "-calf-", "-fawn-", "-young-", "-chick-", "-kid-", "-lamb-");
 
     public static double AgeMobility(string? code)
     {
         if (string.IsNullOrWhiteSpace(code)) return 1;
-        var path = code[(code.IndexOf(':') + 1)..].ToLowerInvariant();
-        if (IsJuvenile(code)) return .72;
+        var path = code[(code.IndexOf(':') + 1)..];
+        if (JuvenilePath(path)) return .72;
         if (Has(path, "elder", "old", "aged")) return .84;
         return 1;
     }
@@ -97,13 +99,13 @@ public static class ScentModel
         if (string.IsNullOrWhiteSpace(code)) return ScentResponse.Ignore;
         var path = code[(code.IndexOf(':') + 1)..];
         // Juveniles keep their native herd behaviour. Only the adults hunt.
-        if (path.StartsWith("bear-panda-") || path.StartsWith("pig-") && path.Contains("-baby-"))
+        if (path.StartsWith("bear-panda-", StringComparison.Ordinal) || path.StartsWith("pig-", StringComparison.Ordinal) && path.Contains("-baby-"))
             return ScentResponse.Avoid;
-        if (path.StartsWith("boar-") && path.Contains("-baby-")) return ScentResponse.Avoid;
-        if (path.Contains("-baby-") && (path.StartsWith("wolf-") || path.StartsWith("hyena-")))
+        if (path.StartsWith("boar-", StringComparison.Ordinal) && path.Contains("-baby-")) return ScentResponse.Avoid;
+        if (path.Contains("-baby-") && (path.StartsWith("wolf-", StringComparison.Ordinal) || path.StartsWith("hyena-", StringComparison.Ordinal)))
             return ScentResponse.Curious;
         if (Has(path, "fish", "crab", "chicken", "domestic", "tamed", "butterfly", "beetle", "spider", "piglet-pet", "hedgehog", "pigeon")) return ScentResponse.Ignore;
-        if (path.StartsWith("sheep-bighorn-") || path.StartsWith("sheep-mouflon-")) return ScentResponse.Avoid;
+        if (path.StartsWith("sheep-bighorn-", StringComparison.Ordinal) || path.StartsWith("sheep-mouflon-", StringComparison.Ordinal)) return ScentResponse.Avoid;
         // Modded open-country prey and small prey animals still react to nearby
         // carrion/fire, while retaining their own native flee and herd tasks.
         if (Has(path, "mouse", "rat", "vole", "shrew", "mole", "hamster", "gerbil", "guinea", "chipmunk", "jerboa", "muskrat", "nutria", "prairie-dog", "marmot", "squirrel", "rabbit", "hare", "horse", "donkey", "mule", "goose", "duck", "mallard", "greylag", "crane", "heron", "quail", "pheasant", "frog"))
@@ -116,8 +118,12 @@ public static class ScentModel
         return ScentResponse.Ignore;
     }
 
-    private static bool Has(string value, params string[] tokens)
-        => tokens.Any(token => value.Contains(token, StringComparison.OrdinalIgnoreCase));
+    private static bool Has(string value, params ReadOnlySpan<string> tokens)
+    {
+        foreach (var token in tokens)
+            if (value.Contains(token, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     public static double BaseRange(ScentKind kind) => kind switch
     {

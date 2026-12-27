@@ -2,11 +2,12 @@ namespace Seraph.Core.Framework;
 
 public static class MicroclimateTemperatureModel
 {
-    public static double UndergroundAir(double annualC, double outdoorC, double depthBlocks)
+    public static double UndergroundAir(double annualC, double outdoorC, double depthBlocks, double roomHeatC = 0)
     {
         if (!double.IsFinite(annualC) || !double.IsFinite(outdoorC) || !double.IsFinite(depthBlocks)) return double.NaN;
         var seasonalRetention = Math.Exp(-Math.Max(0, depthBlocks) / 2.5);
-        return annualC + (outdoorC - annualC) * seasonalRetention;
+        // Soil buffers the outside climate. A stove heats the air inside that boundary.
+        return annualC + (outdoorC - annualC) * seasonalRetention + roomHeatC;
     }
 
     public static double Radiant(double airC, double annualC, double solarVisibility,

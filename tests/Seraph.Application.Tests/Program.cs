@@ -306,10 +306,12 @@ Check("Clinical config rejects nonfinite rates and animal mods do not own player
 });
 Check("Sleep blur and temporary intake relief survive restart", () =>
 {
-    var frame = new FrameworkState { SleepBlurSeverity = .65, AlertnessReliefUntilBioSeconds = 104 };
+    var frame = RestFeedback.DrinkTea(new FrameworkState { SleepBlurSeverity = .65, AlertnessReliefUntilBioSeconds = 104 },
+        0, .25, "fine", new SeraphServerConfig { SleepPressureRiseGameHours = 12.5 }.ResolveUnits().SleepPressureRiseSeconds);
     var restored = ShadowSaveCodec.Decode(ShadowSaveCodec.Encode(save with { Framework = frame }), save.WorldId, save.PlayerUid);
     Require(restored.Success && restored.Save!.Framework!.SleepBlurSeverity == .65
-        && restored.Save.Framework.AlertnessReliefUntilBioSeconds == 104);
+        && restored.Save.Framework.AlertnessReliefUntilBioSeconds == 104
+        && restored.Save.Framework.TeaUntilBioSeconds == 3600 && RestFeedback.TeaOffset(restored.Save.Framework, 3150) == .04);
     Require(JsonSerializer.Deserialize<FrameworkState>(JsonSerializer.Serialize(FrameworkState.Create("release-defaults"))) is { SleepBlurSeverity: 0, AlertnessReliefUntilBioSeconds: 0 });
 });
 Check("Completed bowel portions clear residue without bypassing capacity or pending digestion", () =>

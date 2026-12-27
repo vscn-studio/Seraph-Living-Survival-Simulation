@@ -13,11 +13,19 @@ internal sealed partial class ServerCoordinator
             || paused || !ClosedEyeAwake(entity)) return;
         var s = SessionFor(entity);
         var now = s.State.ElapsedBioSeconds;
-        var next = RestFeedback.DrinkTea(s.Framework, now, litres, quality);
+        var next = RestFeedback.DrinkTea(s.Framework, now, Math.Round(litres, 6), quality, settings.Config.SleepPressureRiseSeconds);
         if (s.Deceased || ReferenceEquals(next, s.Framework)) return;
         s.Framework = next;
         s.Player.SendMessage(GlobalConstants.GeneralChatGroup,
-            L(s.Player, "tea-alertness", (next.TeaUntilBioSeconds - now) / 60), EnumChatType.Notification);
+            L(s.Player, "tea-alertness", Math.Ceiling((next.TeaUntilBioSeconds - now) / 60)), EnumChatType.Notification);
+    }
+
+    private static string TeaDetail(Session s)
+    {
+        var now = s.State.ElapsedBioSeconds;
+        var active = s.Framework.TeaUntilBioSeconds > now;
+        var until = active ? s.Framework.TeaUntilBioSeconds : s.Framework.NextTeaBioSeconds;
+        return until <= now ? "" : "\n" + L(s.Player, active ? "tea-alertness" : "tea-cooldown", Math.Ceiling((until - now) / 60));
     }
 
     private static double EyePressure(Session s) =>
