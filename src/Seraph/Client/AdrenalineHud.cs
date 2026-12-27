@@ -71,7 +71,7 @@ internal sealed class AdrenalineHud : HudElement
     {
         var state = snapshot();
         remaining = Remaining(remaining, state, previous, deltaTime, capi.IsGamePaused); previous = state;
-        if (remaining <= 0 || capi.World.Player?.Entity.Alive != true || state?.IsClosedEyeResting == true) return;
+        if (remaining <= 0 || capi.World.Player?.Entity.Alive != true || state?.IsClosedEyeResting == true || state?.IsSleeping == true) return;
         var width = capi.Render.FrameWidth; var height = capi.Render.FrameHeight;
         if (width <= 0 || height <= 0) return;
         capi.Render.GlToggleBlend(true);

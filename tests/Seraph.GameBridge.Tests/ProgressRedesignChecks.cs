@@ -110,18 +110,11 @@ internal static class ProgressRedesignChecks
             if (m.Name == "DeleteTexture") deletes++;
             return Default(m);
         });
-        ImageSurface? preview = null;
         var overlays = new List<(double X, double Width, Vintagestory.API.MathTools.Vec4f Tint)>();
         var render = (IRenderAPI)RoutingProxy.Make(typeof(IRenderAPI), (m, args) => {
             if (m.Name == "RenderTexture" && args is { Length: 7 } && args[6] is Vintagestory.API.MathTools.Vec4f tint
                 && images.TryGetValue((int)args[0]!, out var pixel) && pixel.Width == 24 && pixel.Height == 24)
                 overlays.Add((Convert.ToDouble(args[1]), Convert.ToDouble(args[3]), tint));
-            if (m.Name is "RenderTexture" or "Render2DTexture" or "Render2DTexturePremultipliedAlpha"
-                && preview is not null && images.TryGetValue((int)args![0]!, out var img))
-            {
-                using var ctx = new Context(preview);
-                ctx.SetSourceSurface(img, (int)Convert.ToDouble(args[1]), (int)Convert.ToDouble(args[2])); ctx.Paint();
-            }
             return Default(m);
         });
         var events = (IClientEventAPI)RoutingProxy.Make(typeof(IClientEventAPI), (m, args) => {
@@ -138,8 +131,6 @@ internal static class ProgressRedesignChecks
             if (!SpinWait.SpinUntil(() => pending.Count >= expected, 5000)) throw new Exception("Native statbar background Cairo timed out.");
             while (pending.TryDequeue(out var action)) action();
         }
-        var type = mod.GetType("Seraph.Client.NativeProgressDisplay", true)!;
-        var create = mod.GetType("Seraph.Client.ClosedEyeRestDisplay", true)!.GetMethod("Create", All)!;
         var oldScale = RuntimeEnv.GUIScale;
         var output = TestArtifacts.DirectoryPath("progress-redesign");
         try
@@ -148,7 +139,6 @@ internal static class ProgressRedesignChecks
             foreach (var (w,h,scale) in new[] { (1280,720,1f), (1280,720,1.5f), (1920,1080,1.5f), (2560,1440,2f) })
             {
                 RuntimeEnv.GUIScale = scale;
-                using var display = (IDisposable)create.Invoke(null, [api])!;
                 var lang = JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllText($"assets/vsslssmod/lang/{locale}.json"))!;
                 var scentText = string.Format(lang["scent-debug-animal"], 241, "game:pig-eurasian-adult-female",
                     lang["scent-debug-response-curious"], lang["scent-debug-pig-distance"], lang["scent-debug-external"], "AiTaskSeekEntity", 1.25,
@@ -162,18 +152,20 @@ internal static class ProgressRedesignChecks
                         w, 6*scale, [bodyBox], out var overhead) && overhead.Bottom < bodyBox.Top && overhead.Mid == bodyBox.Mid,
                     $"Wildlife details must fit above the animal ({locale} {w}x{h} scale {scale}, {info.Bounds.OuterWidth}x{info.Bounds.OuterHeight}).");
                 images[nextId].WriteToPng(System.IO.Path.Combine(output, $"scent-{locale}-{w}-{scale}.png"));
-                var labels = new[] { "stamina", "fatigue", "sleeppressure" }.Select(k => lang["metric-" + k]).ToArray();
-                double?[] values = [72.5, 28.3, 63.1]; string[] text = ["72.5%", "28.3%", "63.1%"];
-                void Update(double t) => type.GetMethod("Update", All)!.Invoke(display, [values, labels, text, (double)scale, (w - 340d * scale) / 2, (h - 168d * scale) / 2, t]);
-                Update(0); Drain(6);
-                var composer = (GuiComposer)type.GetProperty("Composer", All)!.GetValue(display)!;
-                for (var row = 0; row < 3; row++)
+                foreach (var pressure in new[] { 0d, .5, 1 })
                 {
-                    Require(composer.GetStatbar("bar" + row).GetType() == typeof(GuiElementStatbar), "Homemade rest bar survived.");
-                    Near(composer.GetStatbar("bar" + row).GetValue(), values[row]!.Value, 1e-4);
+                    using var eye = Seraph.Client.ClosedEyeRestDisplay.Eye(1 - pressure);
+                    eye.WriteToPng($"{output}/eye-{pressure:0.0}.png");
                 }
                 if (locale == "en" && w == 1280 && scale == 1f)
                 {
+                    using var composer = api.Gui.CreateCompo("trend-preview", ElementBounds.Fixed(0, 0, 340, 80));
+                    composer.AddInteractiveElement(new GuiElementStatbar(api, ElementBounds.Fixed(14, 30, 312, 10),
+                        [.25, .78, .47], false, false), "bar0");
+                    composer.Compose();
+                    composer.GetStatbar("bar0").ShowValueOnHover = false;
+                    composer.GetStatbar("bar0").SetValues(72.5f, 0, 100);
+                    Drain(2);
                     var trendType = mod.GetType("Seraph.Client.MetricTrendDisplay", true)!;
                     using var trends = (IDisposable)Activator.CreateInstance(trendType, All, null, [api], null)!;
                     var history = (Seraph.Application.MetricTrends)trendType.GetProperty("History", All)!.GetValue(trends)!;
@@ -197,28 +189,10 @@ internal static class ProgressRedesignChecks
                         && (string)symbol.Invoke(null, [0])! == "—", "Direction symbols changed");
                     Console.WriteLine("PASS neutral up/down/line markers right of native bars, lifecycle and 7200 frames with three cached textures (mock GPU)");
                 }
-                preview = new ImageSurface(Format.Argb32, w, h);
-                // Full closed-eye black background: these are real native Cairo layers with mock GPU, not a game screenshot.
-                using (var ctx = new Context(preview)) { ctx.SetSourceRGB(0,0,0); ctx.Paint(); }
-                type.GetMethod("Render", All)!.Invoke(display, [0f]);
-                preview.WriteToPng($"{output}/rest-{locale}-{w}x{h}-{scale:0.0}.png"); preview.Dispose(); preview = null;
-                var before = uploads;
-                for (var frame = 0; frame < 7200; frame++) Update(frame / 60d);
-                Require(uploads == before && (int)type.GetProperty("Compositions", All)!.GetValue(display)! == 1
-                    && (int)type.GetProperty("ValueUpdates", All)!.GetValue(display)! == 3, "Unchanged 120-second rest rebuilt/uploaded bars.");
-                values[0] = 0; text[0] = "0.0%"; Update(121); Drain(2);
-                Require((int)type.GetProperty("ValueUpdates", All)!.GetValue(display)! == 4, "Exhaustion rebuilt unchanged bars.");
-                display.Dispose(); Update(122); Drain(6); // disposed composer can reopen safely
-                values[0] = 40; text[0] = "40.0%"; Update(123);
-                var pendingUploads = uploads;
-                display.Dispose(); Drain(2); // cancel before the native worker's GPU callbacks arrive
-                Require(uploads == pendingUploads, "Late native callback revived a disposed texture.");
             }
-
         }
-        finally { RuntimeEnv.GUIScale = oldScale; preview?.Dispose(); foreach (var img in images.Values) img.Dispose(); }
-        File.WriteAllText(System.IO.Path.Combine(output, "native-resource-counts.txt"), $"8 rest locale/size/scale cases; each 7200 unchanged frames: 1 composition, 3 initial bar updates, 0 further uploads. Exhaustion changes exactly 1 bar. Total mock-GPU uploads {uploads}, deletes {deletes}. Real gameplay FPS/hangs not measured.\n");
-        Console.WriteLine("PASS actual GuiElementStatbar: 8 rest locale/resolution/scale exports, 120-second unchanged resource counts, exhaustion delta and reopen (native Cairo, mock GPU)");
+        finally { RuntimeEnv.GUIScale = oldScale; foreach (var img in images.Values) img.Dispose(); }
+        Console.WriteLine($"PASS pressure eye, scent panel and statbar trends via native Cairo ({uploads} uploads, {deletes} deletes)");
     }
     private static void Near(double actual, double expected, double epsilon = 1e-9) => Require(Math.Abs(actual-expected) < epsilon, $"Expected {expected}, got {actual}.");
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }

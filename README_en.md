@@ -1,12 +1,12 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.37** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.38** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.37.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.37.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.38.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.38.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -73,7 +73,9 @@ Base scent ranges are in blocks. Carcasses reach 60, offal 50, blood 45, raw mea
 In survival you can sleep day or night, even with zero sleep pressure, fatigue and sleep debt. Claims, bed occupancy and temporal storm rules still apply.
 
 - **Ground sleep** — Stand still and press `K` to lie down. You fall asleep after about 3 real seconds. Press `K` again, move or take damage to get up. Sit with `G` before pressing `K` to rest without joining sleep acceleration.
-- **World acceleration** — Beds and ground sleep work together. Time speeds up when everyone counted by the game is asleep and the world has acceleration time available. Everyone wakes after 8 game hours of shared sleep. Waiting for teammates does not count. If someone gets up, the timer pauses until everyone is asleep again. If everyone gets up, the next round starts with a fresh 8-hour timer.
+- **Closed eyes and dreams** — The eye, floating Zzz and dreams appear only during accelerated sleep in a bed or on the ground. Higher sleep pressure closes the eye. Chat stays available. Seated rest, waiting for others and sleep without acceleration leave your view clear. Light filters through the eyelids. A tip appears every 6 seconds, drawn from 144 hints filtered by enabled mods. Each eligible hint appears once per rotation. Once asleep, you may hear gentle snoring and see familiar places sway gently in your dreams.
+- **Dream capture** — The first clip waits for a stable frame rate while you are awake. Each new clip is scheduled 1–7 full game days later at random. Low frame rates and stutters delay capture while older clips remain available. Up to three complete clips stay in local GPU memory. Only the next capture time survives a reconnect.
+- **World acceleration** — Beds and ground sleep work together. Time speeds up when everyone counted by the game is asleep and the world has acceleration time available. Everyone wakes after 8 game hours of shared sleep. Acceleration follows the vanilla sleep speed. Waiting for teammates does not count. If someone gets up, the timer pauses until everyone is asleep again. If everyone gets up, the next round starts with a fresh 8-hour timer.
 - **Shared allowance** The whole world shares 10 hours of sleep acceleration in a rolling 24 game hours. Once spent, sleep and recovery continue at normal speed. Time becomes available as each interval reaches 24 hours of age. Getting up, reconnecting and restarting the server preserve usage.
 - **Tea and alertness** With Herbal Infusions installed, 250 ml of plain, fine or brewed tea offsets 6, 8 or 10 percentage points of sleep pressure for blur, drooping eyelids and involuntary eye closures. At the default rise of 4 points per game hour, relief lasts 90, 120 or 150 game minutes respectively. Faster pressure buildup shortens these times. Drink at least 50 ml at once. Smaller servings reduce both strength and duration in proportion, up to a maximum of 250 ml. Relief fades over the final quarter. Another dose works 30 game minutes after the scheduled end by default. Sleeping ends relief early. Sleep pressure and debt still accumulate. Hover over sleep pressure to see the remaining effect or cooldown. Tea wine gives no relief.
 - **Surfaces** — Beds usually offer better support. Look at a bed to preview sleep quality and hourly recovery. Ground comfort decreases from cloth or carpet to soil, sand, wood, ordinary surfaces, stone and gravel paths. Ice, snow and metal are even less comfortable.
@@ -115,6 +117,7 @@ The character panel shows “Syncing” while waiting for the first update. Duri
 | `/vsslssmod drink`, `/vsslssmod pressure`, `/vsslssmod clean` | Show instructions for drinking, bleeding control, and washing |
 | `/vsslssmod mode survival\|shadow\|observe` | Admin command to change simulation mode |
 | `/vsslssmod compat`, `/vsslssmod probe` | Admin commands to inspect compatibility and runtime status |
+| `/vsslssmod dreamsample` | Admins can capture their own view immediately while awake, bypassing the timer and frame rate check. Completion starts a new interval |
 | `/vsslssmod speed <multiplier>` | Show time-speed guidance. Use the vanilla `/time speed` command to change speed |
 | `.vsslssmodhud` | Toggle the body-part diagram |
 | `.slssdebug`, `.slsspollution` | Toggle activity debugging and pollution-range display |

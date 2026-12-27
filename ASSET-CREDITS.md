@@ -60,3 +60,7 @@ Food references credit USDA SR Legacy (April 2018), https://fdc.nal.usda.gov/. a
 The sampled map-cell hover and border rendering pattern references ProspectTogether by p3t3rix and Wooza. Its copyright and full MIT terms are retained in THIRD-PARTY-NOTICES/ProspectTogether-MIT.txt.
 
 Vintage Story, Cairo, Harmony, protobuf-net, Real Smoke and VSImGui assemblies are referenced from local installations and are not redistributed. Compatibility hooks do not imply ownership of other mods' code or resources.
+
+## Sleep
+
+The animated eye and floating letters are original Cairo vector drawings, inspired by the silhouette style of [Game-icons.net](https://game-icons.net/). The mod includes no SVG paths from that collection. The quiet snore in `assets/vsslssmod/sounds/body/softsnore.ogg` was synthesized for this mod from filtered noise and a modulated breath envelope. Dream views use the local game's world render at runtime.

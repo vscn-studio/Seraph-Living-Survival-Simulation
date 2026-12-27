@@ -114,12 +114,13 @@ try:
     uniform4f(uniform(program,b'screenRect'),-1,-1,2,2)
     uniform4f(uniform(program,b'edgeTint'),0,0,0,0)
     uniform2f(uniform(program,b'pixelSize'),1/W,1/H)
-    def render(source, blur=0, darkness=0, lid=0, closure=0, ghost=0, time=0):
+    def render(source, blur=0, darkness=0, lid=0, closure=0, ghost=0, time=0, light=-1, dream=0, mix=0):
         source=source.convert('RGBA')
         texture('sceneTexture',0,0)
         raw=c.create_string_buffer(source.tobytes())
         image(0x0DE1,0,0x8058,W,H,0,0x1908,0x1401,raw)
         flag('noticeMode',0)
+        scalar('restLight', light); scalar('dreamTime', dream); scalar('frameBlend',mix)
         if blur:
             radius=(.35+3.3*blur)*H/1080*(1+.10*math.sin(time*.8)+.04*math.sin(time*1.7))
             flag('blurPass',1); viewport(0,0,W//2,H//2)
@@ -152,6 +153,30 @@ try:
     lid=render(flat,lid=.32)
     assert lid.getpixel((W//2,H-5))[0] == 0 and lid.getpixel((W//2,5))[0] == 128, 'Upper lid incorrectly covers bottom'
     assert render(flat,closure=1).getextrema()[:3] == ((0,0),)*3, 'Full closure is not black'
+    night=render(flat,closure=1,light=0)
+    day=render(flat,closure=1,light=1)
+    assert night.getextrema()[0][1] < 18 and day.getpixel((W//2,H//2))[0] > 55, 'Light response lost'
+    assert day.getpixel((W//2,H//2))[0] > day.getpixel((W//2,H//2))[1]*2, 'Missing warm transmitted light'
+    assert day.tobytes() == render(edge,closure=1,light=1).tobytes(), 'World geometry leaked through eyelids'
+    assert night.tobytes() != render(flat,closure=1,light=0,time=.15).tobytes(), 'Static retinal noise'
+    empty=Image.new('RGB',(W,H),'black')
+    assert render(empty,closure=1,light=0,dream=6).getextrema()[0][1] < 18, 'Night sky invented without scene light'
+    vision=render(flat,closure=1,light=0,dream=6)
+    assert vision.getextrema()[0][1]>65, 'Captured world missing'
+    assert render(flat,closure=1,light=0,dream=12.9).tobytes()==night.tobytes(), 'Dream cut at period boundary'
+    def dream_edge(t):
+        frame=render(edge,closure=1,light=0,dream=t)
+        for x in (0,W-1):
+            outer=zip(frame.getpixel((x,H//2)),night.getpixel((x,H//2)))
+            assert max(abs(a-b) for a,b in outer) <= 5, 'Dream too bright at the vignette edge'
+        return next(x for x in range(W//2-20,W//2+20) if frame.getpixel((x,H//2))[0] > 40)
+    positions=[dream_edge(t/10) for t in range(50,81)]
+    assert 4 <= max(positions)-min(positions) <= 10, ('Missing or excessive dream sway',positions)
+    assert all(abs(a-b)<=1 for a,b in zip(positions,positions[1:])), ('Dream jumped',positions)
+    print('PASS gentle dream sway, stable edges', min(positions), max(positions))
+    render(edge,.5)
+    assert render(flat,closure=1,light=0,dream=6,mix=.8).tobytes()!=vision.tobytes(), 'Memory not composited'
+    print('PASS closed-eye illumination, occlusion, moving grain, no invented scenery, memory playback and fade')
     focused=render(edge,.5,time=1.2)
     ghosted=render(edge,.5,ghost=.09,time=1.2)
     changes=[abs(a-b) for i,(a,b) in enumerate(zip(focused.tobytes(),ghosted.tobytes())) if i%4 !=3]

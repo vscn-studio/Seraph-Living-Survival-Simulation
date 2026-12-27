@@ -24,13 +24,22 @@ internal sealed class SymptomPostProcess : IDisposable
     private string noticeText = "";
     private double noticeScale;
     private readonly List<LoadedTexture> noticeGlyphs = [];
-    private NativeProgressDisplay? restDisplay;
-    internal SymptomPostProcess(ICoreClientAPI api) { this.api = api; api.Event.ReloadShader += Reload; }
+    private readonly ClosedEyeRestDisplay restDisplay;
+    private readonly DreamMemories memories;
+    private readonly Action<LoadedTexture, double, double, double, double, double> drawSprite;
+    internal SymptomPostProcess(ICoreClientAPI api, Func<ServerSnapshot?> snapshot)
+    {
+        this.api = api;
+        restDisplay = new(api);
+        memories = new(api, snapshot);
+        drawSprite = DrawSprite;
+        api.Event.ReloadShader += Reload;
+    }
 
     internal bool Render(double time, double blur, double darkness, double closure, double severity, double red, double green, double blue, double night, ScreenRegion[] protectedMenus, double dozing = 0, ServerSnapshot? rest = null, double centerDarkness = 0, double upperLid = 0, double ghost = 0)
     {
         // Full closure and pure dimming never copy the scene, including with F4.
-        if (rest is null || protectedMenus.Length > 0) ClearRest();
+        if (rest is null) ClearRest();
         if (failed) { CoverEyes(closure, protectedMenus, upperLid); return false; }
         var copyScene = NeedsSceneCopy(blur, closure, severity, night);
         var previousShader = api.Render.CurrentActiveShader;
@@ -84,6 +93,7 @@ internal sealed class SymptomPostProcess : IDisposable
             if (previousShader is { Disposed: false }) previousShader.Stop();
             EnsureResources();
             if (dozing > 0) PrepareNotice();
+            if (rest != null) restDisplay.Advance(rest, time);
             GL.Disable(EnableCap.DepthTest);
             if (copyScene) GL.Disable(EnableCap.Blend);
             else
@@ -105,10 +115,17 @@ internal sealed class SymptomPostProcess : IDisposable
             }
             shader.Uniform("blurPass", 0);
             shader.Uniform("hasBlur", defocus ? 1 : 0);
-            shader.BindTexture2D("blurTexture", blurTextures[1], 1);
+            // Fully closed eyes need no live scene or defocus. Reuse both texture units for playback.
+            var memory = rest is { IsSleeping: true } && closure >= 1 && restDisplay.Asleep > 1.5
+                ? memories.Recall(rest, restDisplay.Asleep) : default;
+            var dreaming = memory.First != 0;
+            shader.BindTexture2D("blurTexture", dreaming ? memory.Second : blurTextures[1], 1);
+            shader.Uniform("restLight", rest == null ? -1f : (float)restDisplay.Light);
+            shader.Uniform("dreamTime", dreaming ? (float)(restDisplay.Asleep % ClosedEyeRestDisplay.DreamPeriod) : 0f);
+            shader.Uniform("frameBlend", memory.Blend);
             shader.Uniform("overlayOnly", copyScene ? 0 : 1);
             shader.Uniform("centerDarkness", (float)Math.Clamp(centerDarkness, 0, .04));
-            shader.BindTexture2D("sceneTexture", scene, 0);
+            shader.BindTexture2D("sceneTexture", dreaming ? memory.First : scene, 0);
             shader.Uniform("pixelSize", 1f / width, 1f / height);
             shader.Uniform("blurStrength", (float)Math.Clamp(blur, 0, 1));
             shader.Uniform("darkness", (float)Math.Clamp(darkness, 0, .4));
@@ -125,7 +142,14 @@ internal sealed class SymptomPostProcess : IDisposable
                 api.Render.RenderMesh(quad!);
             }
             if (dozing > 0 && protectedMenus.Length == 0) DrawNotice(time, dozing);
-            if (rest is not null && protectedMenus.Length == 0) DrawRest(rest);
+            if (rest is not null && protectedMenus.Length == 0)
+            {
+                GL.Disable(EnableCap.ScissorTest); GL.Enable(EnableCap.Blend);
+                GL.BlendEquation(BlendEquationMode.FuncAdd);
+                GL.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
+                shader.Uniform("noticeMode", 1);
+                restDisplay.Draw(width, height, closure, drawSprite);
+            }
             return true;
         }
         catch (Exception ex)
@@ -207,27 +231,17 @@ internal sealed class SymptomPostProcess : IDisposable
         }
     }
 
-    private void DrawRest(ServerSnapshot state)
+    private void DrawSprite(LoadedTexture sprite, double x, double y, double w, double h, double opacity)
     {
-        restDisplay ??= ClosedEyeRestDisplay.Create(api);
-        var scale = Math.Min(Math.Max(.1, RuntimeEnv.GUIScale), Math.Min(width / 360d, height / 190d));
-        var values = ClosedEyeRestDisplay.Values(state);
-        var labels = new[] { "stamina", "fatigue", "sleeppressure" }.Select(k => LocalizedText.Get("vsslssmod:metric-" + k)).ToArray();
-        var text = values.Select(v => v?.ToString("0.0", CultureInfo.InvariantCulture) + (v.HasValue ? "%" : "—")).ToArray();
-        restDisplay.Update(values, labels, text, scale, (width - ClosedEyeRestDisplay.Width * scale) / 2,
-            (height - ClosedEyeRestDisplay.Height * scale) / 2, api.World.ElapsedMilliseconds / 1000d);
-        shader!.Stop();
-        GL.Disable(EnableCap.ScissorTest); GL.Enable(EnableCap.Blend);
-        GL.BlendEquation(BlendEquationMode.FuncAdd);
-        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
-        // Native statbar rendering needs the GUI shader and matrices even when F4 skipped Ortho.
-        var gui = api.Render.GetEngineShader(EnumShaderProgram.Gui);
-        api.Render.OrthoMode(width, height);
-        try { gui.Use(); restDisplay.Render(); }
-        finally { gui.Stop(); api.Render.PerspectiveMode(); }
+        shader!.Uniform("noticeAlpha", (float)opacity);
+        shader.Uniform("screenRect", (float)((2 * x - w) / width - 1), (float)(1 - (2 * y + h) / height),
+            (float)(2 * w / width), (float)(2 * h / height));
+        shader.BindTexture2D("sceneTexture", sprite.TextureId, 0);
+        api.Render.RenderMesh(quad!);
     }
 
-    internal void ClearRest() { restDisplay?.Dispose(); restDisplay = null; }
+    internal void ClearRest() => restDisplay.Reset();
+    internal bool RequestDreamSample(ServerSnapshot state) => !failed && memories.RequestSample(state);
 
     private void PrepareNotice()
     {
@@ -335,7 +349,7 @@ internal sealed class SymptomPostProcess : IDisposable
     {
         api.Event.ReloadShader -= Reload;
         ClearNotice();
-        ClearRest();
+        restDisplay.Dispose(); memories.Dispose();
         shader?.Dispose(); shader = null; quad?.Dispose(); quad = null;
         if (scene != 0) GL.DeleteTexture(scene);
         foreach (var texture in blurTextures) if (texture != 0) GL.DeleteTexture(texture);
@@ -375,8 +389,62 @@ internal sealed class SymptomPostProcess : IDisposable
         uniform float night;
         uniform int noticeMode;
         uniform float noticeAlpha;
+        uniform float restLight;
+        uniform float dreamTime;
+        uniform float frameBlend;
         in vec2 uv;
         out vec4 outColor;
+        float hash21(vec2 p) {
+            vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
+            q += dot(q, q.yzx + 33.33);
+            return fract((q.x + q.y) * q.z);
+        }
+        float haze(vec2 p) {
+            vec2 cell = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash21(cell), hash21(cell + vec2(1,0)), f.x),
+                       mix(hash21(cell + vec2(0,1)), hash21(cell + vec2(1,1)), f.x), f.y);
+        }
+        // Closed lids transmit diffuse, predominantly red light. No view of live geometry.
+        vec3 eyelids(vec2 p) {
+            float t = time * .15;
+            float diffuse = exp(-dot(p,p) * 2.4);
+            float mottling = haze(p * 4.0 + vec2(t, .4)) + .38 * haze(p * 10.0 - t * .45);
+            float grain = hash21(gl_FragCoord.xy + floor(time * 18.0)) - .5;
+            float glimmer = smoothstep(.79, 1.0, haze(p * 19.0 + t));
+            vec3 through = vec3(.33, .077, .029) * restLight * (.27 + .73 * diffuse);
+            return vec3(.015, .009, .016) + through * (.70 + .42 * mottling)
+                 + (.014 + restLight * .016) * grain + vec3(.021,.009,.014) * glimmer;
+        }
+        // Only the game supplies scenery, including the sky, lunar phase and weather.
+        vec3 softFrame(sampler2D frame, vec2 at, vec2 d) {
+            vec3 focus = texture(frame, at).rgb;
+            vec3 halo = texture(frame, at + d).rgb + texture(frame, at - d).rgb
+                      + texture(frame, at + vec2(d.x,-d.y)).rgb + texture(frame, at - vec2(d.x,-d.y)).rgb;
+            vec3 farLight = texture(frame, at + 3.5*d).rgb + texture(frame, at - 3.5*d).rgb;
+            return focus * .36 + halo * .115 + farLight * .09;
+        }
+        vec3 dream(vec2 p, vec3 lids) {
+            float a = smoothstep(1.5, 4.8, dreamTime) * (1.0 - smoothstep(9.0, 12.8, dreamTime));
+            if (a <= .001) return lids;
+            float veil = haze(p * vec2(3.,5.) - vec2(dreamTime * .05,0.));
+            float edge = 1.0 - smoothstep(.28, .85, length(p) + .16 * (veil - .5));
+            // Sway both memory frames together in aspect-correct space. Keep lids and UI still.
+            vec2 toUv = vec2(pixelSize.x / pixelSize.y, 1.);
+            float roll = .010 * sin(dreamTime * .83);
+            mat2 tilt = mat2(cos(roll), sin(roll), -sin(roll), cos(roll));
+            vec2 drift = vec2(.016 * sin(dreamTime * .56), .008 * cos(dreamTime * .92));
+            vec2 at = .5 + (tilt * p * (.93 + .007 * sin(dreamTime * .69)) + drift) * toUv;
+            vec2 d = (.004 + .003 * veil) * toUv;
+            vec3 first = softFrame(sceneTexture, at, d);
+            vec3 second = softFrame(blurTexture, at, d);
+            vec3 view = mix(first, second, frameBlend);
+            float luma = dot(view, vec3(.25,.60,.15));
+            vec3 glow = mix(view, vec3(luma), .20) * vec3(.94,.99,1.06);
+            glow += luma * luma * vec3(.34,.29,.18);
+            float shade = .39 + .61 * smoothstep(.06,.34,length(p));
+            return mix(lids, glow * shade, a * edge * (.56 + .26 * veil));
+        }
         void main() {
             if (blurPass == 1) {
                 // Bilinear taps implement a smooth nine-tap Gaussian in each axis.
@@ -391,7 +459,12 @@ internal sealed class SymptomPostProcess : IDisposable
                 outColor = texture(sceneTexture, vec2(uv.x, 1.0 - uv.y)) * noticeAlpha;
                 return;
             }
-            if (closure >= 1.0) { outColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+            vec3 lidColor = vec3(0.0);
+            if (restLight >= 0.0 && closure > 0.0) {
+                vec2 p = (uv - .5) * vec2(pixelSize.y / pixelSize.x, 1.);
+                lidColor = dream(p, eyelids(p));
+            }
+            if (closure >= 1.0) { outColor = vec4(lidColor, 1.0); return; }
             float radial = smoothstep(0.2, 1.0, length((uv - 0.5) * 2.0));
             float dim = mix(centerDarkness, darkness, radial);
             vec3 color = vec3(0.0);
@@ -414,12 +487,12 @@ internal sealed class SymptomPostProcess : IDisposable
             float top = topEdge <= 0.0 ? 0.0 : smoothstep(1.0 - topEdge - feather, 1.0 - topEdge, uv.y);
             float bottom = bottomEdge <= 0.0 ? 0.0 : 1.0 - smoothstep(bottomEdge, bottomEdge + feather, uv.y);
             float mask = max(top, bottom);
-            if (overlayOnly == 1) { outColor = vec4(0.0, 0.0, 0.0, 1.0 - (1.0 - mask) * (1.0 - dim)); return; }
+            if (overlayOnly == 1) { outColor = vec4(lidColor * mask, 1.0 - (1.0 - mask) * (1.0 - dim)); return; }
             float edgeDistance = min(min(uv.x, 1.0 - uv.x) / 0.108, min(uv.y, 1.0 - uv.y) / 0.144);
             float vignette = (1.0 - smoothstep(0.0, 1.0, edgeDistance)) * edgeTint.a * 0.14;
             color = mix(color, vec3(.55), clamp(night * .35, 0.0, .35));
             color = mix(color, edgeTint.rgb, vignette) * (1.0 - dim);
-            outColor = vec4(color * (1.0 - mask), 1.0);
+            outColor = vec4(mix(color, lidColor, mask), 1.0);
         }
         """;
 }

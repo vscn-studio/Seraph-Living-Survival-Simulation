@@ -429,7 +429,8 @@ internal sealed partial class ServerCoordinator : IDisposable
             .RegisterMessageType<FoodCatalogMessage>()
             .RegisterMessageType<DebugValueRequest>().RegisterMessageType<DebugValueResponse>()
             .RegisterMessageType<ActivityLedger>().RegisterMessageType<NativeWorkReceipt>().RegisterMessageType<WorkIntent>()
-            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>();
+            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>()
+            .RegisterMessageType<DreamSampleRequest>();
         channel.SetMessageHandler<WorkIntent>((player, packet) =>
         {
             if (packet is null || packet.SessionEpoch is null || packet.SessionEpoch.Length > 64
@@ -527,6 +528,18 @@ internal sealed partial class ServerCoordinator : IDisposable
                     string.Join("\n", capabilities.Assignments.Select(a => L(args.Caller.Player as IServerPlayer, "capability",
                         L(args.Caller.Player as IServerPlayer, "cap-" + a.Capability.ToString().ToLowerInvariant()),
                         L(args.Caller.Player as IServerPlayer, "owner-" + a.Owner.ToString().ToLowerInvariant()), a.Provider))))).EndSubCommand()
+            .BeginSubCommand("dreamsample").WithDescription(L(null, "command-dreamsample"))
+                .RequiresPrivilege(Privilege.controlserver).RequiresPlayer()
+                .HandleWith(args =>
+                {
+                    if (args.Caller.Player is not IServerPlayer player || !sessions.TryGetValue(player.PlayerUID, out var session)
+                        || !session.HelloAccepted || !ReferenceEquals(session.Player, player))
+                        return TextCommandResult.Error(L(args.Caller.Player as IServerPlayer, "server-player-not-ready"));
+                    if (!player.HasPrivilege(Privilege.controlserver))
+                        return TextCommandResult.Error(L(player, "server-permission-required"));
+                    channel.SendPacket(new DreamSampleRequest { SessionEpoch = session.Epoch, LifeGeneration = session.LifeGeneration }, player);
+                    return TextCommandResult.Success(L(player, "dreamsample-requested"));
+                }).EndSubCommand()
             .BeginSubCommand("probe").WithDescription(L(null, "server-command-probe-description")).RequiresPrivilege(Privilege.controlserver).RequiresPlayer()
                 .HandleWith(args =>
                 {
@@ -1271,8 +1284,7 @@ internal sealed partial class ServerCoordinator : IDisposable
             EffectiveHeartRateBpm = AdrenalineEffects.HeartRate(session.Framework),
             VentilationMultiplier = AdrenalineEffects.Ventilation(session.Framework),
             BedRest = ProjectBedRest(session),
-            IsSleeping = session.Player.Entity.WatchedAttributes.GetTreeAttribute("tiredness")?.GetInt("isSleeping") > 0
-                || session.ClosedEyeRest != ClosedEyeRestMode.None,
+            IsSleeping = session.Player.Entity.WatchedAttributes.GetTreeAttribute("tiredness")?.GetInt("isSleeping") > 0,
             IsClosedEyeResting = session.ClosedEyeRest != ClosedEyeRestMode.None,
             CleanRemainingGameHours = session.Framework.CleanRemainingGameHours,
             BathedRemainingGameHours = session.Framework.BathedRemainingGameHours,

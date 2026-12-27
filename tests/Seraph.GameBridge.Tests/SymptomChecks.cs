@@ -79,6 +79,14 @@ internal static class SymptomChecks
             "get_IsGamePaused" => paused, "get_Input" => input, "get_Render" => render, "get_Gui" => gui,
             "get_World" => world, "get_Event" => events, "get_Logger" => logger, _ => Default(method)
         });
+        using (var scent = new Seraph.Client.ScentHud((Vintagestory.API.Client.ICoreClientAPI)core))
+        {
+            // The mock world has no ray caster. Use the cached empty crosshair selection.
+            typeof(Seraph.Client.ScentHud).GetField("nextCheck", All)!.SetValue(scent, 100L);
+            scent.Render(new() { StatusIcons = [new() { Key = "bait", Active = true, Available = true }] });
+            Require(typeof(Seraph.Client.ScentHud).GetField("texture", All)!.GetValue(scent) == null,
+                "Nearby meat still drew a crosshair message.");
+        }
         var coldStrength = mod.GetType("Seraph.Server.NativeColdVisuals", true)!.GetMethod("Strength", All)!;
         foreach (var (temperature, expected) in new[] { (37d, 0f), (35d, 0f), (34d, .25f), (33d, .5f), (31d, 1f), (25d, 1f) })
             Require((float)coldStrength.Invoke(null, [temperature, true])! == expected, "Native cold threshold mismatch.");
@@ -203,8 +211,9 @@ internal static class SymptomChecks
         Require(Math.Abs((double)blurField.GetValue(renderer)! - .5) < 1e-9, "Relief did not return to current-load blur.");
         snapshotType.GetProperty("IsSleeping")!.SetValue(reliefState, true); tick.Invoke(manager, [.1f]);
         Require((double)blurField.GetValue(renderer)! == 0, "Actual sleep retained sleep blur.");
-        // K-key closed-eye rest owns a persistent eyelid overlay while active,
-        // then returns to the normal drowsy cycle after release.
+        // Physical rest alone never takes over the view, even during a stale speed boost.
+        var sleepClock = new Vintagestory.GameContent.ModSleeping { AllSleeping = true, GameSpeedBoost = 400 };
+        rendererType.GetField("sleepClock", All)!.SetValue(renderer, sleepClock);
         snapshotType.GetProperty("IsSleeping")!.SetValue(reliefState, false);
         snapshotType.GetProperty("IsClosedEyeResting")!.SetValue(reliefState, true);
         snapshotType.GetProperty("SleepPressure")!.SetValue(reliefState, 0d);
@@ -215,17 +224,44 @@ internal static class SymptomChecks
         for (var i = 0; i < 15; i++) tick.Invoke(manager, [.05f]);
         Require(yawWrites == voluntaryYawWrites, "Voluntary K rest turned the view.");
         var closedEyeField = rendererType.GetField("closedEyeClosure", All)!;
-        Require((double)closedEyeField.GetValue(renderer)! == 1 && !(bool)gate.Invoke(null, null)!,
-            "K rest failed to fully close eyes/hide HUD in 0.75 seconds with zero sleep pressure and symptoms disabled.");
+        bool NormalView() => (double)closedEyeField.GetValue(renderer)! == 0 && (bool)gate.Invoke(null, null)!;
+        Require(NormalView(), "K rest hid the world before falling asleep.");
+        snapshotType.GetProperty("IsSleeping")!.SetValue(reliefState, true);
+        for (var i = 0; i < 15; i++) tick.Invoke(manager, [.05f]);
+        Require((double)closedEyeField.GetValue(renderer)! == 1 && (bool)gate.Invoke(null, null)!,
+            "Accelerated ground sleep must close the world view but still run the native GUI pass.");
+        var lib = Assembly.Load("VintagestoryLib");
+        var guiLoop = lib.GetType("Vintagestory.Client.NoObf.GuiManager", true)!.GetMethod("OnRenderFrameGUI", All)!;
+        var calls = HarmonyLib.PatchProcessor.GetCurrentInstructions(guiLoop).Select(i => i.operand).OfType<MethodInfo>().ToArray();
+        Require(calls.Count(m => m.Name == "ShouldReceiveRenderEvents") == 1
+            && calls.Count(m => m == rendererType.GetMethod("RenderDialog", All)) == 1
+            && !calls.Any(m => m.Name == "OnRenderGUI"),
+            "Sleep must filter drawing while leaving VS Director's dialog visibility hook intact.");
+        bool Allowed(string name) => Seraph.Client.SymptomRenderer.VisibleDuringSleep(
+            (Vintagestory.API.Client.GuiDialog)RuntimeHelpers.GetUninitializedObject(
+                lib.GetType("Vintagestory.Client.NoObf." + name, true)!));
+        Require(Allowed("HudDialogChat") && Allowed("GuiDialogEscapeMenu") && !Allowed("HudHotbar"),
+            "Accelerated sleep must keep native chat and menus above the overlay.");
         paused = true;
         tick.Invoke(manager, [.25f]);
-        Require((double)closedEyeField.GetValue(renderer)! == 1, "Paused voluntary closure changed.");
+        Require(NormalView(), "A paused calendar retained a dream.");
         paused = false;
         snapshotType.GetProperty("IsClosedEyeResting")!.SetValue(reliefState, false);
+        sleepClock.AllSleeping = false;
+        for (var i = 0; i < 19; i++) tick.Invoke(manager, [.05f]);
+        Require(NormalView(), "Waiting on teammates hid the bed view.");
+        sleepClock.AllSleeping = true;
+        for (var i = 0; i < 15; i++) tick.Invoke(manager, [.05f]);
+        Require((double)closedEyeField.GetValue(renderer)! == 1, "Accelerated bed sleep failed to close.");
+        sleepClock.GameSpeedBoost = 0;
+        tick.Invoke(manager, [.05f]);
+        Require(NormalView(), "Running out of boost failed to immediately restore the world view.");
+        snapshotType.GetProperty("IsSleeping")!.SetValue(reliefState, false);
         for (var i = 0; i < 19; i++) tick.Invoke(manager, [.05f]);
         Require((double)closedEyeField.GetValue(renderer)! == 0 && (bool)gate.Invoke(null, null)!,
-            "K rest did not fully reopen/release HUD within 0.95 seconds.");
-        Console.WriteLine("PASS voluntary K closure reaches full black and hides HUD, independent of symptom config/low sleep pressure, freezes in pause and reopens on release");
+            "Bed wake did not restore HUD.");
+        Console.WriteLine("PASS K and bed acceleration gating, chat, pause, waiting and exhausted quota");
+        SleepDisplayChecks.Run((Vintagestory.API.Client.ICoreClientAPI)core);
         // Exercise the renderer's real closure transition, not a separate turn timer.
         var entityType = Api("Common.Entities.Entity");
         var controls = player.GetType().GetProperty("Controls", All)!.GetValue(player)!;

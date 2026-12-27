@@ -94,7 +94,7 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--scent', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--vomit', '--latrine', '--manure-shovel')) {
+    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--scent', '--water', '--recipes', '--pollution', '--water-immersion', '--bed-rest', '--symptoms', '--vomit', '--latrine', '--manure-shovel')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
@@ -265,6 +265,7 @@ try {
         'assets/vsslssmod/recipes/grid/pumppiston.json',
         'assets/vsslssmod/recipes/grid/pumpsleeve.json',
         'assets/vsslssmod/sounds/body/heartbeat.ogg',
+        'assets/vsslssmod/sounds/body/softsnore.ogg',
         'assets/vsslssmod/sounds/effect/defecation.ogg',
         'assets/vsslssmod/sounds/effect/handpump.ogg',
         'assets/vsslssmod/sounds/effect/handpump-water.ogg',

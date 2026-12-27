@@ -80,7 +80,7 @@ internal sealed class AdrenalineAudio : IDisposable
             Volatile.Write(ref alert, 0); return;
         }
         var step = float.IsFinite(dt) ? Math.Clamp(dt, 0, .25f) : 0;
-        var on = remaining > 0 && !state.IsClosedEyeResting;
+        var on = remaining > 0 && !state.IsSleeping && !state.IsClosedEyeResting;
         envelope = Math.Clamp(envelope + (on ? step / 2 : -step / 1.5), 0, 1);
         Volatile.Write(ref alert, (float)envelope);
         foreach (var beat in beats) beat?.SetVolume((float)(.35 * envelope));

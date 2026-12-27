@@ -46,6 +46,17 @@ internal sealed class DarkAdaptationRenderer : IRenderer
         if (epoch != state.SessionEpoch || life != state.LifeGeneration)
         { Reset(); epoch = state.SessionEpoch; life = state.LifeGeneration; }
         if (state.IsSleeping || state.IsClosedEyeResting) { strength = 0; return; }
+        var light = EyeLight(api, eyePos, player);
+        eyes.Advance(light, dt, api.IsGamePaused);
+        var penalty = 0d;
+        foreach (var effect in state.ClinicalEffects)
+            if (effect.Key == "night-vision" && double.IsFinite(effect.Severity)) penalty = Math.Max(penalty, effect.Severity);
+        strength = eyes.Strength(penalty);
+        metric.Value = Math.Round(eyes.Level * 100);
+    }
+
+    internal static int EyeLight(ICoreClientAPI api, BlockPos eyePos, EntityPlayer player)
+    {
         var p = player.Pos;
         eyePos.Set((int)Math.Floor(p.X + player.LocalEyePos.X), (int)Math.Floor(p.Y + player.LocalEyePos.Y),
             (int)Math.Floor(p.Z + player.LocalEyePos.Z));
@@ -58,12 +69,7 @@ internal sealed class DarkAdaptationRenderer : IRenderer
             light = Math.Max(light, Brightness(right.Collectible.GetLightHsv(blocks, eyePos, right)));
         if (player.LeftHandItemSlot?.Itemstack is { } left)
             light = Math.Max(light, Brightness(left.Collectible.GetLightHsv(blocks, eyePos, left)));
-        eyes.Advance(light, dt, api.IsGamePaused);
-        var penalty = 0d;
-        foreach (var effect in state.ClinicalEffects)
-            if (effect.Key == "night-vision" && double.IsFinite(effect.Severity)) penalty = Math.Max(penalty, effect.Severity);
-        strength = eyes.Strength(penalty);
-        metric.Value = Math.Round(eyes.Level * 100);
+        return light;
     }
 
     private static int Brightness(byte[]? hsv) => hsv is { Length: >= 3 } ? hsv[2] : 0;

@@ -26,20 +26,17 @@ internal sealed class ScentHud(ICoreClientAPI api) : IDisposable
             looking = LookingAtBait(player);
         }
 
-        var nearby = false;
         var smoke = false;
         var gas = false;
         foreach (var icon in snapshot.StatusIcons)
         {
             if (icon is not { Active: true, Available: true }) continue;
-            if (icon.Key == "bait") nearby = true;
             if (icon.Key == "smoke") smoke = true;
             if (icon.Key == "chemical-gas") gas = true;
         }
         if (api.ObjectCache?.ContainsKey("seraphstatushud:publish-v1") == true) smoke = gas = false;
-        if (!looking && !nearby && !smoke && !gas) return;
-        var label = looking ? LocalizedText.Get("vsslssmod:bait-trap")
-            : nearby ? LocalizedText.Get("vsslssmod:bait-near") : "";
+        if (!looking && !smoke && !gas) return;
+        var label = looking ? LocalizedText.Get("vsslssmod:bait-trap") : "";
         if (smoke) label += "  ≋ " + LocalizedText.Get("vsslssmod:status-icon-smoke");
         if (gas) label += "  ! " + LocalizedText.Get("vsslssmod:status-icon-chemical-gas");
         if (rendered != label)

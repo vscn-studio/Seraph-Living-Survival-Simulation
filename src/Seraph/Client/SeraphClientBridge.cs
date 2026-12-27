@@ -39,6 +39,7 @@ public sealed partial class SeraphClientBridge : IDisposable
     private bool pressurePressed;
     private long lastPressureHeartbeat;
     private readonly SymptomRenderer symptoms;
+    private readonly SleepAudio sleepAudio;
     private long lastDrinkHeartbeat;
     private bool bucketWashPressed;
     private bool waterGestureLatched;
@@ -116,6 +117,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         scentDebug = new(api);
         pollutionHighlights = new(api, () => (wantsDiagnostics || wantsPollution) && HasFreshSnapshot ? Snapshot : null);
         symptoms = new(api, GetSymptomSnapshot);
+        sleepAudio = new(api, GetSymptomSnapshot);
         adrenalineHud = new(api, GetSymptomSnapshot);
         darkAdaptation = new(api, GetSymptomSnapshot);
         characterPanel = new(api, this);
@@ -144,7 +146,15 @@ public sealed partial class SeraphClientBridge : IDisposable
             .RegisterMessageType<FoodCatalogMessage>()
             .RegisterMessageType<DebugValueRequest>().RegisterMessageType<DebugValueResponse>()
             .RegisterMessageType<ActivityLedger>().RegisterMessageType<NativeWorkReceipt>().RegisterMessageType<WorkIntent>()
-            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>();
+            .RegisterMessageType<OrganicMistParticle>().RegisterMessageType<ScentDebugFrame>()
+            .RegisterMessageType<DreamSampleRequest>();
+        channel.SetMessageHandler<DreamSampleRequest>(request => api.Event.EnqueueMainThreadTask(() =>
+        {
+            if (disposed || request is null || Snapshot is not { } state || request.SessionEpoch != state.SessionEpoch
+                || request.LifeGeneration != state.LifeGeneration) return;
+            if (!HasFreshSnapshot || !symptoms.RequestDreamSample(state))
+                api.ShowChatMessage(Lang.Get("vsslssmod:dreamsample-unavailable"));
+        }, "vsslssmod-dreamsample"));
         channel.SetMessageHandler<ScentDebugFrame>(frame => api.Event.EnqueueMainThreadTask(
             () => scentDebug.Update(frame), "vsslssmod-scentdebug"));
         channel.SetMessageHandler<OrganicMistParticle>(packet => api.Event.EnqueueMainThreadTask(() =>
@@ -605,6 +615,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         pollutionHighlights.Dispose();
         waterInfoHud.Dispose();
         physicsCompatibility.Dispose();
+        sleepAudio.Dispose();
         symptoms.Dispose();
         characterPanel.Dispose();
         Trends.Dispose();

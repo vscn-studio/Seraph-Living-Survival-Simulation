@@ -9,6 +9,13 @@ public static class Protocol
 }
 
 [ProtoContract]
+public sealed class DreamSampleRequest
+{
+    [ProtoMember(1)] public string SessionEpoch { get; set; } = "";
+    [ProtoMember(2)] public long LifeGeneration { get; set; }
+}
+
+[ProtoContract]
 public sealed class OrganicMistParticle
 {
     [ProtoMember(1)] public double X { get; set; }

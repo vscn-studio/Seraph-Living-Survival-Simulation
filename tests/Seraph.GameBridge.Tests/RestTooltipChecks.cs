@@ -13,16 +13,6 @@ internal static class RestTooltipChecks
     internal static void Run(Assembly mod, string? nativeGame)
     {
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-        var display = mod.GetType("Seraph.Client.ClosedEyeRestDisplay", true)!;
-        var values = display.GetMethod("Values", flags)!;
-        var state = new ServerSnapshot { StatusMetrics = [
-            new() { Key = "stamina", Available = true, Value = 72.5 },
-            new() { Key = "fatigue", Available = true, Value = 28.3 },
-            new() { Key = "sleeppressure", Available = true, Value = 63.1 }] };
-        var projected = (double?[])values.Invoke(null, [state])!;
-        if (!projected.SequenceEqual(new double?[] { 72.5, 28.3, 63.1 })) throw new Exception("Rest HUD changed server values/order.");
-        if (((double?[])values.Invoke(null, [new ServerSnapshot()])!).Any(v => v is not null))
-            throw new Exception("Rest HUD fabricated available reserves.");
         var tooltip = mod.GetType("Seraph.Client.TooltipText", true)!;
         var item = tooltip.GetMethod("Item", flags)!;
         tooltip.GetMethod("InitializeMainThread", flags)!.Invoke(null, null);

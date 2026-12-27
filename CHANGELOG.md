@@ -1,6 +1,24 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.37 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.38 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.38 — 2026-12-28
+
+**中文**
+- 床铺和 `K` 键睡眠仅在时间加速时显示闭眼画面、Zzz 和梦境。中央眼睛取代进度条，随睡压降低逐渐睁开。等待同伴或加速额度用完时，视野保持正常。
+- 睡眠期间可照常查看和输入聊天消息。兼容 [VS Director](https://mods.vintagestory.at/vsdirector)，快捷栏和小地图会在梦境中隐藏。
+- 环境光会透过眼皮，入睡后可听见轻鼾。最近见过的景物会在梦中朦胧浮现、轻轻摇晃。
+- 梦境每隔 1–7 个游戏日自动采集一次。帧率低或卡顿时延后采集，继续回放旧片段。管理员可用 `/vsslssmod dreamsample` 立即采集自己的视野。
+- 新增 144 条睡眠提示，涵盖整合包玩法、[炽天使成就](https://mods.vintagestory.at/samod)和[炽天使科技树](https://mods.vintagestory.at/sttmod)。按启用模组筛选，每 6 秒切换，一轮内不重复。
+- 移除准心上方的“附近有生肉气味”文字，保留诱饵陷阱提示和动物嗅探。
+
+**English**
+- Beds and `K` sleep show closed eyelids, floating Zzz and dreams only while time speeds up. A central eye replaces the progress bars and opens as sleep pressure falls. Your view stays clear while waiting for others or after the acceleration allowance runs out.
+- You can read and type in chat while asleep. The hotbar and minimap stay hidden during dreams, including with [VS Director](https://mods.vintagestory.at/vsdirector) installed.
+- Light filters through closed eyelids. Once asleep, you can hear quiet snoring and see familiar places drift into view and sway gently in your dreams.
+- Dream captures are spaced 1–7 game days apart. Low frame rates or stutters defer capture and keep older clips in rotation. Admins can capture their own view immediately with `/vsslssmod dreamsample`.
+- Sleep tips now include 144 hints covering modpack features, [Seraph Achievements](https://mods.vintagestory.at/samod) and [Seraph Technology Tree](https://mods.vintagestory.at/sttmod). They rotate every 6 seconds and cycle through all applicable tips before reshuffling.
+- Removed the nearby raw meat message above the crosshair. Baited trap labels and animal scent tracking remain.
 
 ## 1.0.37 — 2026-12-27
 
