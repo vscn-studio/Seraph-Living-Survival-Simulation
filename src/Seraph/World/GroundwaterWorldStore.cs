@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Seraph.Core.Framework;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
@@ -6,41 +7,93 @@ using Vintagestory.API.Server;
 
 namespace Seraph.World;
 
-/// <summary>Server-only sparse persistence for invisible aquifer regions.</summary>
+/// <summary>Server-only sparse persistence for modified aquifer regions.</summary>
 internal sealed class GroundwaterWorldStore : IDisposable
 {
     private const string SaveKey = "vsslssmod:groundwater-v1";
-    private const int MaxPersistedRegions = 16_384;
-    private const int MaxLoadedRegions = 50_000;
-    private const int MaxSaveBytes = 16_000_000;
+    private const int SaveSchema = 2;
+    private const int MaxCachedRegions = 8192;
+    private const int MaxLoadedRegions = 200_000;
+    private const int MaxSaveBytes = 64_000_000;
+    private const double DeltaEpsilon = 1e-6;
+    private static readonly JsonSerializerOptions strictJson = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private readonly ICoreServerAPI api;
     private readonly Dictionary<RegionKey, Entry> entries = new();
     private readonly LinkedList<RegionKey> accessOrder = new();
+    // Schema 1 stored every queried region as an absolute state. Keep untouched legacy
+    // records until their baseline can be derived from the live world on first access.
+    private readonly Dictionary<RegionKey, GroundwaterState> legacyStates = new();
+    // Only physical differences from the deterministic baseline are persisted in schema 2.
+    private readonly Dictionary<RegionKey, GroundwaterDelta> persistedDeltas = new();
     private readonly long worldSeed;
     private bool dirty;
+    private bool saveLimitWarningReported;
 
     private readonly record struct RegionKey(int X, int Z, int Dimension);
     private sealed class Entry
     {
+        public GroundwaterState Baseline { get; set; }
         public GroundwaterState State { get; set; }
         public double LastGameSecond { get; set; }
         public LinkedListNode<RegionKey>? AccessNode { get; set; }
     }
-    private sealed class SaveEnvelope
+    private readonly record struct GroundwaterDelta(
+        AquiferMaterialClass? MaterialOverride,
+        double CapacityDeltaL,
+        double StorageDeltaL,
+        double WaterTableDepthDeltaM,
+        double SalinityDeltaGPerL,
+        double TemperatureDeltaC)
     {
-        [System.Text.Json.Serialization.JsonRequired]
-        public string Format { get; set; } = "seraph.release.groundwater";
-        [System.Text.Json.Serialization.JsonRequired]
-        public int Schema { get; set; } = 1;
-        [System.Text.Json.Serialization.JsonRequired]
-        public List<SaveEntry> Entries { get; set; } = [];
+        public bool HasChange => MaterialOverride.HasValue || Math.Abs(CapacityDeltaL) > DeltaEpsilon
+            || Math.Abs(StorageDeltaL) > DeltaEpsilon || Math.Abs(WaterTableDepthDeltaM) > DeltaEpsilon
+            || Math.Abs(SalinityDeltaGPerL) > DeltaEpsilon || Math.Abs(TemperatureDeltaC) > DeltaEpsilon;
+
+        public string? Validate() => (MaterialOverride is { } material && !Enum.IsDefined(typeof(AquiferMaterialClass), material))
+            || !Finite(CapacityDeltaL, 1e12) || !Finite(StorageDeltaL, 1e12)
+            || !Finite(WaterTableDepthDeltaM, 200) || !Finite(SalinityDeltaGPerL, 400)
+            || !Finite(TemperatureDeltaC, 190) ? "Invalid groundwater delta." : null;
+
+        private static bool Finite(double value, double maximum)
+            => double.IsFinite(value) && Math.Abs(value) <= maximum;
     }
-    private sealed class SaveEntry
+    private sealed class SaveEnvelopeHeader
+    {
+        public string Format { get; set; } = "";
+        public int Schema { get; set; }
+        public JsonElement Entries { get; set; }
+    }
+    private sealed class SaveEnvelopeV1
+    {
+        public string Format { get; set; } = "";
+        public int Schema { get; set; }
+        public List<SaveEntryV1?>? Entries { get; set; }
+    }
+    private sealed class SaveEntryV1
     {
         public int X { get; set; }
         public int Z { get; set; }
         public int Dimension { get; set; }
         public GroundwaterState State { get; set; }
+    }
+    private sealed class SaveEnvelopeV2
+    {
+        [JsonRequired]
+        public string Format { get; set; } = "seraph.release.groundwater";
+        [JsonRequired]
+        public int Schema { get; set; } = SaveSchema;
+        [JsonRequired]
+        public List<SaveEntryV2> Entries { get; set; } = [];
+    }
+    private sealed class SaveEntryV2
+    {
+        public int X { get; set; }
+        public int Z { get; set; }
+        public int Dimension { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GroundwaterState? State { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GroundwaterDelta? Delta { get; set; }
     }
     private readonly record struct TerrainMetrics(double SurfaceM, double DepressionM, double SlopeMPerM);
 
@@ -65,32 +118,36 @@ internal sealed class GroundwaterWorldStore : IDisposable
                 Touch(pair.Key, pair.Value);
             }
     }
+
     public void Dispose()
     {
         Save();
         api.Event.ChunkColumnLoaded -= Loaded;
         api.Event.ChunkColumnUnloaded -= Unloaded;
     }
-    internal int PersistedRegionCount => entries.Count;
 
-    internal GroundwaterState Query(BlockPos pos, double extractionL = 0)
+    internal int PersistedRegionCount => legacyStates.Count + persistedDeltas.Count;
+    internal int CachedRegionCount => entries.Count;
+
+    internal static double SimulatedElapsedSeconds(double now, double previous)
+        => Math.Clamp(now - previous, 0, 7200);
+
+    internal GroundwaterState Query(BlockPos pos)
     {
-        var key = new RegionKey(pos.X >> 4, pos.Z >> 4, pos.dimension);
+        var key = Key(pos);
         var now = WorldCalendarTime.Seconds(api.World);
-        if (!entries.TryGetValue(key, out var entry))
+        var entry = GetEntry(key, pos, now);
+        var elapsedSeconds = SimulatedElapsedSeconds(now, entry.LastGameSecond);
+        if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) is null)
         {
-            entry = new Entry { State = Derive(pos), LastGameSecond = now };
-            entries[key] = entry;
-            Touch(key, entry);
-            dirty = true;
-            TrimToCount(MaxPersistedRegions);
+            entry.LastGameSecond = now;
+            return entry.State;
         }
-        else Touch(key, entry);
-        var elapsed = Math.Min(7200, Math.Max(0, now - entry.LastGameSecond));
-        if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) is null) { entry.LastGameSecond = now; return entry.State; }
-        if (elapsed > 0 || extractionL > 0) Advance(key, entry, pos, now, extractionL);
-        ExchangeLoadedNeighbors(key, entry, pos, now, elapsed / 30);
-        dirty = true;
+        if (elapsedSeconds > 0)
+        {
+            Advance(key, entry, pos, elapsedSeconds);
+            ExchangeLoadedNeighbors(key, entry, pos, now, elapsedSeconds);
+        }
         return entry.State;
     }
 
@@ -98,10 +155,13 @@ internal sealed class GroundwaterWorldStore : IDisposable
 
     internal double ReturnWater(BlockPos pos, double amountL)
     {
-        var state = Query(pos);
+        var key = Key(pos);
+        var state = PrepareForMutation(key, pos);
+        var entry = entries[key];
         var returned = Math.Clamp(amountL, 0, Math.Max(0, state.CapacityL - state.StorageL));
-        entries[new RegionKey(pos.X >> 4, pos.Z >> 4, pos.dimension)].State = state with { StorageL = state.StorageL + returned };
-        dirty = true;
+        if (returned <= 0) return 0;
+        entry.State = state with { StorageL = state.StorageL + returned };
+        PersistIfChanged(key, entry);
         return returned;
     }
 
@@ -109,47 +169,151 @@ internal sealed class GroundwaterWorldStore : IDisposable
     {
         rollback = () => { };
         if (!double.IsFinite(amountL) || amountL <= 0) return false;
-        var before = Query(pos);
+        var key = Key(pos);
+        var before = PrepareForMutation(key, pos);
         if (before.StorageL < amountL) return false;
-        // Recharge and lateral flow have already been applied by Query. Commit the
-        // draw once, without running exchange a second time between balance checks.
-        var key = new RegionKey(pos.X >> 4, pos.Z >> 4, pos.dimension);
+        var entry = entries[key];
         var ecologyRollback = WaterQuality.ExtractionRollback(api.World, pos);
         var restored = false;
-        rollback = () => {
+        rollback = () =>
+        {
             if (restored) return;
             restored = true;
-            entries[key].State = before; dirty = true; ecologyRollback();
+            entry.State = before;
+            PersistIfChanged(key, entry);
+            ecologyRollback();
         };
-        entries[key].State = before with { StorageL = before.StorageL - amountL };
+        entry.State = before with { StorageL = before.StorageL - amountL };
         WaterQuality.RecordExtraction(api.World, pos, amountL);
-        dirty = true;
+        PersistIfChanged(key, entry);
         return true;
     }
 
     internal void Save()
     {
         if (!dirty) return;
-        TrimToCount(MaxPersistedRegions);
+        int recordCount = legacyStates.Count + persistedDeltas.Count;
         var bytes = Serialize();
-        while (bytes.Length > MaxSaveBytes && entries.Count > 0)
+        if (recordCount > MaxLoadedRegions || bytes.Length > MaxSaveBytes)
         {
-            var targetCount = (int)Math.Floor(entries.Count * (MaxSaveBytes / (double)bytes.Length));
-            TrimToCount(Math.Clamp(targetCount, 0, entries.Count - 1));
-            bytes = Serialize();
+            if (!saveLimitWarningReported)
+            {
+                saveLimitWarningReported = true;
+                api.Logger.Warning("[vsslssmod] Groundwater save exceeds its safety bounds; existing saved data was preserved.");
+            }
+            return;
         }
         api.WorldManager.SaveGame.StoreData(SaveKey, bytes);
         dirty = false;
+        saveLimitWarningReported = false;
     }
 
     private byte[] Serialize()
     {
-        var envelope = new SaveEnvelope { Entries = accessOrder.Select(key => new SaveEntry
+        var envelope = new SaveEnvelopeV2
         {
-            X = key.X, Z = key.Z, Dimension = key.Dimension,
-            State = entries[key].State
-        }).ToList() };
+            Entries = legacyStates.OrderBy(pair => pair.Key.Dimension).ThenBy(pair => pair.Key.X).ThenBy(pair => pair.Key.Z)
+                .Select(pair => new SaveEntryV2
+                {
+                    X = pair.Key.X, Z = pair.Key.Z, Dimension = pair.Key.Dimension, State = pair.Value
+                })
+                .Concat(persistedDeltas.OrderBy(pair => pair.Key.Dimension).ThenBy(pair => pair.Key.X).ThenBy(pair => pair.Key.Z)
+                    .Select(pair => new SaveEntryV2
+                    {
+                        X = pair.Key.X, Z = pair.Key.Z, Dimension = pair.Key.Dimension, Delta = pair.Value
+                    }))
+                .ToList()
+        };
         return JsonSerializer.SerializeToUtf8Bytes(envelope);
+    }
+
+    private Entry GetEntry(RegionKey key, BlockPos pos, double now)
+    {
+        if (entries.TryGetValue(key, out var cached))
+        {
+            Touch(key, cached);
+            return cached;
+        }
+        var baseline = Derive(key, pos);
+        var state = baseline;
+        if (legacyStates.TryGetValue(key, out var legacy))
+        {
+            state = legacy;
+            PersistIfChanged(key, baseline, state);
+        }
+        else if (persistedDeltas.TryGetValue(key, out var delta))
+        {
+            state = ApplyDelta(baseline, delta);
+        }
+        var entry = new Entry { Baseline = baseline, State = state, LastGameSecond = now };
+        entries[key] = entry;
+        Touch(key, entry);
+        TrimCache();
+        return entry;
+    }
+
+    private GroundwaterState PrepareForMutation(RegionKey key, BlockPos pos)
+    {
+        var now = WorldCalendarTime.Seconds(api.World);
+        var entry = GetEntry(key, pos, now);
+        if (api.World.BlockAccessor.GetChunkAtBlockPos(pos) is null)
+        {
+            entry.LastGameSecond = now;
+            return entry.State;
+        }
+        var elapsedSeconds = SimulatedElapsedSeconds(now, entry.LastGameSecond);
+        if (elapsedSeconds > 0) Advance(key, entry, pos, elapsedSeconds);
+        ExchangeLoadedNeighbors(key, entry, pos, now, elapsedSeconds);
+        return entry.State;
+    }
+
+    private void PersistIfChanged(RegionKey key, Entry entry)
+        => PersistIfChanged(key, entry.Baseline, entry.State);
+
+    private void PersistIfChanged(RegionKey key, GroundwaterState baseline, GroundwaterState state)
+    {
+        var delta = CreateDelta(baseline, state);
+        bool removedLegacy = legacyStates.Remove(key);
+        if (delta is { HasChange: true } changed)
+        {
+            bool changedRecord = !persistedDeltas.TryGetValue(key, out var previous) || previous != changed;
+            persistedDeltas[key] = changed;
+            dirty |= removedLegacy || changedRecord;
+        }
+        else
+        {
+            dirty |= removedLegacy || persistedDeltas.Remove(key);
+        }
+    }
+
+    private static GroundwaterDelta? CreateDelta(GroundwaterState baseline, GroundwaterState state)
+    {
+        var delta = new GroundwaterDelta(
+            state.Material == baseline.Material ? null : state.Material,
+            Clean(state.CapacityL - baseline.CapacityL),
+            Clean(state.StorageL - baseline.StorageL),
+            Clean(state.WaterTableDepthM - baseline.WaterTableDepthM),
+            Clean(state.SalinityGPerL - baseline.SalinityGPerL),
+            Clean(state.TemperatureC - baseline.TemperatureC));
+        return delta.HasChange ? delta : null;
+    }
+
+    private static double Clean(double value) => Math.Abs(value) <= DeltaEpsilon ? 0 : value;
+
+    private static GroundwaterState ApplyDelta(GroundwaterState baseline, GroundwaterDelta delta)
+    {
+        if (delta.Validate() is { } error) throw new InvalidDataException(error);
+        var state = new GroundwaterState(
+            delta.MaterialOverride ?? baseline.Material,
+            baseline.StorageL + delta.StorageDeltaL,
+            baseline.CapacityL + delta.CapacityDeltaL,
+            baseline.WaterTableDepthM + delta.WaterTableDepthDeltaM,
+            baseline.FlowLPerDay,
+            baseline.SalinityGPerL + delta.SalinityDeltaGPerL,
+            baseline.TemperatureC + delta.TemperatureDeltaC,
+            0, 0, 0);
+        if (state.Validate() is { } stateError) throw new InvalidDataException(stateError);
+        return state;
     }
 
     private void Touch(RegionKey key, Entry entry)
@@ -158,83 +322,99 @@ internal sealed class GroundwaterWorldStore : IDisposable
         entry.AccessNode = accessOrder.AddLast(key);
     }
 
-    private void TrimToCount(int maximum)
+    private void TrimCache()
     {
-        while (entries.Count > maximum && accessOrder.First is { } oldest)
+        while (entries.Count > MaxCachedRegions && accessOrder.First is { } oldest)
         {
             accessOrder.RemoveFirst();
-            entries.Remove(oldest.Value);
-            dirty = true;
+            if (entries.Remove(oldest.Value, out var entry)) entry.AccessNode = null;
         }
     }
 
-    private GroundwaterState Derive(BlockPos pos)
+    private static RegionKey Key(BlockPos pos) => new(pos.X >> 4, pos.Z >> 4, pos.dimension);
+
+    private static BlockPos RegionCenter(RegionKey key, int y) => new(key.X * 16 + 8, y, key.Z * 16 + 8, key.Dimension);
+
+    private GroundwaterState Derive(RegionKey key, BlockPos pos)
     {
+        // Every position in one 16x16 cell samples the same canonical center and depth.
+        var center = RegionCenter(key, pos.Y);
         var accessor = api.World.BlockAccessor;
-        var surface = accessor.GetTerrainMapheightAt(pos);
-        var material = ClassifyAquifer(accessor, pos);
-        var climate = accessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
+        var surface = accessor.GetTerrainMapheightAt(center);
+        center.Set(center.X, surface, center.Z);
+        var material = ClassifyAquifer(accessor, center, surface);
+        var climate = accessor.GetClimateAt(center, EnumGetClimateMode.WorldGenValues);
         var rainfall = LongTermRainfall(climate);
         var temperature = climate is { Temperature: var temp } && float.IsFinite(temp) ? temp : 15;
-        var terrain = TerrainAt(pos, surface);
+        var terrain = TerrainAt(center, surface);
         var elevationAboveSea = Math.Clamp(surface - api.World.SeaLevel, -64, 160);
         var thickness = Math.Clamp(7 + rainfall * 14 + Math.Clamp((elevationAboveSea + 32) / 160d, 0, 1) * 5
             + terrain.DepressionM * 0.5 - terrain.SlopeMPerM * 20, 5, 32);
-        return GroundwaterHydrologyModel.Derive(worldSeed, pos.X >> 4, pos.Z >> 4, surface, rainfall,
+        return GroundwaterHydrologyModel.Derive(worldSeed, key.X, key.Z, surface, rainfall,
             temperature, material, thickness);
     }
 
-    private void Advance(RegionKey key, Entry entry, BlockPos pos, double now, double extractionL)
+    private void Advance(RegionKey key, Entry entry, BlockPos pos, double elapsedSeconds)
     {
-        var gameElapsed = Math.Clamp(now - entry.LastGameSecond, 0, 7200);
-        var elapsed = gameElapsed / 30;
-        if (elapsed <= 0 && extractionL <= 0) return;
+        if (elapsedSeconds <= 0) return;
         var accessor = api.World.BlockAccessor;
-        var climate = accessor.GetClimateAt(pos, EnumGetClimateMode.NowValues);
+        var center = RegionCenter(key, pos.Y);
+        var surface = accessor.GetTerrainMapheightAt(center);
+        center.Set(center.X, surface, center.Z);
+        var climate = accessor.GetClimateAt(center, EnumGetClimateMode.NowValues);
         var longTermRainfall = LongTermRainfall(climate);
         var currentRainfall = climate is { Rainfall: var rain } && float.IsFinite(rain) ? Math.Clamp(rain, 0, 1) : longTermRainfall;
         var temperature = climate is { Temperature: var temp } && float.IsFinite(temp) ? temp : entry.State.TemperatureC;
-        var surface = accessor.GetTerrainMapheightAt(pos);
-        var terrain = TerrainAt(pos, surface);
+        var terrain = TerrainAt(center, surface);
         var porosity = AquiferMaterials.Properties(entry.State.Material).DrainablePorosity;
-        var elapsedDays = elapsed / 86400d;
+        var elapsedDays = elapsedSeconds / 86400d;
         // WorldgenRainfall is the stable climate input; Rainfall is the current weather event.
         // These are gameplay calibration volumes, not a claim of real-world hydrologic units.
         var rainRecharge = (longTermRainfall * 80 + currentRainfall * 240) * (0.25 + porosity) * elapsedDays;
         var riverRecharge = (longTermRainfall * 30 + currentRainfall * 120)
             * Math.Clamp(terrain.DepressionM / 6d, 0, 1) * (0.25 + porosity) * elapsedDays;
-        var ecologicalRecharge = WaterQuality.RegionAt(api.World, pos).RechargeMultiplier;
-        rainRecharge *= ecologicalRecharge; riverRecharge *= ecologicalRecharge;
+        var ecologicalRecharge = WaterQuality.RegionAt(api.World, center).RechargeMultiplier;
+        rainRecharge *= ecologicalRecharge;
+        riverRecharge *= ecologicalRecharge;
         var springFactor = Math.Clamp(terrain.SlopeMPerM * 5 + Math.Max(0, surface - api.World.SeaLevel) / 200d, 0, 1);
-        var springDischarge = Math.Max(0, entry.State.StorageL / entry.State.CapacityL - 0.55) * springFactor * 70 * elapsedDays;
         var neighbourDepth = NeighbourDepth(key, entry.State.WaterTableDepthM);
         var step = GroundwaterHydrologyModel.Advance(entry.State, new GroundwaterInputs(
-            elapsed, rainRecharge, riverRecharge, entry.State.StorageL * elapsed / 864000d,
-            springDischarge, Math.Max(0, extractionL), temperature,
-            Math.Clamp(0.25 + longTermRainfall * 0.65, 0, 1),
-            neighbourDepth, 16));
+            elapsedSeconds, rainRecharge, riverRecharge, entry.State.StorageL * elapsedSeconds / 864000d,
+            Math.Max(0, entry.State.StorageL / entry.State.CapacityL - 0.55) * springFactor * 70 * elapsedDays,
+            0, temperature,
+            Math.Clamp(0.25 + longTermRainfall * 0.65, 0, 1), neighbourDepth, 16));
         entry.State = step.State;
-        entry.LastGameSecond += gameElapsed;
+        entry.LastGameSecond += elapsedSeconds;
+        PersistIfChanged(key, entry);
     }
 
-    private void ExchangeLoadedNeighbors(RegionKey key, Entry entry, BlockPos pos, double now, double elapsed)
+    private void ExchangeLoadedNeighbors(RegionKey key, Entry entry, BlockPos pos, double now, double elapsedSeconds)
     {
-        if (elapsed <= 0) return;
-        // Only loaded/persisted cells participate. This keeps the world sparse and avoids
-        // loading chunks solely for a background hydrology calculation.
+        if (elapsedSeconds <= 0) return;
+        // Only cells already observed or persistently modified participate. The cache
+        // holds derived neighbors temporarily, while the persistent delta map stays lossless.
         foreach (var (dx, dz) in new[] { (-1, 0), (1, 0), (0, -1), (0, 1) })
         {
-            var neighbourKey = new RegionKey(key.X + dx, key.Z + dz, key.Dimension);
-            if (!entries.TryGetValue(neighbourKey, out var neighbour)) continue;
-            Touch(neighbourKey, neighbour);
-            var neighbourPos = pos.Copy().Set(pos.X + dx * 16, pos.Y, pos.Z + dz * 16);
-            if (api.World.BlockAccessor.GetChunkAtBlockPos(neighbourPos) is null) continue;
-            Advance(neighbourKey, neighbour, neighbourPos, now, 0);
-            var transfer = GroundwaterHydrologyModel.Exchange(entry.State, neighbour.State,
-                elapsed, 16);
+            var neighborKey = new RegionKey(key.X + dx, key.Z + dz, key.Dimension);
+            var neighborPos = pos.Copy().Set(pos.X + dx * 16, pos.Y, pos.Z + dz * 16);
+            if (!entries.TryGetValue(neighborKey, out var neighbor))
+            {
+                // Restore a previously changed region after LRU eviction. Untouched
+                // baseline-only neighbors remain absent until they are queried.
+                if (!legacyStates.ContainsKey(neighborKey) && !persistedDeltas.ContainsKey(neighborKey)) continue;
+                neighbor = GetEntry(neighborKey, neighborPos, now);
+            }
+            if (api.World.BlockAccessor.GetChunkAtBlockPos(neighborPos) is null) continue;
+            var neighborElapsed = SimulatedElapsedSeconds(now, neighbor.LastGameSecond);
+            if (neighborElapsed > 0) Advance(neighborKey, neighbor, neighborPos, neighborElapsed);
+            var exchangeElapsed = Math.Min(elapsedSeconds, neighborElapsed);
+            if (exchangeElapsed <= 0) continue;
+            var transfer = GroundwaterHydrologyModel.Exchange(entry.State, neighbor.State, exchangeElapsed, 16);
+            if (transfer.AToBL <= DeltaEpsilon && transfer.BToAL <= DeltaEpsilon) continue;
             entry.State = transfer.A;
-            neighbour.State = transfer.B;
-            dirty = true;
+            neighbor.State = transfer.B;
+            PersistIfChanged(key, entry);
+            PersistIfChanged(neighborKey, neighbor);
         }
     }
 
@@ -251,10 +431,10 @@ internal sealed class GroundwaterWorldStore : IDisposable
         return best;
     }
 
-    private static AquiferMaterialClass ClassifyAquifer(IBlockAccessor accessor, BlockPos pos)
+    private static AquiferMaterialClass ClassifyAquifer(IBlockAccessor accessor, BlockPos center, int surface)
     {
         var samples = new[] { 2, 5, 8, 12 }
-            .Select(offset => accessor.GetBlock(pos.Copy().Set(pos.X, Math.Max(1, pos.Y - offset), pos.Z)))
+            .Select(offset => accessor.GetBlock(center.Copy().Set(center.X, Math.Max(1, surface - offset), center.Z)))
             .Select(block => Classify(block.Code?.Path ?? ""))
             .GroupBy(material => material)
             .OrderByDescending(group => group.Count())
@@ -300,21 +480,54 @@ internal sealed class GroundwaterWorldStore : IDisposable
             var bytes = api.WorldManager.SaveGame.GetData(SaveKey);
             if (bytes is null) return;
             if (bytes.Length is 0 or > MaxSaveBytes) throw new InvalidDataException("Invalid groundwater save length.");
-            var envelope = JsonSerializer.Deserialize<SaveEnvelope>(bytes, new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
-            if (envelope?.Format != "seraph.release.groundwater" || envelope.Schema != 1 || envelope.Entries is null
-                || envelope.Entries.Count > MaxLoadedRegions || envelope.Entries.Any(e => e is null || e.State.Validate() is not null)
-                || envelope.Entries.Select(e => (e.X, e.Z, e.Dimension)).Distinct().Count() != envelope.Entries.Count)
-                throw new InvalidDataException("Unsupported or invalid release groundwater format.");
-            foreach (var item in envelope.Entries)
-                if (item.State.Validate() is null)
-                {
-                    var key = new RegionKey(item.X, item.Z, item.Dimension);
-                    var entry = new Entry { State = item.State, LastGameSecond = WorldCalendarTime.Seconds(api.World) };
-                    entries[key] = entry;
-                    Touch(key, entry);
-                }
-            if (entries.Count > MaxPersistedRegions) TrimToCount(MaxPersistedRegions);
+            var header = JsonSerializer.Deserialize<SaveEnvelopeHeader>(bytes, strictJson);
+            if (header?.Format != "seraph.release.groundwater" || header.Entries.ValueKind != JsonValueKind.Array)
+                throw new InvalidDataException("Unsupported or invalid groundwater save header.");
+            if (header.Schema == 1) LoadLegacyV1(bytes);
+            else if (header.Schema == SaveSchema) LoadV2(bytes);
+            else throw new InvalidDataException("Unsupported groundwater save schema.");
         }
         catch (Exception ex) { throw new InvalidDataException("Groundwater state rejected; original data preserved.", ex); }
+    }
+
+    private void LoadLegacyV1(byte[] bytes)
+    {
+        var envelope = JsonSerializer.Deserialize<SaveEnvelopeV1>(bytes, strictJson);
+        if (envelope?.Format != "seraph.release.groundwater" || envelope.Schema != 1 || envelope.Entries is null
+            || envelope.Entries.Count > MaxLoadedRegions || envelope.Entries.Any(entry => entry is null || entry.State.Validate() is not null))
+            throw new InvalidDataException("Unsupported or invalid legacy groundwater state.");
+        var seen = new HashSet<RegionKey>();
+        foreach (var item in envelope.Entries)
+        {
+            var key = new RegionKey(item!.X, item.Z, item.Dimension);
+            if (!seen.Add(key)) throw new InvalidDataException("Duplicate legacy groundwater region.");
+            legacyStates.Add(key, item.State);
+        }
+    }
+
+    private void LoadV2(byte[] bytes)
+    {
+        var envelope = JsonSerializer.Deserialize<SaveEnvelopeV2>(bytes, strictJson);
+        if (envelope?.Format != "seraph.release.groundwater" || envelope.Schema != SaveSchema || envelope.Entries is null
+            || envelope.Entries.Count > MaxLoadedRegions)
+            throw new InvalidDataException("Unsupported or invalid groundwater delta state.");
+        var seen = new HashSet<RegionKey>();
+        foreach (var item in envelope.Entries)
+        {
+            if (item is null || item.State.HasValue == item.Delta.HasValue)
+                throw new InvalidDataException("Groundwater entry must contain exactly one state representation.");
+            var key = new RegionKey(item.X, item.Z, item.Dimension);
+            if (!seen.Add(key)) throw new InvalidDataException("Duplicate groundwater region.");
+            if (item.State is { } state)
+            {
+                if (state.Validate() is not null) throw new InvalidDataException("Invalid legacy groundwater state.");
+                legacyStates.Add(key, state);
+            }
+            else if (item.Delta is { } delta)
+            {
+                if (delta.Validate() is not null || !delta.HasChange) throw new InvalidDataException("Invalid groundwater delta.");
+                persistedDeltas.Add(key, delta);
+            }
+        }
     }
 }

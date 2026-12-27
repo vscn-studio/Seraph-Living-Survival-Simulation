@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.39 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.40 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.40 — 2026-12-28
+
+**中文**
+- 地下水初始状态按世界种子、地形、地质和世界生成气候确定。只读查询留在有界 LRU 缓存中，不再创建持久存档记录。
+- 只持久化相对初始状态的含水量、含水层深度、温度和地质变化。缓存淘汰不会删除已经抽取、回灌或交换形成的地下水状态，并兼容迁移旧版绝对状态。
+- 统一地下水演化和区域交换的游戏秒数，移除重复时间缩放。地质与气候采样固定在 16×16 区域中心和地表基准高度。
+
+**English**
+- Derive initial groundwater from the world seed, terrain, geology and world-generation climate. Read-only queries now remain in a bounded LRU cache without creating persistent save entries.
+- Persist only changes in storage, water-table depth, temperature and geology relative to the baseline. Cache eviction preserves groundwater changes from extraction, returns and exchange. Existing absolute-state saves migrate on access.
+- Use consistent game seconds for groundwater evolution and regional exchange. Remove repeated time scaling and anchor geology and climate sampling to each 16×16 region center at its surface reference height.
 
 ## 1.0.39 — 2026-12-28
 
