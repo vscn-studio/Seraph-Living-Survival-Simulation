@@ -1026,9 +1026,6 @@ internal sealed partial class ChunkPollutionStore : IDisposable
         return volumes.DistinctBy(p => (p.X, p.Y, p.Z, p.Kind)).Take(768).ToArray();
     }
 
-    internal WaterBatch? MapWater(PollutionChunk key) => columns.TryGetValue(key, out var column) && column.WaterCell is { } pos
-        ? WaterQuality.WorldSource(api.World, pos, config()) : null;
-
     private Block? ReadRouteBlock(BlockPos pos)
     {
         if (!columns.TryGetValue(Key(pos), out var column) || !column.Chunks.TryGetValue(pos.Y >> 5, out var chunk)

@@ -269,142 +269,11 @@ internal static class PollutionCaptureChecks
         Require(((PollutionLoad)Call(store, "LoadAt", pos)!).Fecal == 0,
             "A distant source contaminated the entire map column.");
         Require(Call(store, "Get", new BlockPos(16, 15, 16, 1)) is null, "Pollution crossed dimensions.");
-        var mapSampleType = mod.GetType("Seraph.World.PollutionMapLayer", true)!.GetNestedType("MapSample", flags)!;
-        var mapSample = Activator.CreateInstance(mapSampleType, flags, null, [sample, 2d, .02d, .25d], null)!;
-        var wire = JsonSerializer.SerializeToUtf8Bytes(mapSample, mapSampleType);
-        var restoredSample = JsonSerializer.Deserialize(wire, mapSampleType)!;
-        var restoredSnapshot = mapSampleType.GetProperty("Snapshot")!.GetValue(restoredSample)!;
-        Require((int)restoredSnapshot.GetType().GetProperty("Manure")!.GetValue(restoredSnapshot)! == 1
-            && (int)restoredSnapshot.GetType().GetProperty("SourceCount")!.GetValue(restoredSnapshot)! == 1
-            && ((PollutionLoad)restoredSnapshot.GetType().GetProperty("Load")!.GetValue(restoredSnapshot)!).Fecal == 1,
-            "Map serialization lost source values.");
-        Require(((RegionalEnvironment)restoredSnapshot.GetType().GetProperty("Region")!.GetValue(restoredSnapshot)!).Valid(),
-            "The real map payload did not survive JSON roundtrip.");
-        // Exercise the real receive -> main-thread installation -> native map hover path.
-        var clientEntity = new EntityPlayer();
-        var clientPlayer = FixtureClientPlayer.Make(clientEntity);
-        var clientWorld = Proxy(typeof(IClientWorldAccessor), (m, _) => m.Name switch {
-            "get_Player" => clientPlayer, "get_ElapsedMilliseconds" => now,
-            _ => throw new Exception("Unexpected map world call " + m.Name)
-        });
-        var clientEvents = Proxy(typeof(IClientEventAPI), (m, a) => {
-            if (m.Name == "EnqueueMainThreadTask") { ((Action)a![0]!)(); return null; }
-            throw new Exception("Unexpected map event " + m.Name);
-        });
-        var logger = Proxy(typeof(ILogger), (_, _) => null);
-        var draws = new List<(double X, double Y, double Width, double Height)>();
-        var mouseX = 160; var mouseY = 160;
-        var input = Proxy(typeof(IInputAPI), (m, _) => m.Name switch {
-            "get_MouseX" => mouseX, "get_MouseY" => mouseY, _ => throw new Exception(m.Name)
-        });
-        var render = Proxy(typeof(IRenderAPI), (m, a) => {
-            if (m.Name == "Render2DTexture") { draws.Add((Convert.ToDouble(a![1]), Convert.ToDouble(a[2]), Convert.ToDouble(a[3]), Convert.ToDouble(a[4]))); return null; }
-            if (m.Name == "DeleteTexture") return null;
-            throw new Exception("Unexpected map render " + m.Name);
-        });
-        var clientApi = Proxy(typeof(ICoreClientAPI), (m, _) => m.Name switch {
-            "get_World" => clientWorld, "get_Event" => clientEvents, "get_Logger" => logger,
-            "get_Render" => render, "get_Input" => input, "get_Gui" => Proxy(typeof(IGuiAPI), (m, _) => m.Name == "DeleteTexture" ? null : throw new Exception(m.Name)),
-            _ => throw new Exception("Unexpected map API " + m.Name)
-        });
-        var mapLayer = new PollutionMapLayer((ICoreClientAPI)clientApi, null!);
-        var mapArray = Array.CreateInstance(mapSampleType, 1); mapArray.SetValue(mapSample, 0);
-        mapLayer.OnDataFromServer(JsonSerializer.SerializeToUtf8Bytes(mapArray, mapArray.GetType()));
-        Require(((IDictionary)Field(mapLayer, "cells")!).Count == 1, "Client silently rejected the real map payload.");
-        RuntimeEnv.GUIScale = 1;
-        var translations = new TranslationService("zh-cn", null!);
-        var entries = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../../assets/vsslssmod/lang/zh-cn.json")))!;
-        typeof(TranslationService).GetField("entryCache", flags)!.SetValue(translations, entries.ToDictionary(p => "vsslssmod:" + p.Key, p => p.Value));
-        typeof(TranslationService).GetField("loaded", flags)!.SetValue(translations, true);
-        Lang.AvailableLanguages["zh-cn"] = translations; Lang.ChangeLanguage("zh-cn");
-        var mapElement = (GuiElementMap)RuntimeHelpers.GetUninitializedObject(typeof(GuiElementMap));
-        mapElement.Bounds = ElementBounds.Fixed(0, 0, 320, 320).WithParent(ElementBounds.Empty);
-        mapElement.Bounds.CalcWorldBounds();
-        mapElement.CurrentBlockViewBounds = new Cuboidd(0, 0, 0, 32, 1, 32);
-        var hover = new StringBuilder();
-        mapLayer.OnMouseMoveClient(new MouseEvent(160, 160), mapElement, hover);
-        Require(hover.ToString().Contains("污染源：1") && !hover.ToString().Contains("粪便方块/储存"),
-            "Native map hover lost actual sampled values/source counts: " + hover);
-        var snapshotType = sample.GetType();
-        var salineSnapshot = JsonSerializer.Deserialize(JsonSerializer.Serialize(sample, snapshotType), snapshotType)!;
-        snapshotType.GetProperty("SaltWater")!.SetValue(salineSnapshot, 1);
-        var salineMap = Activator.CreateInstance(mapSampleType, flags, null, [salineSnapshot, 2d, 0d, .25d], null)!;
-        // The production map sample carries the sampled water batch separately
-        // from the pollution snapshot. Populate it here so the hover path tests
-        // the same saline warning shown for a real sampled water cell.
-        mapSampleType.GetProperty("Water")!.SetValue(salineMap, new WaterBatch
-        {
-            VolumeL = 1000,
-            SaltGramsPerL = 35,
-            Source = "salt",
-            Unverified = false
-        });
-        mapArray.SetValue(salineMap, 0);
-        mapLayer.OnDataFromServer(JsonSerializer.SerializeToUtf8Bytes(mapArray, mapArray.GetType()));
-        hover.Clear(); mapLayer.OnMouseMoveClient(new MouseEvent(160, 160), mapElement, hover);
-        Require(hover.ToString().Contains("不要饮用") && !hover.ToString().Contains("可直接饮用"),
-            "Map advice treated a saline sample as unsalted default water.");
-        mapElement.CurrentBlockViewBounds = new Cuboidd(320, 0, 320, 352, 1, 352);
-        hover.Clear(); mapLayer.OnMouseMoveClient(new MouseEvent(160, 160), mapElement, hover);
-        Require(hover.ToString().Contains("暂无采样"), "Unsampled map column silently produced no information.");
-        var cachedText = Field(mapLayer, "hoverText");
-        hover.Clear(); mapLayer.OnMouseMoveClient(new MouseEvent(161, 161), mapElement, hover);
-        Require(ReferenceEquals(cachedText, Field(mapLayer, "hoverText")), "Same-column hover rebuilt its cached text.");
-        hover.Clear(); mapLayer.OnMouseMoveClient(new MouseEvent(-1, 160), mapElement, hover);
-        Require(hover.Length == 0, "Map hover leaked outside its viewport.");
-        typeof(PollutionMapLayer).GetField("pixel", flags)!.SetValue(mapLayer, new LoadedTexture((ICoreClientAPI)clientApi, 123, 1, 1));
-        foreach (var scale in new[] { 1f, 1.5f, 2f })
-        {
-            RuntimeEnv.GUIScale = scale;
-            mapElement.Bounds = ElementBounds.Fixed(0, 0, 320, 320).WithEmptyParent(); mapElement.Bounds.CalcWorldBounds();
-            mapElement.CurrentBlockViewBounds = new Cuboidd(-16, 0, -16, 80, 1, 80);
-            draws.Clear(); mapLayer.Render(mapElement, 0);
-            Require(draws.Count == 5 && draws.Count(d => d.Width == 1) == 2 && draws.Count(d => d.Height == 1) == 2,
-                "Map did not draw the sampled cell plus its four borders at scale " + scale);
-            var fill = draws.Single(d => d.Width > 1 && d.Height > 1);
-            Require(Math.Abs(fill.Width - 320 * scale / 3) < .001 && Math.Abs(fill.Height - fill.Width) < .001,
-                "Sample overlay is still split into half-cell bars.");
-            Require(draws.All(d => d.X >= 0 && d.Y >= 0), "Negative chunk coordinates escaped viewport conversion.");
-        }
-        mapLayer.OnDataFromServer("[]"u8.ToArray()); draws.Clear(); mapLayer.Render(mapElement, 0);
-        Require(draws.Count == 0, "Empty sample set still rendered a grid.");
-        mapLayer.Active = false; draws.Clear(); mapLayer.Render(mapElement, 0);
-        Require(draws.Count == 0, "Disabled layer still rendered.");
-        RuntimeEnv.GUIScale = 1;
-        Console.WriteLine("PASS map sampled-cell fills and borders only at three scales, cached hover, pointer bounds and layer disable");
-        mapLayer.Dispose();
-        // Dispatch through the real manager/composer and a recording native dialog.
-        // GPU tooltip composition remains part of the separate native Cairo tests.
-        var dialog = (RecordingMapDialog)RuntimeHelpers.GetUninitializedObject(typeof(RecordingMapDialog));
-        dialog.Composers = new GuiDialog.DlgComposers(dialog);
-        var composer = (GuiComposer)Activator.CreateInstance(typeof(GuiComposer), flags, null,
-            [clientApi, mapElement.Bounds, "map-pollution-check"], null)!;
-        ((IDictionary)typeof(GuiComposer).GetField("interactiveElements", flags)!.GetValue(composer)!)["mapElem"] = mapElement;
-        dialog.SingleComposer = composer; dialog.SetState(true, true, EnumDialogType.Dialog);
-        var nativeManager = (WorldMapManager)RuntimeHelpers.GetUninitializedObject(typeof(WorldMapManager));
-        nativeManager.worldMapDlg = dialog;
-        var polling = new PollutionMapLayer((ICoreClientAPI)clientApi, nativeManager);
-        polling.OnTick(0); Require(dialog.Refreshes == 1, "Focused map did not refresh stationary hover.");
-        for (var i = 0; i < 60; i++) polling.OnTick(.016f);
-        Require(dialog.Refreshes == 1, "Unchanged map rebuilt hover every frame.");
-        mapElement.CurrentBlockViewBounds.X1++;
-        polling.OnTick(0); Require(dialog.Refreshes == 1, "Panning bypassed synthetic Cairo refresh throttle.");
-        now += 200; polling.OnTick(0); Require(dialog.Refreshes == 2, "Panning under stationary pointer did not refresh hover.");
-        now += 1000; polling.OnTick(0); Require(dialog.Refreshes == 3, "Sample age did not refresh once per second.");
-        polling.OnDataFromServer("[]"u8.ToArray()); Require(dialog.Refreshes == 4, "Incoming data did not refresh native hover.");
-        dialog.SetState(true, false, EnumDialogType.Dialog); now += 1000; polling.OnTick(0);
-        Require(dialog.Refreshes == 4 && !dialog.Focused, "Layer stole focus or dispatched to an unfocused dialog.");
-        dialog.SetState(true, true, EnumDialogType.Dialog); polling.OnTick(0);
-        Require(dialog.Refreshes == 5, "Regaining focus did not refresh stationary hover.");
-        for (var i = 0; i < 10; i++) { now += 20; mapElement.CurrentBlockViewBounds.X1 += .1; polling.OnTick(.02f); }
-        Require(dialog.Refreshes == 6, "Continuous panning refreshed Cairo at the native 50 Hz tick rate.");
-        mouseX = -1; now += 1000; polling.OnTick(0); Require(dialog.Refreshes == 6, "Pointer outside map refreshed hover.");
-        mouseX = 160; dialog.SetState(true, true, EnumDialogType.HUD); polling.OnTick(0);
-        Require(dialog.Refreshes == 6, "Layer forced HUD minimap focus/hover.");
-        dialog.SetState(false, true, EnumDialogType.Dialog); polling.OnTick(0);
-        Require(dialog.Refreshes == 6, "Closed map received hover updates.");
-        polling.Dispose(); composer.Dispose();
-        Console.WriteLine("PASS native map manager/composer event dispatch: stationary cursor, pan, sample/age refresh, focus regain, closed/HUD/outside guards and no per-frame refresh");
+        Require(mod.GetType("Seraph.World.PollutionMapLayer") == null, "Survival must not register an independent map layer.");
+        var cachedSample = ((ChunkPollutionStore)store).Get(new BlockPos(16, 0, 16, 0));
+        Require(cachedSample != null && double.IsFinite(PollutionText.Levels(cachedSample).Water)
+            && double.IsFinite(PollutionText.Levels(cachedSample).Air) && reads == beforeLookup,
+            "Environmental readings must use cached samples without world scans.");
         // Rain-height protection is distinct from the target water's own Y.
         var heights = (ushort[])Field(column, "Heights")!;
         heights[5 + 32 * 6] = 3;
@@ -539,6 +408,8 @@ internal static class PollutionCaptureChecks
         Require(((IDictionary)Field(store, "columns")!).Count == 1, "Chunk load events did not register a column.");
         hooks["ChunkColumnUnloaded"].DynamicInvoke(new Vec3i(0, 0, 0));
         Require(((IDictionary)Field(store, "columns")!).Count == 0, "Chunk unload events retained the column.");
+        // Finish any yielded batch that captured the clock before the admin time reset.
+        while (Field(store, "simulationWork") is not null) Call(store, "Simulate", now);
         // Dense residual pollution must yield across callbacks and decay after all sources
         // are removed, without reserializing the whole chunk during ordinary simulation.
         hooks["ChunkColumnLoaded"].DynamicInvoke(new Vec2i(2, 0), new IWorldChunk[] { (IWorldChunk)chunk });
@@ -625,19 +496,8 @@ internal static class PollutionCaptureChecks
         Console.WriteLine("PASS loaded-chunk recovery and stale cleanup stay within 128 entries per callback");
         store.Dispose();
         Require(hooks.Count == 0, "Pollution event handlers leaked after disposal.");
-        Console.WriteLine("PASS native chunk pollution capture: bounded batches, empty containers, canopy, cached lookup, dimension, persistence, map roundtrip and load/unload events");
+        Console.WriteLine("PASS native chunk pollution capture: bounded batches, empty containers, canopy, cached lookup, dimension, persistence, cached environment readings and load/unload events");
     }
 
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
-
-    private sealed class RecordingMapDialog : GuiDialogWorldMap
-    {
-        private RecordingMapDialog() : base(null!, null!, null!, null!) { }
-        internal int Refreshes;
-        internal void SetState(bool open, bool focus, EnumDialogType type) { opened = open; focused = focus; dialogType = type; }
-        public override void OnMouseMove(MouseEvent args) => Refreshes++;
-    }
 }
-
-
-

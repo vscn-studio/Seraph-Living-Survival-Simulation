@@ -1,12 +1,16 @@
 # Seraph A Living Survival Simulation
 
-炽天使：生存模拟 **1.0.38**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
+炽天使：生存模拟 **1.0.41**，适用于 Vintage Story **1.22.x**。客户端和服务端均需安装主包。可选调试包仅供客户端使用，并依赖 VSImGui 1.2.7。
 
 [English](README_en.md) · [更新日志 / Changelog](CHANGELOG.md) · [第一轮测试整合包](MODPACK.md) · [API 文档](API.md)
 
+纸图污染显示由 Immersive Maps API 1.0.0 管理。使用 `.imma` 切换图层。生存模拟仅提供已缓存的水体与空气污染读数，未安装地图扩展时仍正常运行。
+
+编译时将 Immersive Maps API 项目放在相邻目录，或设置 MSBuild 的 MapsApiProject 或 MapsApiDll。两者均不存在时，构建将省略可选的服务端读数回调。
+
 ## 安装
 
-将主包 `vsslssmod-1.0.38.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.38.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
+将主包 `vsslssmod-1.0.41.zip` 安装到客户端和服务端的 `Mods` 目录。调试包 `vsslssmoddebug-1.0.41.zip` 为可选项，需要另行安装 VSImGui 1.2.7。服务端与所有客户端应使用同一版本。
 
 Seraph 可独立运行，不要求安装其他玩法模组。唯一必需依赖是 Vintage Story 1.22.x。VSImGui 仅供可选调试包使用，不是主模组的依赖。
 

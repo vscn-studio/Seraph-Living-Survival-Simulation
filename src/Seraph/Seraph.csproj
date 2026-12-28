@@ -9,6 +9,16 @@
   <ItemGroup Condition="!Exists('$(RealSmokePath)')">
     <Compile Remove="Server/RealSmokeGasTransport.cs" />
   </ItemGroup>
+  <PropertyGroup>
+    <MapsApiProject Condition="'$(MapsApiProject)' == ''">$(MSBuildThisFileDirectory)../../../Immersive Maps API/ImmersiveMapsAPI.csproj</MapsApiProject>
+    <DefineConstants Condition="Exists('$(MapsApiProject)') or Exists('$(MapsApiDll)')">$(DefineConstants);HAS_MAPS_API</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(MapsApiDll)')">
+    <Reference Include="ImmersiveMapsAPI" HintPath="$(MapsApiDll)" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('$(MapsApiDll)') and Exists('$(MapsApiProject)')">
+    <ProjectReference Include="$(MapsApiProject)" Private="false" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../assets/vsslssmod/config/foods.json" LogicalName="Seraph.FoodDefaults" />
     <ProjectReference Include="../Seraph.Application/Seraph.Application.csproj" />

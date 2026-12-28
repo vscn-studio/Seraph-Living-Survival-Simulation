@@ -1,6 +1,16 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.40 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.41 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.41 — 2026-12-28
+
+**中文**
+- 移除独立污染地图图层、悬停补丁和整片视图同步。安装 Immersive Maps API 1.0.0 后，服务端只提供已缓存的水体和空气污染读数。水质、疾病和环境模拟保持运行。
+- 调试工具同步更新至 1.0.41。
+
+**English**
+- Removed the separate pollution map layer, hover patch and viewport synchronization. Immersive Maps API 1.0.0 can now read cached water and air levels on the server. Water quality, disease and environmental simulation continue to run.
+- Updated the debug companion to 1.0.41.
 
 ## 1.0.40 — 2026-12-28
 

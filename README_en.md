@@ -1,12 +1,16 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.38** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.41** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
+Immersive Maps API 1.0.0 manages the paper map pollution overlay. Toggle it with `.imma`. Survival supplies cached water and air readings and can run without the map extension.
+
+Build with the adjacent Immersive Maps API project or set MapsApiProject or MapsApiDll in MSBuild to include the optional server callback. Without either, the build omits it.
+
 ## Installation
 
-Install the main package `vsslssmod-1.0.38.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.38.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.41.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.41.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 

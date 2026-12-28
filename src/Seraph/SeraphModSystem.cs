@@ -57,8 +57,6 @@ public sealed partial class SeraphModSystem : ModSystem
         api.RegisterItemClass("vsslssmodmanure", typeof(World.ItemManure));
         api.RegisterEntityBehaviorClass("vsslssmodclosedeyerest", typeof(ClosedEyeRestBehavior));
         api.RegisterBlockEntityBehaviorClass("vsslssmodsaltresidue", typeof(World.SaltResidueBehavior));
-        api.ModLoader.GetModSystem<Vintagestory.GameContent.WorldMapManager>()
-            .RegisterMapLayer<World.PollutionMapLayer>("vsslssmodpollution", .2);
         api.RegisterBlockClass("vsslssmodwellhead", typeof(World.BlockWellHead));
         api.RegisterBlockEntityClass("vsslssmodchimney", typeof(World.BlockEntityChimney));
         api.RegisterBlockClass("vsslssmodchimney", typeof(World.BlockChimney));
@@ -124,6 +122,10 @@ public sealed partial class SeraphModSystem : ModSystem
     {
         server = new ServerCoordinator(api) { AddonOwner = this };
         server.Start();
+#if HAS_MAPS_API
+        if (api.ModLoader.IsModEnabled("immersivemapsapi"))
+            api.Event.ServerRunPhase(EnumServerRunPhase.RunGame, () => RegisterPollutionReadings(api));
+#endif
         downedBridge = new(api);
         physiologyBridge = new(api);
         calendarBridge = new(server);
@@ -172,6 +174,10 @@ public sealed partial class SeraphModSystem : ModSystem
         injuryActionBridge?.Dispose();
         laborBridge?.Dispose();
         vehicleBridge?.Dispose();
+#if HAS_MAPS_API
+        pollutionReadings?.Dispose();
+        pollutionReadings = null;
+#endif
         server?.Dispose();
         waterTransfer?.Dispose();
         cottageWater?.Dispose();

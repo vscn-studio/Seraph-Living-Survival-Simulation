@@ -46,7 +46,6 @@ try
     if (args.Contains("--runtime-work")) { RuntimeWorkChecks.Run(); return 0; }
     if (args.Contains("--world-interactions")) { Assembly.Load("VintagestoryLib"); LocalizedTextChecks.Run(mod); WaterHoverChecks.Run(); ChimneyChecks.Run(); SmokeBridgeChecks.Run(); StoneFirepitChecks.Run(gamePath); return 0; }
     if (args.Contains("--recipes")) { RecipeChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"))); RecipeMetadataChecks.Run(mod, gamePath); return 0; }
-    if (args.Contains("--map-hover")) { HandbookChecks.Run(args.Skip(1).First(Directory.Exists), configureCairo: true); MapHoverRenderChecks.Run(); return 0; }
     if (args.Contains("--pollution")) { PollutionRouteChecks.Run(); PondPollutionChecks.Run(); PollutionCaptureChecks.Run(mod); PollutionDebugChecks.Run(); return 0; }
     if (args.Contains("--metrics")) { CharacterMetricChecks.Run(mod); return 0; }
     if (args.Contains("--clothing")) { ClothingChecks.Run(); return 0; }
@@ -212,7 +211,6 @@ try
     WaterHoverChecks.Run();
     FixtureHelpChecks.Run();
     PollutionCaptureChecks.Run(mod);
-    MapHoverRenderChecks.Run();
     FixtureChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")));
     FixtureOrientationChecks.Run();
     ClosedEyeRestChecks.Run(gamePath);

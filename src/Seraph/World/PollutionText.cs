@@ -28,16 +28,6 @@ internal static class PollutionText
         return lines.Concat([text("water-drinking-advice", [text("water-advice-" + advice, [])])]).ToArray();
     }
 
-    internal static string MapWaterStatus(PollutionSnapshot sample, System.Func<string, object[], string> text)
-    {
-        if (sample.FreshWater <= 0 && sample.SaltWater <= 0)
-            return text("water-status-no-water", []);
-        var levels = Levels(sample);
-        var status = sample.SaltWater > 0 ? "avoid" : levels.Water >= .6 ? "danger"
-            : levels.Water > .15 ? "treat" : "ready";
-        return text("water-status-" + status, []);
-    }
-
     internal static PollutionLevels Levels(PollutionSnapshot sample)
     {
         var local = PollutionModel.Levels(sample.Load);
