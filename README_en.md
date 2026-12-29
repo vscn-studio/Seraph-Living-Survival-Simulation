@@ -1,16 +1,16 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.41** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.42** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
-Immersive Maps API 1.0.0 manages the paper map pollution overlay. Toggle it with `.imma`. Survival supplies cached water and air readings and can run without the map extension.
+Earlier builds of Immersive Maps API can read cached water and air pollution levels. Newer builds have retired that callback. Pollution simulation continues independently.
 
 Build with the adjacent Immersive Maps API project or set MapsApiProject or MapsApiDll in MSBuild to include the optional server callback. Without either, the build omits it.
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.41.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.41.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.42.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.42.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -40,6 +40,8 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 ## Features
 
 - **Nutrition and digestion** — Calories, six nutrient reserves, electrolytes, and a searchable food handbook. When glycogen is sufficient, some post-meal energy is converted to fat, producing up to 25 W of additional body heat in total.
+- **Vitamin A** use is about 3.33 points per game day. Food restores twice as much below 20 points. The bonus tapers off by 40. With Butchering installed, use clean offal in pies, blood sausage or black pudding to replenish vitamin A.
+- **Body fat and activity** Each kg of fat above 30 kg lowers the movement cap by 2 percentage points, down to 60%. Walking, running, climbing and working take more energy as the load rises. Fat covers the extra cost.
 - **Hydration and water quality** — Water absorption, contamination spread and decay, filtration, boiling, distillation, wells, and bathtub water treatment.
 - **Fitness and rest** — Stamina, work fatigue, muscle training, sleep, nutritional benefits, and fatigue recovery. Adrenaline gradually restores stamina at 1–10% per second, up to 100%. The yellow reserve is spent first and fades within 10 seconds after adrenaline ends.
 - **Temperature and environment** — Sun exposure and shade, clothing, wind and rain, heat exchange in water, hypothermia, and frostbite. Frostbite risk accumulates on exposed body parts only when the ambient temperature is below 0°C. Core-temperature tooltips show recent heat production and environmental conditions.

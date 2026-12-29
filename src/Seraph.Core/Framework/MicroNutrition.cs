@@ -21,6 +21,9 @@ public static class MicroNutrition
         "bcomplex" => 2,
         _ => 2
     };
+    // Scale only the yield of absorbed A. Daily depletion and stomach emptying are independent.
+    public static double VitaminAYield(double reserve) => 1 + Math.Clamp((40 - reserve) / 20, 0, 1);
+
     public static double CumulativeAbsorption(double points, double dailyPoints)
     {
         var servings = Math.Max(0, points) / dailyPoints;

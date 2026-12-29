@@ -27,6 +27,7 @@ internal static class Program
             ("Scent ranges, wind, storage, weather decay, fuel and animal cooldown", ScentChecks.Run),
             ("Release food carriers, body mass, empty-gut recovery and allocation budget", ReleaseDigestionChecks.Run),
             ("Three-day reserves, linear intake, timed deficiency and bounded immunity", DietarySettlementChecks.ReservesAndDeficiency),
+            ("Vitamin A reserve recovery, diminishing doses and unchanged drain", DietarySettlementChecks.VitaminARecovery),
             ("Independent digestion, throughput, blocked stores and partition conservation", DietarySettlementChecks.IndependentFlows),
             ("Sleep slows food while water absorption continues", DietarySettlementChecks.SleepDigestion),
             ("Severe dehydration can recover from stomach water independently of food digestion", HydrationRecoveryChecks.Recovery),
@@ -171,6 +172,7 @@ internal static class Program
             ("Reference profile and compartment invariant", ReferenceProfile),
             ("Internal heat transfer conserves total heat", InternalHeatConservation),
             ("Fuel heat and external work share one ledger", MetabolicConservation),
+            ("Excess fat limits movement separately and funds additional activity", ExcessFatActivity),
             ("Unavailable fuel cannot create shivering or work", ExhaustedFuel),
             ("Blood loss uses constituent volumes once", BleedingConservation),
             ("Blood loss cannot overdraw empty constituents", ExhaustedBlood),
@@ -286,6 +288,51 @@ internal static class Program
         Near(result.Diagnostics.MetabolicEnergyJ,
             result.Diagnostics.BasalEnergyJ + result.Diagnostics.ShiveringEnergyJ + result.Diagnostics.ActivityEnergyJ, 1e-8);
         Balanced(result.Diagnostics);
+    }
+
+    private static void ExcessFatActivity()
+    {
+        var frame = FrameworkState.Create("body-fat");
+        var kernel = new SimulationKernel(Reference, Closed);
+        BodyState At(double kg) => BodyState.Create() with { FatEnergyKJ = kg * 1000 * DietaryMetabolism.FatKJPerG };
+        foreach (var (kg, limit) in new[] { (12, 1d), (30, 1d), (32, .96), (35, .90), (40, .80), (50, .60), (90, .60) })
+        {
+            var body = At(kg);
+            var functions = BodyFunctionResolver.Evaluate(frame, body, Reference);
+            Near(limit, functions.Mobility);
+            Near(limit * .85, BodyFunctionResolver.Evaluate(frame, body with { GlycogenEnergyKJ = 0 }, Reference).Mobility);
+            Near(Math.Min(.5, kg * .01), functions.FatDamageReduction);
+            if (kg == 40) Near(.75, functions.Mining);
+        }
+
+        foreach (var watts in new[] { 0d, Exertion.MovementPowerW(ExertionKind.Walking),
+            Exertion.MovementPowerW(ExertionKind.Running), Exertion.MovementPowerW(ExertionKind.Sprinting),
+            250, Exertion.PowerW(ExertionKind.Mining) })
+        {
+            var inputs = new StepInputs { ActivityPowerW = watts, EnergyDemandMultiplier = 1.2 };
+            StepResult Work(double kg) => Advance(kernel, At(kg), 8, inputs: inputs);
+            var baseline = Work(30).Diagnostics;
+            Near(watts * 1.2 * 8, baseline.ActivityEnergyJ, 1e-7);
+            Near(baseline.ActivityEnergyJ, Work(12).Diagnostics.ActivityEnergyJ, 1e-7);
+            foreach (var kg in new[] { 32d, 35d, 50d })
+            {
+                var loaded = Work(kg).Diagnostics;
+                var extra = loaded.ActivityEnergyJ - baseline.ActivityEnergyJ;
+                // The surcharge declines slightly as each integration step burns fat.
+                Near(baseline.ActivityEnergyJ * (kg - 30) / (kg - 28), extra, .3);
+                Near(baseline.BasalEnergyJ, loaded.BasalEnergyJ, 1e-7);
+                Near(baseline.GlycogenConsumedKJ, loaded.GlycogenConsumedKJ, 1e-7);
+                Near(extra / 1000, loaded.FatConsumedKJ - baseline.FatConsumedKJ, 1e-7);
+                Balanced(loaded);
+            }
+        }
+        var cold = new SimulationKernel(Reference, Closed with { MaximumShiveringPowerW = 300 });
+        var sleep = new StepInputs { IsSleeping = true, BasalMetabolismMultiplier = .75 };
+        var resting = Advance(cold, At(30) with { CoreTemperatureC = 35 }, 8, inputs: sleep);
+        var heavy = Advance(cold, At(50) with { CoreTemperatureC = 35 }, 8, inputs: sleep);
+        True(heavy.Diagnostics.ShiveringEnergyJ > 0);
+        Near(resting.Diagnostics.MetabolicEnergyJ, heavy.Diagnostics.MetabolicEnergyJ);
+        Balanced(heavy.Diagnostics);
     }
 
     private static void ExhaustedFuel()

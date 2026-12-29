@@ -1,6 +1,24 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.41 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.42 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.42 — 2026-12-30
+
+**中文**
+- 维生素 A 储备低于 20 点时，食物补充量翻倍。20 至 40 点之间倍率从 2 逐渐降至 1。每天仍消耗约 3.33 点，满储备维持 30 个游戏日。修正大剂量维生素分步吸收时的递减计算。
+- 调整 Butchering 现有内脏、血肠和黑布丁的营养。用洗净内脏制作的馅饼和血制品都能补充维生素 A。
+- 补齐 Herbal Infusions 的茶、麦汁、蜂蜜水和酒类营养，按饮用体积结算。药用酊剂继续按药品处理。
+- 脂肪超过 30 kg 后，每多 1 kg，移动上限降低 2 个百分点，最低为 60%。步行、奔跑、攀爬和劳动等活动会额外消耗脂肪，增幅随超出量上升。基础代谢、御寒和战斗减伤规则不变。
+- 修复耐力耗尽时放置床会丢失物品的问题。放床前统一检查耐力和手部状态，无法放置时保留手中的床。服务端会同步手持栏和床头、床尾两格。
+- 兼容已停用污染读数回调的 Immersive Maps API。调试包同步更新至 1.0.42。
+
+**English**
+- Food restores twice as much vitamin A below 20 points. The multiplier tapers from 2 to 1 between 20 and 40 points. Daily use remains about 3.33 points, so a full reserve lasts 30 game days. Corrected diminishing returns when large vitamin doses are absorbed across multiple steps.
+- Updated nutrient values for Butchering offal, blood sausage and black pudding. Pies and sausages made with clean offal supply vitamin A.
+- Added nutrition by volume for Herbal Infusions tea, wort, must and alcoholic drinks. Tinctures remain medicinal.
+- Each kg of fat above 30 kg lowers the movement cap by 2 percentage points, down to 60%. Walking, running, climbing and working burn extra fat as the load increases. Basal metabolism, cold response and combat protection are unchanged.
+- Fixed losing a bed when attempting to place it while exhausted. Stamina and hand function are checked once before placement. If the action is denied, the bed stays in hand and the server resyncs the active slot and both positions.
+- Support Immersive Maps API builds that retired the pollution callback. Updated the debug companion to 1.0.42.
 
 ## 1.0.41 — 2026-12-28
 

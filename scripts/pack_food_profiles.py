@@ -185,6 +185,40 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     # Grain beers are not fruit wine. Exact grain codes take precedence.
     liquid('14003',['game:ciderportion-'+g for g in ['spelt','rye','amaranth','cassava']]+['pemmican:beer-*'],1.01,'fermented')
     liquid('43479',['game:ciderportion-rice'],.99,'fermented')
+    # Herbal Infusions 1.48.2 stores herb and quality, but does not retain the
+    # original fruit/grain. Use the corresponding beverage base. Buff strength
+    # and native intoxication are not composition measurements.
+    tea=liquid('14381',['herbalinfusions:teaportion-*'],1,'brewed')
+    liquid('14106',[f'herbalinfusions:infused{grade}ciderportion-*' for grade in ('','strong','potent')]
+           +['herbalinfusions:blendportion'],.99,'fermented')
+    liquid('14037',[f'herbalinfusions:infused{grade}spiritportion-*' for grade in ('','strong','potent')]
+           +['herbalinfusions:essenceportion-*'],.95,'distilled')
+    # Both mash runs produce the same wort. Split the two flour portions
+    # between the first and second litre. Keep the filtered fibre in the mash.
+    flour=mix('reference:wort-flour',[(find('game:flour-'+g),1/6) for g in
+              ('spelt','rye','flax','rice','amaranth','sunflower')],'Mean flour for an unidentified mash')
+    wort=dilute('herbalinfusions:wortportion',flour['Codes'][0],flour['PortionG']/1000)
+    foods.remove(flour)
+    wort['WaterGPer100G']+=wort['Per100G']['fiber']
+    wort['Per100G']['fiber']=0
+    wort['PortionBasis']='Herbal Infusions first and second wort share two 50 g flour portions over 2 L, mean of six grains, fibre filtered out'
+    must=dilute('herbalinfusions:mustportion','game:honeycomb',find('game:honeycomb')['PortionG']/5000)
+    must['PortionBasis']='Herbal Infusions mash-must, one edible honeycomb in 5 L'
+    # Reference fermentation at fixed game volume. Debit the sugar used for
+    # ethanol and vented CO2. Count ethanol separately from food energy.
+    for kind,base in [('herbalale',wort),('herbalmead',must),('teawine',must)]:
+        drink=alias(f'herbalinfusions:{kind}portion-*',base['Codes'][0],prep='fermented')
+        if kind=='teawine':
+            # Tea replaces water in the same 5 L honey recipe.
+            for field in ('Per100G','MicroPer100G'):
+                for key,value in tea[field].items():drink[field][key]+=value
+            for key in ('SodiumMgPer100G','PotassiumMgPer100G'):drink[key]+=tea[key]
+            drink['WaterGPer100G']-=100-tea['WaterGPer100G']
+        used=drink['Per100G']['carbohydrate']*.8
+        drink['Per100G']['carbohydrate']-=used
+        drink['AlcoholGPer100G']=used*.5
+        drink['WaterGPer100G']+=used*.5
+        drink['PortionBasis']=base['PortionBasis']+(' of tea' if kind=='teawine' else '')+', 80% carbohydrate fermented, 0.5 g ethanol per gram used'
     salted_milk=alias('pemmican:saltmilkportion','game:milkportion',prep='salted')
     # Half a gram of table salt per 100 g serving; retain physical sodium.
     salted_milk['SodiumMgPer100G']+=196.5
@@ -239,13 +273,20 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     # This is a gameplay coefficient, not a physiological absorption claim.
     blood['MicroReserveScale']={'ironMg':.06}
     foods.append(blood)
-    record('13328',['butchering:offal-clean','butchering:offal-bloody'],50,
-           'Beef tripe analogue for cleaned intestinal sausage casing; declared 50 g portion')
+    # Butchering 1.14.3 has one undifferentiated offal drop. Cleaning is 1:1.
+    # Only the mixed offal is a game ingredient. Keep both USDA inputs local.
+    liver=record('13325',['reference:beef-liver'],25,'Liver component of mixed offal')
+    tripe=record('13341',['reference:beef-tripe'],25,'Tripe component of mixed offal')
+    composite(['butchering:offal-clean','butchering:offal-bloody'],[(liver,1),(tripe,1)],
+              'Butchering mixed offal, 25 g liver (NDB 13325) and 25 g tripe (NDB 13341). Cleaning preserves edible mass',
+              'raw','substitution')
+    foods.remove(liver)
+    foods.remove(tripe)
     for kind,parts in [
         ('bloodsausage',[(blood,2),(find('game:redmeat-raw'),2),(find('butchering:offal-clean'),1)]),
         ('blackpudding',[(blood,8),(find('game:fat-rendered'),1),(find('butchering:offal-clean'),1)])]:
         raw=f'butchering:sausage-{kind}-raw'
-        mix(raw,parts,'Butchering blood sausage recipe; blood, meat/fat and edible casing; redmeat variant for shared sausage output','raw')
+        mix(raw,parts,'Butchering blood sausage recipe; blood, meat/fat and mixed offal; redmeat variant for shared sausage output','raw')
         cooked=f'butchering:sausage-{kind}-cooked'
         dehydrate(cooked,raw,data['07005']['255'],'07005','One raw sausage per cooked sausage; measured blood sausage moisture analogue')
         find(raw)['CookedReference']=cooked

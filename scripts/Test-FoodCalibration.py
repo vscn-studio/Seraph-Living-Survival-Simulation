@@ -1,5 +1,6 @@
-"""Check calibrated nutrient budgets against the installed Long-term Food recipe assets."""
+"""Check calibrated nutrient budgets against the installed food and butchering assets."""
 import argparse
+import itertools
 import json
 import re
 import zipfile
@@ -21,6 +22,41 @@ def load_mod(z,name):
     text=z.read(name).decode('utf-8-sig')
     text=re.sub(r'//[^\r\n]*','',text)
     return json.loads(re.sub(r',\s*([}\]])',r'\1',text))
+
+with zipfile.ZipFile(args.mods/'herbalinfusions_1.48.2.zip') as z:
+    drinks=set()
+    for entry in z.namelist():
+        if not entry.startswith('assets/herbalinfusions/itemtypes/liquid/') or not entry.endswith('.json'):continue
+        text=z.read(entry).decode('utf-8-sig')
+        assert re.search(r'itemsPerLitre:\s*100\b',text)
+        base=re.search(r'code:\s*"([^"]+)"',text)[1]
+        groups=[json.loads(s) for s in re.findall(r'states:\s*(\[[^]]+\])',text)]
+        for variants in itertools.product(*groups):
+            code='herbalinfusions:'+'-'.join((base,*variants))
+            matches=[p for p in catalog['Foods'] if any(code.startswith(c[:-1]) if c.endswith('*') else code==c for c in p['Codes'])]
+            assert len(matches)==1 and len(matches[0]['MicroPer100G'])==9,code
+            drinks.add(code)
+    assert len(drinks)==419,len(drinks)
+    near(amount('herbalinfusions:mustportion','carbohydrate',5000),amount('game:honeycomb','carbohydrate'))
+    for kind,base in [('herbalale','wort'),('herbalmead','must'),('teawine','must')]:
+        sugar=amount(f'herbalinfusions:{base}portion','carbohydrate',100)
+        if kind=='teawine':sugar+=amount('herbalinfusions:teaportion-*','carbohydrate',100)
+        product=food(f'herbalinfusions:{kind}portion-*')
+        near(sugar,product['Per100G']['carbohydrate']+2*product['AlcoholGPer100G'])
+    print('PASS Herbal Infusions drink families, volumes and fermentation budgets')
+
+with zipfile.ZipFile(args.mods/'Butchering-1.14.3.zip') as z:
+    offal=load_mod(z,'assets/butchering/itemtypes/resource/offal.json')
+    assert offal['code']=='offal' and set(offal['variantgroups'][0]['states'])=={'clean','bloody'}
+    wash=load_mod(z,'assets/butchering/recipes/barrel/cleanoffal.json')
+    assert wash['sealHours']==24 and wash['ingredients'][0]['litres']==1
+    assert wash['ingredients'][1]['quantity']==wash['output']['stackSize']==1
+    clean=food('butchering:offal-clean')
+    for key in clean['MicroPer100G'].keys() | clean['Per100G'].keys():
+        near(amount('butchering:offal-bloody',key),amount('butchering:offal-clean',key))
+    near(clean['PortionG'],50)
+    near(amount('butchering:offal-clean','vitaminAUgRAE'),1242)
+    print('PASS Butchering offal cleaning and vitamin A content')
 
 with zipfile.ZipFile(args.mods/'Long-term food-0.7.3.zip') as z:
     recipes=load_mod(z,'assets/pemmican/recipes/cooking/syrup.json')

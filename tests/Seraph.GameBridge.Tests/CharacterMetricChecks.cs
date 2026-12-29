@@ -258,13 +258,13 @@ internal static class CharacterMetricChecks
         Set("State", empty);
         Set("Framework", frame with { Fatigue = .8146 });
         entity.Stats.Register("walkspeed");
-        entity.Stats.Set("walkspeed", "vsslssmod:function", (float)(.5865 * .85 - 1));
+        entity.Stats.Set("walkspeed", "vsslssmod:function", (float)(.8346 * .85 - 1));
         entity.Stats.Set("walkspeed", "sitWalkingBonus", .15f);
         entity.Stats.Set("walkspeed", "unused", 0);
         PanelMetric Movement() => Read("FunctionMetrics").Single(m => m.Key == "mobility");
         var movement = Movement();
-        Check(movement.Text == "65%" && movement.Detail.Contains("生理能力 49.85%")
-            && movement.Detail.Contains("脂肪 38.27 kg，超过 30 kg") && movement.Detail.Contains("移动上限 58.65%")
+        Check(movement.Text == "86%" && movement.Detail.Contains("生理能力 70.94%")
+            && movement.Detail.Contains("脂肪 38.27 kg，超过 30 kg") && movement.Detail.Contains("移动上限 83.46%")
             && movement.Detail.Contains("糖原耗尽 ×0.85") && movement.Detail.Contains("+15 点")
             && !movement.Detail.Contains("其他原版") && !movement.Detail.Contains("疲劳"),
             "Movement tooltip lost active modifiers or stacked a weaker limit: " + movement.Detail);

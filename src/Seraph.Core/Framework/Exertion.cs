@@ -65,6 +65,15 @@ public static class Exertion
         // Hand crafting is light intermittent work. Keep it below tool work so repeated
         // recipe clicks do not drain reserves like continuous mining or carving.
         ExertionKind.Crafting => (.0035, .001), _ => (0, 0) };
+    // Extra work for carrying body fat reaches half of the activity cost at 2 kg
+    // over the movement threshold, then approaches one additional activity cost.
+    public static double ExtraActivityFraction(double fatEnergyKJ)
+    {
+        var kg = fatEnergyKJ / (1000 * DietaryMetabolism.FatKJPerG);
+        var excess = Math.Max(0, kg - BodyFunctionResolver.FatLimitStartKg);
+        return excess / (excess + 2);
+    }
+
     public static double PowerW(ExertionKind kind) => (kind is ExertionKind.Bow or ExertionKind.Crafting ? 160 : 450) * 4184d / 3600;
     public static bool RunningMovement(ExertionKind kind) => kind is ExertionKind.Running or ExertionKind.Jogging;
     public static double MovementPowerW(ExertionKind kind, double runningFraction = 1) => (kind switch {

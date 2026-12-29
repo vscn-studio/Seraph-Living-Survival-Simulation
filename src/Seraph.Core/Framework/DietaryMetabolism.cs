@@ -105,16 +105,19 @@ public static class DietaryMetabolism
                 : settings.MicronutrientHalfLifeHours;
             var capacity = def.IsElectrolyte ? waterAbsorptionEfficiency : efficiency;
             var microFraction = 1 - Math.Exp(-Math.Log(2) * hours * capacity / halfLife);
-            var taken = p[i] * (def.IsMicro || def.IsElectrolyte ? microFraction : fraction); p[i] -= taken;
+            var pending = p[i];
+            var taken = pending * (def.IsMicro || def.IsElectrolyte ? microFraction : fraction);
+            p[i] = pending - taken;
             if (def.IsMicro)
             {
                 if (diet.Known[i])
                 {
                     var daily = MicroNutrition.DailyPointsFor(id);
                     var accepted = id is "a" or "c" or "bcomplex"
-                        ? daily * (MicroNutrition.CumulativeAbsorption(diet.Pending[i], daily)
-                            - MicroNutrition.CumulativeAbsorption(diet.Pending[i] - taken, daily))
+                        ? daily * (MicroNutrition.CumulativeAbsorption(pending, daily)
+                            - MicroNutrition.CumulativeAbsorption(p[i], daily))
                         : taken;
+                    if (id == "a") accepted *= MicroNutrition.VitaminAYield(r[i]);
                     (r[i], burden[i]) = MicroNutrition.Settle(r[i], burden[i], accepted, hours, daily);
                 }
             }

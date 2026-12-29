@@ -25,6 +25,20 @@ internal static class FoodCalibrationChecks
         Near(100, Amount(Profile("pemmican:syrup-sugar"), "carbohydrate", 1040));
         BloodReserveBalance(catalog);
 
+        double VitaminA(string code, bool cooked = false) =>
+            catalog.Composition(Stack(code), 1, cooked: cooked).Nutrients[Seraph.Core.Framework.Nutrients.IndexOf("a")];
+        Near(4.6, VitaminA("butchering:offal-bloody"));
+        Near(4.6, VitaminA("butchering:offal-clean"));
+        Near(3.68, VitaminA("butchering:offal-clean", cooked: true));
+        foreach (var kind in new[] { "bloodsausage", "blackpudding" })
+        {
+            var code = $"butchering:sausage-{kind}-";
+            if (VitaminA(code + "raw") < VitaminA("butchering:offal-clean"))
+                throw new Exception($"{kind} lost the vitamin A from its offal ingredient");
+            Near(VitaminA(code + "raw") * .8, VitaminA(code + "cooked"));
+            Near(VitaminA(code + "cooked"), VitaminA(code + "smoked"));
+        }
+
         var original = JsonObject.FromJson("""{"code":"harvestable","drops":[{"code":"redmeat-raw","quantity":{"avg":9,"var":1.5}},{"code":"hide-raw-medium","quantity":{"avg":1,"var":0}}]}""");
         var pig = new EntityProperties { Code = new("game:pig-eurasian-adult-male"), Weight = 150,
             Server = new EntityServerProperties([original], new()) };
@@ -153,8 +167,8 @@ internal static class FoodCalibrationChecks
         Near(Profile("butchering:bloodportion").MicroPer100G["ironMg"], 49.57);
         Near(Iron(blood, 20), 11.45067);
         Near(Iron(Stack("butchering:bloodbread-spelt-perfect")), 15.52067);
-        Near(Iron(Stack("butchering:sausage-blackpudding-cooked")), 53.09018);
-        Near(Iron(Stack("butchering:sausage-bloodsausage-cooked")), 37.8965033333333);
+        Near(Iron(Stack("butchering:sausage-blackpudding-cooked")), 48.31893);
+        Near(Iron(Stack("butchering:sausage-bloodsausage-cooked")), 33.12525333333333);
         foreach (var family in new[] { "bloodsausage", "blackpudding" })
         foreach (var prepared in new[] { "cooked", "smoked" })
             Near(Iron(Stack($"butchering:sausage-{family}-raw")), Iron(Stack($"butchering:sausage-{family}-{prepared}")));

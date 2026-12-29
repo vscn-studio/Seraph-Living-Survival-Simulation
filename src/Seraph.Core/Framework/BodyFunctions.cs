@@ -221,13 +221,15 @@ public static class BodyFunctionResolver
         var muscleRatio = body.MuscleMassG < 5000 ? .9 : 1;
         var fatKg = body.FatEnergyKJ / (DietaryMetabolism.FatKJPerG * 1000);
         var bMultiplier = 1 - .1 * MicroNutrition.Burden(state.Nutrition, "bcomplex");
-        var fatLimit = Math.Max(.25, 1 - Math.Max(0, fatKg - FatLimitStartKg) * .05);
+        var excessFatKg = Math.Max(0, fatKg - FatLimitStartKg);
+        var fatMovementLimit = Math.Max(.60, 1 - excessFatKg * .02);
+        var fatForceLimit = Math.Max(.25, 1 - excessFatKg * .05);
         var bowelOverload = bowelUnits >= BowelSettlement.CapacityG ? 1 : bowelUnits >= BowelSettlement.WarningG ? .5 : 0;
         var movement = Limit((1 - .22 * leftLeg - .22 * rightLeg, leftLeg >= rightLeg ? "left-leg" : "right-leg"),
             (1 - .05 * state.MuscleSoreness, "muscle-soreness"),
             (1 - RestFeedback.FatigueMovementPenalty(state.Fatigue), "fatigue"),
             (1 - thermal, "temperature"), (1 - dehydration, "dehydration"),
-            (fatLimit, "composition"), (1 - .15 * bowelOverload, "bowel"),
+            (fatMovementLimit, "composition"), (1 - .15 * bowelOverload, "bowel"),
             (Math.Min(1, conscious.Value + .2), "consciousness"));
         // Muscle supports melee damage only; there is no generic nutrition/action buff.
         var muscleBonus = body.MuscleMassG >= 45000 ? .10 : body.MuscleMassG >= 25000 ? .05 : 0;
@@ -238,7 +240,7 @@ public static class BodyFunctionResolver
         var manipulation = muscleRatio * (1 - (Math.Max(leftArm, leftHand) + Math.Max(rightArm, rightHand)) / 2) * workPerformance;
         var forceLimit = Limit((1 - Math.Max(rightArm * .85, rightHand), "right-arm"),
             (conscious.Value < .5 ? conscious.Value * 2 : 1, "consciousness"),
-            (fatLimit, "composition"),
+            (fatForceLimit, "composition"),
             (1 - Treatments.ComplaintSeverity(state, "dermatitis") * .15, "skin"));
         var bowLimit = Limit((forceLimit.Value, forceLimit.Reason),
             (1 - Math.Max(leftArm * .85, leftHand), "left-arm"));

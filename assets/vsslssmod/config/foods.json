@@ -11535,6 +11535,291 @@
     },
     {
       "Codes": [
+        "herbalinfusions:teaportion-*"
+      ],
+      "Source": "USDA SR Legacy NDB 14381; Beverages, tea, herb, other than chamomile, brewed",
+      "Confidence": "medium",
+      "Preparation": "brewed",
+      "Coverage": "substitution",
+      "PortionMethod": "explicit",
+      "PortionG": 100,
+      "PortionBasis": "Actual consumed volume; density 1 g/mL; named liquid composition substitution",
+      "Density": 1,
+      "WaterGPer100G": 99.7,
+      "EnergyKJPer100G": 3.4000000000000004,
+      "SodiumMgPer100G": 1.0,
+      "PotassiumMgPer100G": 9.0,
+      "Per100G": {
+        "carbohydrate": 0.2,
+        "protein": 0.0,
+        "fat": 0.0,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 2.0,
+        "ironMg": 0.08,
+        "zincMg": 0.04,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0,
+        "b1Mg": 0.01,
+        "b6Mg": 0.0,
+        "folateUgDFE": 1.0,
+        "b12Ug": 0.0
+      }
+    },
+    {
+      "Codes": [
+        "herbalinfusions:infusedciderportion-*",
+        "herbalinfusions:infusedstrongciderportion-*",
+        "herbalinfusions:infusedpotentciderportion-*",
+        "herbalinfusions:blendportion"
+      ],
+      "Source": "USDA SR Legacy NDB 14106; Alcoholic beverage, wine, table, white",
+      "Confidence": "medium",
+      "Preparation": "fermented",
+      "Coverage": "substitution",
+      "PortionMethod": "explicit",
+      "PortionG": 99.0,
+      "PortionBasis": "Actual consumed volume; density 0.99 g/mL; named liquid composition substitution",
+      "Density": 0.99,
+      "WaterGPer100G": 86.86,
+      "EnergyKJPer100G": 45.39,
+      "SodiumMgPer100G": 5.0,
+      "PotassiumMgPer100G": 71.0,
+      "Per100G": {
+        "carbohydrate": 2.6,
+        "protein": 0.07,
+        "fat": 0.0,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 9.0,
+        "ironMg": 0.27,
+        "zincMg": 0.12,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0,
+        "b1Mg": 0.005,
+        "b6Mg": 0.05,
+        "folateUgDFE": 1.0,
+        "b12Ug": 0.0
+      },
+      "AlcoholGPer100G": 10.3
+    },
+    {
+      "Codes": [
+        "herbalinfusions:infusedspiritportion-*",
+        "herbalinfusions:infusedstrongspiritportion-*",
+        "herbalinfusions:infusedpotentspiritportion-*",
+        "herbalinfusions:essenceportion-*"
+      ],
+      "Source": "USDA SR Legacy NDB 14037; Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 80 proof",
+      "Confidence": "medium",
+      "Preparation": "distilled",
+      "Coverage": "substitution",
+      "PortionMethod": "explicit",
+      "PortionG": 95.0,
+      "PortionBasis": "Actual consumed volume; density 0.95 g/mL; named liquid composition substitution",
+      "Density": 0.95,
+      "WaterGPer100G": 66.6,
+      "EnergyKJPer100G": 0.0,
+      "SodiumMgPer100G": 1.0,
+      "PotassiumMgPer100G": 2.0,
+      "Per100G": {
+        "carbohydrate": 0,
+        "protein": 0.0,
+        "fat": 0.0,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 0.0,
+        "ironMg": 0.04,
+        "zincMg": 0.04,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0,
+        "b1Mg": 0.006,
+        "b6Mg": 0.001,
+        "folateUgDFE": 0.0,
+        "b12Ug": 0.0
+      },
+      "AlcoholGPer100G": 33.4
+    },
+    {
+      "Codes": [
+        "herbalinfusions:wortportion"
+      ],
+      "Source": "USDA SR Legacy; recipe: Mean flour for an unidentified mash",
+      "Confidence": "medium",
+      "Preparation": "liquid",
+      "Coverage": "recipe",
+      "PortionBasis": "Herbal Infusions first and second wort share two 50 g flour portions over 2 L, mean of six grains, fibre filtered out",
+      "PortionG": 100,
+      "PortionMethod": "explicit",
+      "Density": 1,
+      "WaterGPer100G": 96.04933333333334,
+      "EnergyKJPer100G": 82.79183333333333,
+      "SodiumMgPer100G": 0.48333333333333317,
+      "PotassiumMgPer100G": 24.825,
+      "Per100G": {
+        "carbohydrate": 2.2535833333333333,
+        "fat": 0.8779999999999998,
+        "fiber": 0,
+        "protein": 0.7055833333333333
+      },
+      "MicroPer100G": {
+        "b12Ug": 0.0,
+        "b1Mg": 0.033249999999999995,
+        "b6Mg": 0.025808333333333332,
+        "calciumMg": 4.758333333333333,
+        "folateUgDFE": 4.058333333333334,
+        "ironMg": 0.2205,
+        "vitaminAUgRAE": 0.03333333333333333,
+        "vitaminCMg": 0.05166666666666667,
+        "zincMg": 0.16025
+      },
+      "AlcoholGPer100G": 0.0
+    },
+    {
+      "Codes": [
+        "herbalinfusions:mustportion"
+      ],
+      "Source": "USDA SR Legacy NDB 19296; Honey",
+      "Confidence": "medium",
+      "Preparation": "liquid",
+      "Coverage": "recipe",
+      "PortionMethod": "explicit",
+      "PortionG": 100,
+      "PortionBasis": "Herbal Infusions mash-must, one edible honeycomb in 5 L",
+      "Density": 1,
+      "WaterGPer100G": 97.64564,
+      "EnergyKJPer100G": 39.831,
+      "SodiumMgPer100G": 0.1136,
+      "PotassiumMgPer100G": 1.4768000000000001,
+      "Per100G": {
+        "carbohydrate": 2.33448,
+        "protein": 0.00852,
+        "fat": 0.0,
+        "fiber": 0.005680000000000001
+      },
+      "MicroPer100G": {
+        "calciumMg": 0.1704,
+        "ironMg": 0.011928000000000001,
+        "zincMg": 0.006248,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0142,
+        "b1Mg": 0.0,
+        "b6Mg": 0.0006816000000000001,
+        "folateUgDFE": 0.0568,
+        "b12Ug": 0.0
+      },
+      "AlcoholGPer100G": 0.0
+    },
+    {
+      "Codes": [
+        "herbalinfusions:herbalaleportion-*"
+      ],
+      "Source": "USDA SR Legacy; recipe: Mean flour for an unidentified mash",
+      "Confidence": "medium",
+      "Preparation": "fermented",
+      "Coverage": "recipe",
+      "PortionBasis": "Herbal Infusions first and second wort share two 50 g flour portions over 2 L, mean of six grains, fibre filtered out, 80% carbohydrate fermented, 0.5 g ethanol per gram used",
+      "PortionG": 100,
+      "PortionMethod": "explicit",
+      "Density": 1,
+      "WaterGPer100G": 96.95076666666667,
+      "EnergyKJPer100G": 52.14309999999999,
+      "SodiumMgPer100G": 0.48333333333333317,
+      "PotassiumMgPer100G": 24.825,
+      "Per100G": {
+        "carbohydrate": 0.45071666666666665,
+        "fat": 0.8779999999999998,
+        "fiber": 0,
+        "protein": 0.7055833333333333
+      },
+      "MicroPer100G": {
+        "b12Ug": 0.0,
+        "b1Mg": 0.033249999999999995,
+        "b6Mg": 0.025808333333333332,
+        "calciumMg": 4.758333333333333,
+        "folateUgDFE": 4.058333333333334,
+        "ironMg": 0.2205,
+        "vitaminAUgRAE": 0.03333333333333333,
+        "vitaminCMg": 0.05166666666666667,
+        "zincMg": 0.16025
+      },
+      "AlcoholGPer100G": 0.9014333333333333
+    },
+    {
+      "Codes": [
+        "herbalinfusions:herbalmeadportion-*"
+      ],
+      "Source": "USDA SR Legacy NDB 19296; Honey",
+      "Confidence": "medium",
+      "Preparation": "fermented",
+      "Coverage": "recipe",
+      "PortionMethod": "explicit",
+      "PortionG": 100,
+      "PortionBasis": "Herbal Infusions mash-must, one edible honeycomb in 5 L, 80% carbohydrate fermented, 0.5 g ethanol per gram used",
+      "Density": 1,
+      "WaterGPer100G": 98.579432,
+      "EnergyKJPer100G": 8.082072,
+      "SodiumMgPer100G": 0.1136,
+      "PotassiumMgPer100G": 1.4768000000000001,
+      "Per100G": {
+        "carbohydrate": 0.466896,
+        "protein": 0.00852,
+        "fat": 0.0,
+        "fiber": 0.005680000000000001
+      },
+      "MicroPer100G": {
+        "calciumMg": 0.1704,
+        "ironMg": 0.011928000000000001,
+        "zincMg": 0.006248,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0142,
+        "b1Mg": 0.0,
+        "b6Mg": 0.0006816000000000001,
+        "folateUgDFE": 0.0568,
+        "b12Ug": 0.0
+      },
+      "AlcoholGPer100G": 0.9337920000000001
+    },
+    {
+      "Codes": [
+        "herbalinfusions:teawineportion-*"
+      ],
+      "Source": "USDA SR Legacy NDB 19296; Honey",
+      "Confidence": "medium",
+      "Preparation": "fermented",
+      "Coverage": "recipe",
+      "PortionMethod": "explicit",
+      "PortionG": 100,
+      "PortionBasis": "Herbal Infusions mash-must, one edible honeycomb in 5 L of tea, 80% carbohydrate fermented, 0.5 g ethanol per gram used",
+      "Density": 1,
+      "WaterGPer100G": 98.359432,
+      "EnergyKJPer100G": 8.762071999999996,
+      "SodiumMgPer100G": 1.1136,
+      "PotassiumMgPer100G": 10.4768,
+      "Per100G": {
+        "carbohydrate": 0.5068959999999998,
+        "protein": 0.00852,
+        "fat": 0.0,
+        "fiber": 0.005680000000000001
+      },
+      "MicroPer100G": {
+        "calciumMg": 2.1704,
+        "ironMg": 0.09192800000000001,
+        "zincMg": 0.046248,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0142,
+        "b1Mg": 0.01,
+        "b6Mg": 0.0006816000000000001,
+        "folateUgDFE": 1.0568,
+        "b12Ug": 0.0
+      },
+      "AlcoholGPer100G": 1.0137920000000002
+    },
+    {
+      "Codes": [
         "pemmican:saltmilkportion"
       ],
       "Source": "USDA SR Legacy NDB 01211; Milk, whole, 3.25% milkfat, without added vitamin A and vitamin D",
@@ -12483,71 +12768,71 @@
         "butchering:offal-clean",
         "butchering:offal-bloody"
       ],
-      "Source": "USDA SR Legacy NDB 13328; Beef, variety meats and by-products, lungs, raw",
+      "Source": "USDA SR Legacy; recipe: Butchering mixed offal, 25 g liver (NDB 13325) and 25 g tripe (NDB 13341). Cleaning preserves edible mass",
       "Confidence": "medium",
       "Preparation": "raw",
       "Coverage": "substitution",
-      "PortionMethod": "explicit",
+      "PortionBasis": "Butchering mixed offal, 25 g liver (NDB 13325) and 25 g tripe (NDB 13341). Cleaning preserves edible mass",
       "PortionG": 50,
-      "PortionBasis": "Beef tripe analogue for cleaned intestinal sausage casing; declared 50 g portion",
+      "PortionMethod": "explicit",
       "Density": 1,
-      "WaterGPer100G": 79.38,
-      "EnergyKJPer100G": 367.9,
-      "SodiumMgPer100G": 198.0,
-      "PotassiumMgPer100G": 340.0,
+      "WaterGPer100G": 77.485,
+      "EnergyKJPer100G": 444.14,
+      "SodiumMgPer100G": 83.0,
+      "PotassiumMgPer100G": 190.0,
       "Per100G": {
-        "carbohydrate": 0,
-        "protein": 16.2,
-        "fat": 2.5,
-        "fiber": 0.0
+        "carbohydrate": 1.945,
+        "fat": 3.66,
+        "fiber": 0.0,
+        "protein": 16.215
       },
       "MicroPer100G": {
-        "calciumMg": 10.0,
-        "ironMg": 7.95,
-        "zincMg": 1.61,
-        "vitaminAUgRAE": 14.0,
-        "vitaminCMg": 38.5,
-        "b1Mg": 0.047,
-        "b6Mg": 0.04,
-        "folateUgDFE": 11.0,
-        "b12Ug": 3.81
+        "b12Ug": 30.345,
+        "b1Mg": 0.09449999999999999,
+        "b6Mg": 0.5485,
+        "calciumMg": 37.0,
+        "folateUgDFE": 147.5,
+        "ironMg": 2.745,
+        "vitaminAUgRAE": 2484.0,
+        "vitaminCMg": 0.65,
+        "zincMg": 2.71
       }
     },
     {
       "Codes": [
         "butchering:sausage-bloodsausage-raw"
       ],
-      "Source": "USDA SR Legacy; recipe: Butchering blood sausage recipe; blood, meat/fat and edible casing; redmeat variant for shared sausage output",
+      "Source": "USDA SR Legacy; recipe: Butchering blood sausage recipe; blood, meat/fat and mixed offal; redmeat variant for shared sausage output",
       "Confidence": "medium",
       "Preparation": "raw",
       "Coverage": "recipe",
-      "PortionBasis": "Butchering blood sausage recipe; blood, meat/fat and edible casing; redmeat variant for shared sausage output",
+      "PortionBasis": "Butchering blood sausage recipe; blood, meat/fat and mixed offal; redmeat variant for shared sausage output",
       "PortionG": 760.0,
       "PortionMethod": "explicit",
       "Density": 1,
-      "WaterGPer100G": 70.525,
-      "EnergyKJPer100G": 689.0144736842105,
-      "SodiumMgPer100G": 144.8684210526316,
-      "PotassiumMgPer100G": 271.7105263157895,
+      "WaterGPer100G": 70.40032894736842,
+      "EnergyKJPer100G": 694.0302631578948,
+      "SodiumMgPer100G": 137.30263157894737,
+      "PotassiumMgPer100G": 261.8421052631579,
       "Per100G": {
-        "carbohydrate": 0.02763157894736842,
-        "fat": 10.088157894736842,
+        "carbohydrate": 0.1555921052631579,
+        "fat": 10.164473684210526,
         "fiber": 0.0,
-        "protein": 18.54605263157895
+        "protein": 18.54703947368421
       },
       "MicroPer100G": {
-        "b12Ug": 1.8164473684210527,
-        "b1Mg": 0.03625,
-        "b6Mg": 0.24407894736842106,
-        "calciumMg": 12.18421052631579,
-        "folateUgDFE": 7.434210526315789,
-        "ironMg": 15.595,
-        "vitaminAUgRAE": 6.315789473684211,
-        "vitaminCMg": 2.8092105263157894,
-        "zincMg": 3.1085526315789473
+        "b12Ug": 3.562171052631579,
+        "b1Mg": 0.03937499999999999,
+        "b6Mg": 0.2775328947368421,
+        "calciumMg": 13.960526315789474,
+        "folateUgDFE": 16.414473684210527,
+        "ironMg": 15.252565789473685,
+        "vitaminAUgRAE": 168.81578947368422,
+        "vitaminCMg": 0.3190789473684211,
+        "zincMg": 3.1809210526315788
       },
       "MicroReserveScale": {
-        "ironMg": 0.1744049206054572
+        "ironMg": 0.15586954740142941
       },
       "CookedReference": "butchering:sausage-bloodsausage-cooked"
     },
@@ -12560,32 +12845,32 @@
       "Preparation": "dried",
       "Coverage": "substitution",
       "PortionBasis": "One raw sausage per cooked sausage; measured blood sausage moisture analogue; dry matter and sodium/potassium conserved; Seraph retention on first heating (food_processing.py)",
-      "PortionG": 425.066413662239,
+      "PortionG": 426.8643263757116,
       "PortionMethod": "explicit",
       "Density": 1,
       "WaterGPer100G": 47.3,
-      "EnergyKJPer100G": 1231.9274898442036,
-      "SodiumMgPer100G": 259.01834739520564,
-      "PotassiumMgPer100G": 485.8064372126246,
+      "EnergyKJPer100G": 1235.6689641376704,
+      "SodiumMgPer100G": 244.45706411211006,
+      "PotassiumMgPer100G": 466.1902803862952,
       "Per100G": {
-        "carbohydrate": 0.0494040444623008,
-        "fat": 18.03718137583144,
+        "carbohydrate": 0.27702010379738395,
+        "fat": 18.097085004945377,
         "fiber": 0.0,
-        "protein": 33.15952412838713
+        "protein": 33.02161630530211
       },
       "MicroPer100G": {
-        "b12Ug": 2.5981822240078576,
-        "b1Mg": 0.04536938083121289,
-        "b6Mg": 0.34912191420025906,
-        "calciumMg": 21.78483103432883,
-        "folateUgDFE": 9.304428373733316,
-        "ironMg": 27.88317217981341,
-        "vitaminAUgRAE": 9.033882415963575,
-        "vitaminCMg": 2.5113722601669575,
-        "zincMg": 5.55795500200884
+        "b12Ug": 5.073743262616272,
+        "b1Mg": 0.04907296933865284,
+        "b6Mg": 0.3953012457908716,
+        "calciumMg": 24.85567273818388,
+        "folateUgDFE": 20.457319715946344,
+        "ironMg": 27.156052365446808,
+        "vitaminAUgRAE": 240.45110743140373,
+        "vitaminCMg": 0.2840480979740618,
+        "zincMg": 5.66339197403954
       },
       "MicroReserveScale": {
-        "ironMg": 0.1744049206054572
+        "ironMg": 0.15586954740142941
       }
     },
     {
@@ -12597,69 +12882,69 @@
       "Preparation": "dried",
       "Coverage": "substitution",
       "PortionBasis": "One cooked sausage per smoked sausage; declared 35 percent final moisture model; dry matter and sodium/potassium conserved; Seraph retention on first heating (food_processing.py)",
-      "PortionG": 344.63076923076915,
+      "PortionG": 346.08846153846156,
       "PortionMethod": "explicit",
       "Density": 1,
       "WaterGPer100G": 35,
-      "EnergyKJPer100G": 1519.4551582518643,
-      "SodiumMgPer100G": 319.472344984599,
-      "PotassiumMgPer100G": 599.1920003571271,
+      "EnergyKJPer100G": 1524.069879866197,
+      "SodiumMgPer100G": 301.5125079181623,
+      "PotassiumMgPer100G": 574.9974995276887,
       "Per100G": {
-        "carbohydrate": 0.060934779697334955,
-        "fat": 22.246997901879386,
+        "carbohydrate": 0.34167564984497073,
+        "fat": 22.32088283342409,
         "fiber": 0.0,
-        "protein": 40.89884380161601
+        "protein": 40.728748763655354
       },
       "MicroPer100G": {
-        "b12Ug": 3.204589080844606,
-        "b1Mg": 0.05595843935538592,
-        "b6Mg": 0.4306057765278338,
-        "calciumMg": 26.86933619034865,
-        "folateUgDFE": 11.476050176331414,
-        "ironMg": 34.39100932994064,
-        "vitaminAUgRAE": 11.142359716084105,
-        "vitaminCMg": 3.0975179679478604,
-        "zincMg": 6.855162715950182
+        "b12Ug": 6.257937610437527,
+        "b1Mg": 0.060526432770634436,
+        "b6Mg": 0.487563206383428,
+        "calciumMg": 30.65690185924008,
+        "folateUgDFE": 25.23198826444995,
+        "ironMg": 33.494182234422055,
+        "vitaminAUgRAE": 296.5715746307636,
+        "vitaminCMg": 0.350343953857951,
+        "zincMg": 6.985208317126568
       },
       "MicroReserveScale": {
-        "ironMg": 0.1744049206054572
+        "ironMg": 0.15586954740142941
       }
     },
     {
       "Codes": [
         "butchering:sausage-blackpudding-raw"
       ],
-      "Source": "USDA SR Legacy; recipe: Butchering blood sausage recipe; blood, meat/fat and edible casing; redmeat variant for shared sausage output",
+      "Source": "USDA SR Legacy; recipe: Butchering blood sausage recipe; blood, meat/fat and mixed offal; redmeat variant for shared sausage output",
       "Confidence": "medium",
       "Preparation": "raw",
       "Coverage": "recipe",
-      "PortionBasis": "Butchering blood sausage recipe; blood, meat/fat and edible casing; redmeat variant for shared sausage output",
+      "PortionBasis": "Butchering blood sausage recipe; blood, meat/fat and mixed offal; redmeat variant for shared sausage output",
       "PortionG": 996.22,
       "PortionMethod": "explicit",
       "Density": 1,
-      "WaterGPer100G": 71.43903956957298,
-      "EnergyKJPer100G": 692.992511694204,
-      "SodiumMgPer100G": 279.7574832868242,
-      "PotassiumMgPer100G": 185.70195338379074,
+      "WaterGPer100G": 71.3439300556102,
+      "EnergyKJPer100G": 696.8189757282529,
+      "SodiumMgPer100G": 273.98566581678745,
+      "PotassiumMgPer100G": 178.17349581417758,
       "Per100G": {
-        "carbohydrate": 0.08431872477966713,
-        "fat": 10.956415249643653,
+        "carbohydrate": 0.18193772459898416,
+        "fat": 11.014635321515328,
         "fiber": 0.0,
-        "protein": 16.833631125654975
+        "protein": 16.83438397141194
       },
       "MicroPer100G": {
-        "b12Ug": 0.6128164461665094,
-        "b1Mg": 0.01922266166107888,
-        "b6Mg": 0.04416695107506374,
-        "calciumMg": 5.561020658087571,
-        "folateUgDFE": 8.98395936640501,
-        "ironMg": 42.1958001244705,
-        "vitaminAUgRAE": 9.134528517797273,
-        "vitaminCMg": 2.77549135733071,
-        "zincMg": 0.24944289413984863
+        "b12Ug": 1.9446005902310735,
+        "b1Mg": 0.021606673224789704,
+        "b6Mg": 0.06968842223605227,
+        "calciumMg": 6.916143020617936,
+        "folateUgDFE": 15.834855754752965,
+        "ironMg": 41.93456264680493,
+        "vitaminAUgRAE": 133.10312983076028,
+        "vitaminCMg": 0.8758105639316617,
+        "zincMg": 0.3046515829836783
       },
       "MicroReserveScale": {
-        "ironMg": 0.06888874615510879
+        "ironMg": 0.06308825271896218
       },
       "CookedReference": "butchering:sausage-blackpudding-cooked"
     },
@@ -12672,32 +12957,32 @@
       "Preparation": "dried",
       "Coverage": "substitution",
       "PortionBasis": "One raw sausage per cooked sausage; measured blood sausage moisture analogue; dry matter and sodium/potassium conserved; Seraph retention on first heating (food_processing.py)",
-      "PortionG": 539.9051233396585,
+      "PortionG": 541.703036053131,
       "PortionMethod": "explicit",
       "Density": 1,
       "WaterGPer100G": 47.3,
-      "EnergyKJPer100G": 1278.6931817383052,
-      "SodiumMgPer100G": 516.2018064878922,
-      "PotassiumMgPer100G": 342.65279583875156,
+      "EnergyKJPer100G": 1281.4862642414903,
+      "SodiumMgPer100G": 503.87386046185776,
+      "PotassiumMgPer100G": 327.6703067667329,
       "Per100G": {
-        "carbohydrate": 0.15558289108354123,
-        "fat": 20.216514954486343,
+        "carbohydrate": 0.33459291888152304,
+        "fat": 20.256486062824568,
         "fiber": 0.0,
-        "protein": 31.061012898464128
+        "protein": 30.95930589976443
       },
       "MicroPer100G": {
-        "b12Ug": 0.9046033810143043,
-        "b1Mg": 0.024828436368748458,
-        "b6Mg": 0.06519664007310301,
-        "calciumMg": 10.261062102414506,
-        "folateUgDFE": 11.60389062664745,
-        "ironMg": 77.85867957684601,
-        "vitaminAUgRAE": 13.483850560573575,
-        "vitaminCMg": 2.5606350824166166,
-        "zincMg": 0.46026605278880955
+        "b12Ug": 2.860977134800466,
+        "b1Mg": 0.02781505547722675,
+        "b6Mg": 0.10252850049478504,
+        "calciumMg": 12.719145992241069,
+        "folateUgDFE": 20.384785140685338,
+        "ironMg": 77.11983729015422,
+        "vitaminAUgRAE": 195.8268515031833,
+        "vitaminCMg": 0.805330542687252,
+        "zincMg": 0.5602700738236813
       },
       "MicroReserveScale": {
-        "ironMg": 0.06888874615510879
+        "ironMg": 0.06308825271896218
       }
     },
     {
@@ -12709,32 +12994,32 @@
       "Preparation": "dried",
       "Coverage": "substitution",
       "PortionBasis": "One cooked sausage per smoked sausage; declared 35 percent final moisture model; dry matter and sodium/potassium conserved; Seraph retention on first heating (food_processing.py)",
-      "PortionG": 437.73846153846165,
+      "PortionG": 439.1961538461539,
       "PortionMethod": "explicit",
       "Density": 1,
       "WaterGPer100G": 35,
-      "EnergyKJPer100G": 1577.1358029030325,
-      "SodiumMgPer100G": 636.6815450040415,
-      "PotassiumMgPer100G": 422.62678803641074,
+      "EnergyKJPer100G": 1580.580781322521,
+      "SodiumMgPer100G": 621.4762984823673,
+      "PotassiumMgPer100G": 404.14743718857,
       "Per100G": {
-        "carbohydrate": 0.19189540645977568,
-        "fat": 24.934980494148235,
+        "carbohydrate": 0.4126857633263567,
+        "fat": 24.984280722648897,
         "fiber": 0.0,
-        "protein": 38.310547218219504
+        "protein": 38.18510215340964
       },
       "MicroPer100G": {
-        "b12Ug": 1.1157347204161245,
-        "b1Mg": 0.030623308614205872,
-        "b6Mg": 0.08041331318314411,
-        "calciumMg": 12.655958949847111,
-        "folateUgDFE": 14.312199065124936,
-        "ironMg": 96.03062945910797,
-        "vitaminAUgRAE": 16.630935226513895,
-        "vitaminCMg": 3.1582785646504754,
-        "zincMg": 0.5676905774435032
+        "b12Ug": 3.528719426224484,
+        "b1Mg": 0.03430699442162692,
+        "b6Mg": 0.12645830231804606,
+        "calciumMg": 15.687751223826746,
+        "folateUgDFE": 25.142524367069203,
+        "ironMg": 95.11934390626233,
+        "vitaminAUgRAE": 241.53216978570995,
+        "vitaminCMg": 0.9932919406958516,
+        "zincMg": 0.6910351954182028
       },
       "MicroReserveScale": {
-        "ironMg": 0.06888874615510879
+        "ironMg": 0.06308825271896218
       }
     },
     {
@@ -14325,7 +14610,7 @@
     "Basis": "per 100 g edible portion; WEIGHT.txt public household servings; game recipe counts",
     "Energy": "available carbohydrate/protein/fat 4/4/9 kcal/g",
     "MicroUnits": "Ca/Fe/Zn/C/B1/B6 mg; A ug RAE; folate ug DFE; B12 ug",
-    "DailyReferences": "Ca 1000, Fe 12, Zn 11, A 900, C 90, B1 1.2, B6 1.7, folate 400, B12 2.4; 22 points per reference",
+    "DailyReferences": "Ca 1000, Fe 12, Zn 11, A 900, C 90, B1 1.2, B6 1.7, folate 400, B12 2.4; points per reference: minerals 22, A 100/30, C and B-complex 100/7",
     "Processing": "Seraph explicit retention model: Ca/Fe 1, A .8, C .5, B1 .7, B6 .8, folate .7, B12 .8; applied once per heating stage",
     "Completeness": "All released food profiles contain nine physical micronutrients; recipe/species substitutions are recorded per profile; no reviewed category fallbacks"
   },
@@ -14452,6 +14737,7 @@
     }
   },
   "Exclusions": {
+    "herbalinfusions:tincture-*": "Medicinal vial with zero satiety, handled by Herbal Infusions treatments",
     "envelopes:waxstick-*": "Wax seal supply, not food",
     "bodyphys:seasalt": "Mineral seasoning with no macronutrient energy; native satiety is not a composition reference",
     "em:causticpotashportion": "Caustic chemical",

@@ -57,6 +57,39 @@ internal static class DietarySettlementChecks
             "Clinical severity did not follow saved burden.");
     }
 
+    internal static void VitaminARecovery()
+    {
+        var body = BodyState.Create(Profile);
+        var a = Nutrients.IndexOf("a");
+        var c = Nutrients.IndexOf("c");
+        var daily = 100d / 30;
+        foreach (var (start, scale) in new[] { (0d, 2d), (19d, 2d), (20d, 2d), (30d, 1.5), (40d, 1d), (75d, 1d) })
+        {
+            var meal = NutritionState.Starting();
+            meal.Reserve[a] = start;
+            meal.Reserve[c] = 10;
+            meal.Pending[a] = 2;
+            meal.Pending[c] = 2;
+            var next = DietaryMetabolism.Digest(meal, body, Profile, 8, 1, 5000).Nutrition;
+            var absorbed = 2 * (1 - Math.Pow(.5, 8d / 14400));
+            Near(2 - absorbed, next.Pending[a]);
+            Near(start + scale * absorbed - daily * 8 / 86400, next.Reserve[a]);
+            Near(10 + (2 - next.Pending[c]) - (100d / 7) * 8 / 86400, next.Reserve[c]);
+        }
+        var low = NutritionState.Starting();
+        low.Reserve[a] = 15;
+        Near(15 - daily, DietaryMetabolism.Digest(low, body, Profile, 86400, 1, 5000).Nutrition.Reserve[a]);
+        low.Pending[a] = 2 * daily;
+        var fourHours = DietaryMetabolism.Digest(low, body, Profile, 14400, 1, 5000).Nutrition;
+        Near(daily, fourHours.Pending[a]);
+        // The second reference dose has half yield before the low-reserve bonus.
+        Near(15 + daily - daily / 6, fourHours.Reserve[a]);
+        var full = NutritionState.Starting();
+        full.Reserve[a] = 99;
+        full.Pending[a] = 100;
+        Near(100, DietaryMetabolism.Digest(full, body, Profile, 14400, 1, 5000).Nutrition.Reserve[a]);
+    }
+
     internal static void IndependentFlows()
     {
         var dry = new NutritionState { GutMassG = 500, StomachWasteG = 100 };

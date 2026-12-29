@@ -208,12 +208,19 @@ public sealed class SimulationKernel
             + (bodyWater - profile.ReferenceBodyWaterL) * 1000));
         var requestedShiveringPower = Math.Min(options.MaximumShiveringPowerW, 150 * coldError) * inputs.EnergyDemandMultiplier;
         var basalPower = profile.BasalMetabolicPowerW * inputs.BasalMetabolismMultiplier * inputs.EnergyDemandMultiplier;
-        var activityEnergyPower = inputs.ActivityPowerW * inputs.EnergyDemandMultiplier;
-        var requestedPower = basalPower + requestedShiveringPower + activityEnergyPower;
-        var requestedEnergyKJ = requestedPower * dt / 1000;
+        // Apply the load once to the accepted activity rate. The extra work is
+        // fat-fueled, without reclassifying the effort or taxing basal/cold demand.
+        var activityPower = inputs.ActivityPowerW * inputs.EnergyDemandMultiplier;
+        var extraPower = inputs.IsSleeping || activityPower == 0 ? 0 : activityPower * Exertion.ExtraActivityFraction(fat);
+        var activityEnergyPower = activityPower + extraPower;
+        var basePower = basalPower + requestedShiveringPower + activityPower;
+        var requestedPower = basePower + extraPower;
+        var baseEnergyKJ = basePower * dt / 1000;
+        var extraEnergyKJ = extraPower * dt / 1000;
+        var requestedEnergyKJ = baseEnergyKJ + extraEnergyKJ;
         var glycogenShare = inputs.ActivityPowerW >= 450 * 4184d / 3600 - .001 ? .8 : inputs.ActivityPowerW > 0 ? .6 : .3;
-        var glycogenConsumed = Math.Min(glycogen, requestedEnergyKJ * glycogenShare);
-        var fatConsumed = Math.Min(fat, requestedEnergyKJ * (1 - glycogenShare));
+        var glycogenConsumed = Math.Min(glycogen, baseEnergyKJ * glycogenShare);
+        var fatConsumed = Math.Min(fat, baseEnergyKJ * (1 - glycogenShare) + extraEnergyKJ);
         glycogenConsumed += Math.Min(Math.Max(0, glycogen - glycogenConsumed), Math.Max(0, requestedEnergyKJ - fatConsumed - glycogenConsumed));
         fatConsumed += Math.Min(Math.Max(0, fat - fatConsumed), Math.Max(0, requestedEnergyKJ - fatConsumed - glycogenConsumed));
         var muscleFuelKJ = Math.Min(Math.Max(0, muscle - profile.MuscleMassMinG) * DietaryMetabolism.ProteinKJPerG,

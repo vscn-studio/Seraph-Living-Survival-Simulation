@@ -108,6 +108,9 @@ internal sealed partial class NativeLaborBridge : IDisposable
         // records the charge exactly once for the server transaction.
         harmony.Patch(AccessTools.DeclaredMethod(typeof(Block), "DoPlaceBlock"),
             prefix: new(typeof(NativeLaborBridge), nameof(PlaceGate)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockBed), nameof(BlockBed.TryPlaceBlock)),
+            prefix: new(typeof(NativeLaborBridge), nameof(BedStart)),
+            finalizer: new(typeof(NativeLaborBridge), nameof(BedFinish)));
 
         // RKN replaces the inventory grid with its own in-world surface.  Keep
         // this optional so the base game and servers without RKN do not pay a
@@ -150,8 +153,13 @@ internal sealed partial class NativeLaborBridge : IDisposable
         if (NativeInjuryActionBridge.Functions(e) is not { Manipulation: true, CanUseActiveHand: false }) return true;
         NativeInjuryActionBridge.Denied(e); return false;
     }
-    private static bool DiscreteAllowed(Entity e) => Allowed(e)
-        && (Server(e)?.DiscreteWorkAllowed(e) ?? Client(e)?.DiscreteWorkAllowed() ?? true);
+    private static bool DiscreteAllowed(Entity e, bool notifyCooldown = false)
+    {
+        if (!Allowed(e)) return false;
+        if (Server(e)?.DiscreteWorkAllowed(e) ?? Client(e)?.DiscreteWorkAllowed() ?? true) return true;
+        if (notifyCooldown) NativeInjuryActionBridge.Denied(e);
+        return false;
+    }
     private static float Speed(Entity e) => NativeInjuryActionBridge.Functions(e) is { Manipulation: true } f
         ? (float)Math.Clamp(f.Mining, .05, 1) : 1;
     private static bool HeldGate(EntityAgent byEntity, ref float secondsUsed, ref bool __result, out float __state)
@@ -325,13 +333,44 @@ internal sealed partial class NativeLaborBridge : IDisposable
     private static void CraftingFinished(InventoryBasePlayer __instance, GridRecipe? __state)
         => Crafted(__instance, __state);
 
-    private static bool PlaceGate(Block __instance, IPlayer byPlayer, ref bool __result)
+    // Vanilla ignores both DoPlaceBlock results and consumes the bed on a true
+    // TryPlaceBlock result. Admit the whole action before either cell is written.
+    private sealed record BedPlacement(IPlayer Player, ItemStack Stack, BedPlacement? Previous);
+    [ThreadStatic] private static BedPlacement? placingBed;
+    private static bool BedStart(IWorldAccessor world, IPlayer byPlayer, ItemStack itemstack,
+        BlockSelection blockSel, ref string failureCode, ref bool __result, out BedPlacement? __state)
+    {
+        __state = null;
+        if (byPlayer?.Entity is null) return true;
+        if (DiscreteAllowed(byPlayer.Entity, notifyCooldown: true))
+        {
+            __state = placingBed = new(byPlayer, itemstack, placingBed);
+            return true;
+        }
+        __result = false;
+        failureCode = "__ignore__";
+        if (world.Side == EnumAppSide.Server)
+        {
+            // The client may have predicted success before receiving exhaustion.
+            byPlayer.InventoryManager.ActiveHotbarSlot.MarkDirty();
+            world.BlockAccessor.MarkBlockDirty(blockSel.Position);
+            world.BlockAccessor.MarkBlockDirty(blockSel.Position.AddCopy(Block.SuggestedHVOrientation(byPlayer, blockSel)[0]));
+        }
+        return false;
+    }
+    private static void BedFinish(BedPlacement? __state)
+    {
+        if (__state != null && ReferenceEquals(placingBed, __state)) placingBed = __state.Previous;
+    }
+    private static bool PlaceGate(Block __instance, IPlayer byPlayer, ItemStack byItemStack, ref bool __result)
     {
         // The bathtub places its two linked cells by calling DoPlaceBlock twice;
         // let its transaction finish and charge from DidPlaceBlock instead.
-        if (__instance is BlockBathtub || byPlayer?.Entity is null || DiscreteAllowed(byPlayer.Entity)) return true;
+        if (__instance is BlockBathtub || byPlayer?.Entity is null) return true;
+        if (__instance is BlockBed && placingBed is { } bed
+            && ReferenceEquals(bed.Player, byPlayer) && ReferenceEquals(bed.Stack, byItemStack)) return true;
+        if (DiscreteAllowed(byPlayer.Entity, notifyCooldown: true)) return true;
         __result = false;
-        NativeInjuryActionBridge.Denied(byPlayer.Entity);
         return false;
     }
 

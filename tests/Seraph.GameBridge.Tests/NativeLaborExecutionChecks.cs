@@ -726,6 +726,91 @@ internal static class NativeLaborExecutionChecks
         entity.Properties.Server.Behaviors.Remove(breath);
         Console.WriteLine("PASS authoritative 3+1 s burst, sustained running costs, empty-reserve escape, injury and client reconciliation");
         Console.WriteLine("PASS continuous native breathing: sprint, repeated receipts, inactive tick, underwater costs and immediate surfacing");
+
+        entity.ServerControls.Sprint = entity.ServerControls.Forward = false;
+        var healthy = FrameworkState.Create("bed-placement");
+        BedPlacement(player, exhausted => Set("Framework", healthy with {
+            Stamina = exhausted ? 0 : 1, ExertionExhausted = exhausted
+        }), stack => {
+            Near(Frame().Stamina, 1, "Bed charged before the placement event");
+            Call("RecordPlacedBlock", player, stack);
+            Near(1 - Frame().Stamina, .0035 * .15 * .8 / StaminaCapacity(), "Bed placement charge");
+        });
+        long sequence = 1000;
+        BedPlacement(clientPlayer, exhausted => receiveExertion.Invoke(client, [new ExertionState {
+            Sequence = ++sequence, Life = 9, Stamina = exhausted ? 0 : 1, Capacity = 100,
+            Exhausted = exhausted, Functions = freshFunctions
+        }]));
+    }
+
+    private static void BedPlacement(IPlayer player, Action<bool> exhaust, Action<ItemStack>? placed = null)
+    {
+        var side = player.Entity.World.Side;
+        var hand = player.InventoryManager.ActiveHotbarSlot;
+        var selection = new BlockSelection { Position = new(10, 5, 8, 0), HitPosition = new(.5, 1, .5), Face = BlockFacing.UP };
+        var facing = Block.SuggestedHVOrientation(player, selection)[0];
+        var headPos = selection.Position.AddCopy(facing);
+        var feet = new BlockBed { BlockId = 10, Code = new("game:bed-wood-feet-" + facing.Opposite.Code) };
+        var head = new BlockBed { BlockId = 11, Code = new("game:bed-wood-head-" + facing.Opposite.Code) };
+        var air = new Block { Code = new("game:air"), Replaceable = 10000 };
+        var cells = new Dictionary<BlockPos, int>();
+        var dirty = new HashSet<BlockPos>();
+        var slotDirty = false;
+        bool Sync() => slotDirty = true;
+        hand.MarkedDirty += Sync;
+        var blocked = false;
+        var drainOnWrite = false;
+        var blocks = (IBlockAccessor)RoutingProxy.Make(typeof(IBlockAccessor), (m, a) => {
+            switch (m.Name)
+            {
+                case "GetBlock" when a![0] is AssetLocation code: return code.Equals(head.Code) ? head : feet;
+                case "GetBlock": return blocked && headPos.Equals(a![0]) ? head : air;
+                case "SetBlock":
+                    cells.Add(((BlockPos)a![1]!).Copy(), (int)a[0]!);
+                    if (drainOnWrite) exhaust(true);
+                    return null;
+                case "MarkBlockDirty": dirty.Add((BlockPos)a![0]!); return null;
+                default: throw new Exception("Bed blocks: " + m.Name);
+            }
+        });
+        var claims = (ILandClaimAPI)RoutingProxy.Make(typeof(ILandClaimAPI), (_, _) => true);
+        var world = (IWorldAccessor)RoutingProxy.Make(typeof(IWorldAccessor), (m, _) => m.Name switch {
+            "get_BlockAccessor" => blocks, "get_Claims" => claims, "get_Side" => side,
+            "GetIntersectingEntities" => Array.Empty<Entity>(), _ => throw new Exception("Bed world: " + m.Name)
+        });
+        var stack = new ItemStack(feet);
+        hand.Itemstack = stack;
+        string failure = "";
+        bool TryPlace()
+        {
+            failure = "";
+            if (!feet.TryPlaceBlock(world, player, stack, selection, ref failure)) return false;
+            hand.TakeOut(1);
+            return true;
+        }
+        exhaust(true);
+        if (TryPlace() || !ReferenceEquals(hand.Itemstack, stack) || hand.StackSize != 1 || cells.Count != 0)
+            throw new Exception($"{side} exhausted bed placement left {hand.StackSize} in hand and wrote {cells.Count} cells.");
+        if (failure != "__ignore__") throw new Exception("Bed denial must use the existing labor warning.");
+        if (side == EnumAppSide.Server && (!slotDirty || !dirty.SetEquals([selection.Position, headPos])))
+            throw new Exception("Rejected bed did not resync the slot and both predicted cells.");
+        hand.MarkedDirty -= Sync;
+        exhaust(false);
+        blocked = true;
+        if (TryPlace() || failure != "notreplaceable" || cells.Count != 0 || hand.StackSize != 1)
+            throw new Exception("Bed ignored a blocked head position.");
+        blocked = false;
+        if (!TryPlace() || !hand.Empty || cells.Count != 2 || cells[headPos] != head.Id || cells[selection.Position] != feet.Id)
+            throw new Exception($"{side} recovered bed placement did not place exactly one complete bed.");
+        placed?.Invoke(stack);
+        cells.Clear();
+        hand.Itemstack = stack;
+        drainOnWrite = true;
+        if (!TryPlace() || cells.Count != 2) throw new Exception("Bed admission split across writes.");
+        cells.Clear();
+        if (feet.DoPlaceBlock(world, player, selection, stack) || new Block().DoPlaceBlock(world, player, selection, stack)
+            || cells.Count != 0) throw new Exception("Bed admission leaked into the next placement.");
+        Console.WriteLine($"PASS {side} bed exhaustion, blocked head, recovery, two-cell placement and admission lifetime");
     }
 
     private sealed class CraftedTool : Item

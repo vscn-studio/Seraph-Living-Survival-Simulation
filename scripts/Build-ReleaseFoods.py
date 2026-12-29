@@ -339,8 +339,9 @@ def main():
  "Basis":"per 100 g edible portion; WEIGHT.txt public household servings; game recipe counts",
  "Energy":"available carbohydrate/protein/fat 4/4/9 kcal/g",
  "MicroUnits":"Ca/Fe/Zn/C/B1/B6 mg; A ug RAE; folate ug DFE; B12 ug",
- "DailyReferences":"Ca 1000, Fe 12, Zn 11, A 900, C 90, B1 1.2, B6 1.7, folate 400, B12 2.4; 22 points per reference"},
+ "DailyReferences":"Ca 1000, Fe 12, Zn 11, A 900, C 90, B1 1.2, B6 1.7, folate 400, B12 2.4; points per reference: minerals 22, A 100/30, C and B-complex 100/7"},
  "CategoryBaselines":{},"Exclusions":{
+ "herbalinfusions:tincture-*":"Medicinal vial with zero satiety, handled by Herbal Infusions treatments",
  "envelopes:waxstick-*":"Wax seal supply, not food",
  "bodyphys:seasalt":"Mineral seasoning with no macronutrient energy; native satiety is not a composition reference",
  "em:causticpotashportion":"Caustic chemical", "em:causticsodaportion":"Caustic chemical",

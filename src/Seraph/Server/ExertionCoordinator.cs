@@ -313,7 +313,8 @@ internal sealed partial class ServerCoordinator
         {
             channel.SendPacket(new ActivityLedger {
                 SessionEpoch = s.Epoch, Activity = s.Activity.ToString(),
-                DemandMultiplier = 1 + s.DemandPowerW / (70 * 4184d / 3600),
+                DemandMultiplier = 1 + s.DemandPowerW * (1 + Exertion.ExtraActivityFraction(s.State.FatEnergyKJ))
+                    / (70 * 4184d / 3600),
                 PaidKcalPerGameHour = s.ActivityRateEnergy,
                 StaminaPerSecond = s.ActivityRateStamina, OxygenPerSecond = s.ActivityRateOxygen,
                 FatiguePerGameHour = s.ActivityRateFatigue,
