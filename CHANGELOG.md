@@ -10,6 +10,7 @@
 - 补齐 Herbal Infusions 的茶、麦汁、蜂蜜水和酒类营养，按饮用体积结算。药用酊剂继续按药品处理。
 - 脂肪超过 30 kg 后，每多 1 kg，移动上限降低 2 个百分点，最低为 60%。步行、奔跑、攀爬和劳动等活动会额外消耗脂肪，增幅随超出量上升。基础代谢、御寒和战斗减伤规则不变。
 - 修复耐力耗尽时放置床会丢失物品的问题。放床前统一检查耐力和手部状态，无法放置时保留手中的床。服务端会同步手持栏和床头、床尾两格。
+- 移除围石篝火和延长燃烧时间的加成。旧存档中已放置和收纳的围石篝火在加载时自动转为普通篝火，保留炉内物品、剩余燃料和烹饪进度。
 - 兼容已停用污染读数回调的 Immersive Maps API。调试包同步更新至 1.0.42。
 
 **English**
@@ -18,6 +19,7 @@
 - Added nutrition by volume for Herbal Infusions tea, wort, must and alcoholic drinks. Tinctures remain medicinal.
 - Each kg of fat above 30 kg lowers the movement cap by 2 percentage points, down to 60%. Walking, running, climbing and working burn extra fat as the load increases. Basal metabolism, cold response and combat protection are unchanged.
 - Fixed losing a bed when attempting to place it while exhausted. Stamina and hand function are checked once before placement. If the action is denied, the bed stays in hand and the server resyncs the active slot and both positions.
+- Removed stone-ring firepits and their fuel duration bonus. Placed and stored stone-ring firepits in older saves convert to standard firepits on load. Contents, remaining fuel and cooking progress carry over.
 - Support Immersive Maps API builds that retired the pollution callback. Updated the debug companion to 1.0.42.
 
 ## 1.0.41 — 2026-12-28

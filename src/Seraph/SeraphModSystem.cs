@@ -29,7 +29,7 @@ public sealed partial class SeraphModSystem : ModSystem
     private World.PathogenStackMerging? pathogenStackMerging;
     private World.NativeManureFertilizer? manureFertilizer;
     private World.NativeAshGeneration? ashGeneration;
-    private World.NativeStoneFirepit? stoneFirepit;
+    private World.LegacyFirepitMigration? legacyFirepits;
     private NativeBandageBridge? bandageBridge;
     private Server.HerbalInfusionsCompatibility? herbalInfusions;
     private NativeDownedBridge? downedBridge;
@@ -84,7 +84,6 @@ public sealed partial class SeraphModSystem : ModSystem
         vehicleBridge = new(api);
         manureFertilizer = new();
         ashGeneration = new();
-        stoneFirepit = new();
     }
 
     public override void AssetsFinalize(ICoreAPI api)
@@ -120,6 +119,7 @@ public sealed partial class SeraphModSystem : ModSystem
 
     public override void StartServerSide(ICoreServerAPI api)
     {
+        legacyFirepits = World.LegacyFirepitMigration.Attach(api.World);
         server = new ServerCoordinator(api) { AddonOwner = this };
         server.Start();
 #if HAS_MAPS_API
@@ -166,7 +166,7 @@ public sealed partial class SeraphModSystem : ModSystem
         pathogenStackMerging?.Dispose();
         manureFertilizer?.Dispose();
         ashGeneration?.Dispose();
-        stoneFirepit?.Dispose();
+        legacyFirepits?.Dispose();
         bandageBridge?.Dispose();
         herbalInfusions?.Dispose();
         downedBridge?.Dispose();
