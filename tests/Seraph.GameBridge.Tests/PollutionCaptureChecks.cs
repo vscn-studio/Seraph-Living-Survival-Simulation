@@ -311,7 +311,10 @@ internal static class PollutionCaptureChecks
             && (string)cropLevel.Invoke(null, [.2])! == "crop-pollution-moderate"
             && (string)cropLevel.Invoke(null, [.5])! == "crop-pollution-high",
             "Farmland pathogen info did not expose persisted load levels for native tooltips.");
-        cropBridge.GetMethod("Harvest", flags)!.Invoke(null, [cropWorld, soil.Pos.UpCopy(), new[] { produce, seeds }]);
+        var pineapple = new ItemStack(new Block { Code = new("game:pineapple") });
+        cropBridge.GetMethod("Harvest", flags)!.Invoke(null, [cropWorld, soil.Pos.UpCopy(), new[] { produce, seeds, pineapple }]);
+        Require(pineapple.Attributes.GetString(pathogenKey, "").Contains("ecoli"),
+            "Whole crops without direct nutrition lost their surface contamination before cutting.");
         Require(produce.Attributes.GetString(pathogenKey).Contains("ecoli") && !seeds.Attributes.HasAttribute(pathogenKey)
             && produce.Clone().Attributes.GetString(pathogenKey) == produce.Attributes.GetString(pathogenKey),
             "Harvest/split lost crop pathogens or exposed seeds as food.");

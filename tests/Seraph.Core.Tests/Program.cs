@@ -112,6 +112,7 @@ internal static class Program
             ("Real-time exertion costs, air floor, cooldown and sprint latch", ExertionChecks.Reserves),
             ("Native work receipts reject replay and bound elapsed mining/attack cycles", NativeWorkChecks.Receipts),
             ("Crop exposure conserves identified and generic contamination across partitions", CalendarChecks.CropPartition),
+            ("Crop rinsing follows turbidity and surface exchange with local water", CalendarChecks.Rinsing),
             ("Calendar debt survives bounded rounds and pause", CalendarChecks.Debt),
             ("Native sleep boundaries preserve calendar partitions and reset cleanly", CalendarSleepChecks.Boundaries),
             ("Actual action energy survives fast-forward and bounded partition", CalendarChecks.ActionEnergy),
@@ -314,12 +315,12 @@ internal static class Program
             var baseline = Work(30).Diagnostics;
             Near(watts * 1.2 * 8, baseline.ActivityEnergyJ, 1e-7);
             Near(baseline.ActivityEnergyJ, Work(12).Diagnostics.ActivityEnergyJ, 1e-7);
-            foreach (var kg in new[] { 32d, 35d, 50d })
+            foreach (var kg in new[] { 32d, 33d, 35d, 40d, 50d })
             {
                 var loaded = Work(kg).Diagnostics;
                 var extra = loaded.ActivityEnergyJ - baseline.ActivityEnergyJ;
                 // The surcharge declines slightly as each integration step burns fat.
-                Near(baseline.ActivityEnergyJ * (kg - 30) / (kg - 28), extra, .3);
+                Near(baseline.ActivityEnergyJ * (kg - 30) / (kg - 27), extra, .3);
                 Near(baseline.BasalEnergyJ, loaded.BasalEnergyJ, 1e-7);
                 Near(baseline.GlycogenConsumedKJ, loaded.GlycogenConsumedKJ, 1e-7);
                 Near(extra / 1000, loaded.FatConsumedKJ - baseline.FatConsumedKJ, 1e-7);

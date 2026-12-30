@@ -13,7 +13,7 @@ internal static class RecipeChecks
         foreach (var code in new[] { "rock-granite", "rock-andesite", "cobblestone-granite", "cobblestone-andesite",
             "planks-oak", "planks-pine", "log-oak-ud", "log-pine-ud" })
             blocks.Add(new() { Code = new("game:" + code), BlockId = blocks.Count + 1000 });
-        foreach (var code in new[] { "chimney", "bathtub", "copperbathtub", "latrine", "wellhead", "wellwall", "filterpot" })
+        foreach (var code in new[] { "chimney", "bathtub", "copperbathtub", "latrine", "wellhead", "wellwall", "filterpot", "drainpot" })
             blocks.Add(new() { Code = new("vsslssmod:" + code), BlockId = blocks.Count + 1000 });
         foreach (var code in new[] { "stone-granite", "stone-andesite", "clay-blue", "clay-fire", "plank-oak", "plank-pine",
             "metalnailsandstrips-copper", "metalnailsandstrips-iron", "chisel-copper", "knife-copper", "axe-copper",
@@ -71,6 +71,9 @@ internal static class RecipeChecks
                     }
                 var matches = recipes.Where(r => r.Matches(player, world, slots, 3)).ToArray();
                 Require(matches.Length == 1, file + " must match exactly one native recipe, got " + matches.Length);
+                if (file == "drainpot")
+                    Require(!loaded["filterpot"].Any(r => r.Matches(player, world, slots, 3)),
+                        "Diversion pot inputs also match the filter pot.");
                 var selected = matches[0];
                 Require(selected.Output!.ResolvedItemStack!.Collectible.Code.ToString() == "vsslssmod:" + output
                     && selected.Output.ResolvedItemStack.StackSize == quantity, file + " has the wrong output.");
@@ -112,6 +115,7 @@ internal static class RecipeChecks
                 Craft("wellhead", "___,STS,CTC", "wellhead", 1, ('S', "game:stick", 1), ('T', "game:flaxtwine", 1), ('C', "game:cobblestone-" + stone, 1));
                 Craft("wellwall", "_C_,C_C,_C_", "wellwall", 4, ('C', "game:cobblestone-" + stone, 1));
                 Craft("filterpot", "KLA", "filterpot", 1, ('K', "game:knife-copper", 1), ('L', "game:log-" + wood + "-ud", 1), ('A', "game:axe-copper", 1));
+                Craft("drainpot", "KLA,_L_", "drainpot", 1, ('K', "game:knife-copper", 1), ('L', "game:log-" + wood + "-ud", 1), ('A', "game:axe-copper", 1));
             }
             Console.WriteLine("PASS grid recipes: native wildcard expansion, independent stone types, exact quantities, arrangement, outputs and tool wear");
             var soaps = JsonObject.FromJson(File.ReadAllText(Path.Combine(root, "assets/vsslssmod/recipes/barrel/soap.json"))).AsObject<BarrelRecipe[]>()!;

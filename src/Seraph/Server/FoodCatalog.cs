@@ -166,8 +166,10 @@ public sealed class FoodCatalog
         // A food category is nutrition evidence, not evidence of infectious raw meat
         // (legumes and other safe protein foods share that native category).
         var animalMeat = stack.Collectible.Code.Path.Split('-').Any(t => t is "meat" or "redmeat" or "bushmeat" or "poultry" or "fish" or "fishchunk");
+        // Primitive Survival's smoker outputs *-raw to indicate the first oven
+        // stage. The catalog identifies these as smoked; surface loads still apply.
         var rawMeat = !cooked && (p.Preparation.Equals("raw", StringComparison.OrdinalIgnoreCase)
-            || stack.Collectible.Code.Path.Split('-').Contains("raw"))
+            || p.Preparation != "smoked" && stack.Collectible.Code.Path.Split('-').Contains("raw"))
             && animalMeat;
         if (rawMeat)
         {
@@ -242,6 +244,19 @@ public sealed class FoodCatalog
         dose.WasteG = indigestible - dose.Nutrients[3];
         dose.EnergyKJ = dose.Nutrients[0] * DietaryMetabolism.CarbKJPerG + dose.Nutrients[1] * DietaryMetabolism.ProteinKJPerG
             + dose.Nutrients[2] * DietaryMetabolism.FatKJPerG;
+        // Only the eaten product earns a reserve bonus. Recipe inputs and
+        // stored physical compositions never carry a multiplier into later dishes.
+        if (!inMeal && mapped is not null)
+            dose.ApplyReserveBonus(dose.Code switch
+            {
+                "pemmican:pemmican-cooked" or "pemmican:pemmican-salt" => 5,
+                "pemmican:mushroompatebar" => 8,
+                "game:cheese-cheddar-1slice" or "game:cheese-cheddar-2slice"
+                    or "game:cheese-cheddar-3slice" or "game:cheese-cheddar-4slice" => 8,
+                "game:cheese-blue-1slice" or "game:cheese-blue-2slice"
+                    or "game:cheese-blue-3slice" or "game:cheese-blue-4slice" => 10,
+                _ => 0
+            });
         ApplySpoilageRetention(dose);
         dose.Mapped = true; return dose;
     }
@@ -258,18 +273,21 @@ public sealed class FoodCatalog
         => block is BlockPie && !meal.Attributes.HasAttribute("quantityServings")
             ? meal.Attributes.GetAsInt("pieSize") / 4f : block.GetQuantityServings(world, meal);
 
+    internal static int BakeLevel(ItemStack dish) => dish.Collectible.LastCodePart() switch
+    {
+        "raw" => 0, "partbaked" => 1, "perfect" => 2, "charred" => 3,
+        _ => Math.Clamp(dish.Attributes.GetAsInt("bakeLevel"), 0, 3)
+    };
+
     internal FoodDose MealComposition(IWorldAccessor world, ItemStack meal, ItemStack[] contents, bool mulwithStackSize)
     {
         var dose = new FoodDose();
         var recipeCode = meal.Attributes.GetString("recipeCode");
         var ingredients = world.Api.GetCookingRecipe(recipeCode)?.Ingredients?.Select(i => i.Clone()).ToList();
-        var bakeLevel = meal.Block is BlockPie ? meal.Collectible.LastCodePart() switch
-        {
-            "raw" => 0, "partbaked" => 1, "perfect" => 2, "charred" => 3,
-            _ => Math.Clamp(meal.Attributes.GetAsInt("bakeLevel"), 0, 3)
-        } : 0;
+        var bakeLevel = meal.Block is BlockPie ? BakeLevel(meal) : 0;
         var cooked = ingredients is not null || bakeLevel >= 2;
         var retained = RusticFoodBridge.AddRetained(this, world, meal, dose);
+        int crusts = 0, fillings = 0;
         foreach (var stack in retained ? Array.Empty<ItemStack>() : contents)
         {
             if (stack is null) continue;
@@ -289,7 +307,11 @@ public sealed class FoodCatalog
             var part = Composition(stack, amount, liquid is not null, world, inMeal: true, cooked: cooked,
                 multi: cooked && contents.Count(s => s is not null) > 1);
             if (bakeLevel > 0 && IsPieCrust(stack, part))
+            {
                 BakeCrust(part, bakeLevel);
+                crusts++;
+            }
+            else if (bakeLevel > 0) fillings++;
             dose.Add(part);
         }
         // New Rustic servings retain the exact flour. Earlier bowls only retained
@@ -311,6 +333,11 @@ public sealed class FoodCatalog
             dose.EntericHazard = 0;
             dose.Preparation = "cooked";
         }
+        if (bakeLevel == 2 && crusts == 2 && fillings == 4)
+            dose.ApplyReserveBonus(5);
+        else if (retained && retainedRoot?.GetTreeAttribute("Main")?.GetInt("Count") > 0
+            && retainedRoot.GetTreeAttribute("Roux")?.GetInt("Count") > 0)
+            dose.ApplyReserveBonus(10);
         // Native meal health multipliers are not spoilage probabilities (pie returns satiety loss).
         // Observe the final dish's perish transition instead; inspect a clone so a tooltip/preflight
         // cannot turn the player's stack into rot while calculating an intake dose.
@@ -410,6 +437,14 @@ internal sealed class FoodDose
     public string Confidence = "";
     public string Preparation = "";
     public string[] Ingredients = [];
+    internal int ReserveBonusPercent { get; private set; }
+    internal void ApplyReserveBonus(int percent)
+    {
+        if (percent == 0 || ReserveBonusPercent != 0 || HasUnmapped) return;
+        ReserveBonusPercent = percent;
+        for (var i = 0; i < Nutrients.Length; i++)
+            if (Core.Framework.Nutrients.All[i].IsMicro) Nutrients[i] *= 1 + percent / 100d;
+    }
     internal void ScaleNutrition(double multiplier)
     {
         if (!double.IsFinite(multiplier) || multiplier <= 0) return;
@@ -419,6 +454,8 @@ internal sealed class FoodDose
     }
     internal void Add(FoodDose other, double multiplier = 1)
     {
+        // Keep the label when displaying a fractional serving of a finished dish.
+        ReserveBonusPercent = other.ReserveBonusPercent;
         WasteG += other.WasteG * multiplier;
         AlcoholG += other.AlcoholG * multiplier; SaltG += other.SaltG * multiplier;
         MassG += other.MassG * multiplier; WaterL += other.WaterL * multiplier; EnergyKJ += other.EnergyKJ * multiplier;

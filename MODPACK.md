@@ -1,6 +1,6 @@
 # 第一轮测试整合包
 
-Vintage Story **1.22.8** · 2026-12-30 · **151 个模组**
+Vintage Story **1.22.8** · 2026-12-31 · **151 个模组**
 
 点击模组名称可打开 Vintage Story ModDB 发布页。表格按模组 ID 排序，名称和版本取自已安装模组的 `modinfo.json`，仅收录能匹配到发布页的模组。
 
@@ -147,7 +147,7 @@ Vintage Story **1.22.8** · 2026-12-30 · **151 个模组**
 | [Seraph Achievements](https://mods.vintagestory.at/samod) | `vssamod` | 26.12.10 |
 | [Seraph Civilization Patches](https://mods.vintagestory.at/scpmod) | `vsscpmod` | 1.0.24 |
 | [Seraph Civilization Simulation](https://mods.vintagestory.at/scsmod) | `vsscsmod` | 1.0.13 |
-| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.42 |
+| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.43 |
 | [炽天使：科技树](https://mods.vintagestory.at/sttmod) | `vssttmod` | 26.12.0 |
 | [Walkable Entities](https://mods.vintagestory.at/walkableentities) | `walkableentities` | 1.0.52 |
 | [Algernons Watersheds](https://mods.vintagestory.at/algernonswatersheds) | `watersheds` | 7.0.6 |

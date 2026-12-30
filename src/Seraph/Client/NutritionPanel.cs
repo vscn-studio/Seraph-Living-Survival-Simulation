@@ -27,8 +27,10 @@ internal sealed partial class CharacterPanelIntegration
             (ctx, _, bounds) => DrawGut(ctx, bounds), "vsslssmod-gut");
         var radius = DigestionRadius(width);
         composer.AddCharacterPanelHoverText("", AddedPanelFont(), TooltipText.PanelWidth,
-            ElementBounds.Fixed(width / 4 - radius, DetailsTop + diagramHeight / 2 - radius,
-                2 * radius, 2 * radius), "stomach-contents-help");
+            ElementBounds.Fixed(width / 4 - radius, DetailsTop, 2 * radius, diagramHeight), "stomach-contents-help");
+        composer.AddCharacterPanelHoverText(LocalizedText.Get("vsslssmod:gut-bowel") + "\n" + Lang.Get("vsslssmod:world-bowel-basis"),
+            AddedPanelFont(), TooltipText.PanelWidth,
+            ElementBounds.Fixed(width * .75 - radius, DetailsTop, 2 * radius, diagramHeight), "bowel-contents-help");
         return statusTop;
     }
     private void ComposeNutritionDetails(GuiComposer composer, double width, double nutrientTop)
@@ -89,7 +91,7 @@ internal sealed partial class CharacterPanelIntegration
         var snapshot = bridge.PanelSnapshot;
         SetPanelHoverText(model, "stomach-contents-help", snapshot is null
             ? Lang.Get("vsslssmod:character-value-unknown")
-            : string.Join("\n", StomachContents(snapshot).Select(c => Lang.Get("vsslssmod:gut-content-line",
+            : LocalizedText.Get("vsslssmod:gut-stomach") + "\n" + string.Join("\n", StomachContents(snapshot).Select(c => Lang.Get("vsslssmod:gut-content-line",
                 LocalizedText.Get("vsslssmod:" + (c.Key == "water" ? "gut-water" : c.Key == "residue" ? "gut-residue" : "nutrient-short-" + c.Key)),
                 N(c.Grams), "g"))));
         for (var i = 0; i < EnergyStoreKeys.Length; i++)
@@ -153,52 +155,36 @@ internal sealed partial class CharacterPanelIntegration
     {
         var s = bridge.PanelSnapshot;
         var scale = Math.Max(.1, RuntimeEnv.GUIScale);
-        var radius = DigestionRadius(bounds.InnerWidth / scale) * scale;
-        var centerY = bounds.InnerHeight / 2;
-        var centerX = bounds.InnerWidth / 4;
-        var secondX = bounds.InnerWidth * 3 / 4;
+        var diameter = DigestionRadius(bounds.InnerWidth / scale) * 2;
+        var fontSize = Math.Clamp(diameter * .15, 12, 17);
+        var iconSize = bounds.InnerHeight - (fontSize + 6) * scale;
         ctx.Save();
         for (var diagram = 0; diagram < 2; diagram++)
         {
-            var cx = diagram == 0 ? centerX : secondX;
-            ctx.SetSourceRGBA(.04, .06, .05, .85); ctx.Arc(cx, centerY, radius, 0, Math.PI * 2); ctx.Fill();
-            ctx.Save(); ctx.Arc(cx, centerY, radius - 1, 0, Math.PI * 2); ctx.Clip();
-            if (diagram == 0 && s is not null)
-            {
-                var maximum = Math.Max(1, s.GutMaximumG);
-                double y = centerY + radius;
-                foreach (var component in StomachContents(s))
-                {
-                    var height = Math.Min(radius * 2, component.Grams / maximum * radius * 2); y -= height;
-                    var color = component.Key == "water" ? new[] { .15, .55, .75 }
-                        : component.Key == "residue" ? new[] { .45, .58, .6 } : Color(Nutrients.All[Nutrients.IndexOf(component.Key)].Color);
-                    ctx.SetSourceRGB(color[0], color[1], color[2]);
-                    ctx.Rectangle(cx - radius, y, radius * 2, height); ctx.Fill();
-                }
-            }
-            else if (diagram == 1 && s is not null)
-            {
-                var fill = Math.Clamp(s.BowelUnits / 5000, 0, 1) * radius * 2;
-                ctx.SetSourceRGB(.52, .33, .16); ctx.Rectangle(cx - radius, centerY + radius - fill, radius * 2, fill); ctx.Fill();
-            }
-            ctx.Restore(); ctx.SetSourceRGBA(.95, .95, .9, .95); ctx.LineWidth = 2;
-            ctx.Arc(cx, centerY, radius, 0, Math.PI * 2); ctx.Stroke();
+            var cx = bounds.InnerWidth * (diagram == 0 ? .25 : .75);
+            DigestionIcons.Draw(ctx, cx, iconSize, diagram == 0, s);
             var value = diagram == 0
                 ? $"{s?.GutMassG ?? 0:0}/{s?.GutMaximumG ?? 5000:0}g"
                 : $"{s?.BowelUnits ?? 0:0}/5000g";
             var font = AddedPanelFont().WithWeight(FontWeight.Bold);
-            font.UnscaledFontsize = Math.Clamp((float)(radius * .27), 12, 18);
+            font.UnscaledFontsize = (float)fontSize;
             font.SetupContext(ctx);
             var extents = ctx.TextExtents(value);
-            if (extents.Width > radius * 1.8)
+            var available = bounds.InnerWidth * .44;
+            if (extents.Width > available)
             {
-                font.UnscaledFontsize *= radius * 1.8 / extents.Width;
+                font.UnscaledFontsize *= available / extents.Width;
                 font.SetupContext(ctx);
                 extents = ctx.TextExtents(value);
             }
-            ctx.SetSourceRGBA(.96, .96, .92, .98);
-            ctx.MoveTo(cx - extents.Width / 2 - extents.XBearing, centerY - extents.YBearing - extents.Height / 2);
-            ctx.ShowText(value);
+            ctx.MoveTo(cx - extents.Width / 2 - extents.XBearing,
+                bounds.InnerHeight - 3 * scale - extents.YBearing - extents.Height);
+            ctx.TextPath(value);
+            ctx.SetSourceRGBA(.08, .055, .035, .85);
+            ctx.LineWidth = 2 * scale;
+            ctx.StrokePreserve();
+            ctx.SetSourceRGB(.98, .94, .84);
+            ctx.Fill();
         }
         ctx.Restore();
     }

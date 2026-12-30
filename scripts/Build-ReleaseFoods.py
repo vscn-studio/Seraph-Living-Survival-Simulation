@@ -3,13 +3,13 @@ No physiology-mod data are read. Source and portion evidence are emitted into fo
 """
 import argparse, csv, hashlib, io, json, zipfile
 from pathlib import Path
-from food_processing import RETENTION
+from food_processing import RETENTION, cook_portion
 from pack_food_profiles import extend_pack
 
 SHA256 = "79705f75a7306d0910ad16dd4d66a5caf602dad528b99b77c7a510bfaf3d6e14"
 MICRO = {"calciumMg":"301", "ironMg":"303", "zincMg":"309", "vitaminAUgRAE":"320", "vitaminCMg":"401",
          "b1Mg":"404", "b6Mg":"415", "folateUgDFE":"435", "b12Ug":"418"}
-SEEDS = [('09003', ['game:fruit-redapple', 'game:fruit-pinkapple', 'game:fruit-yellowapple'], 'raw', 1), ('09050', ['game:fruit-blueberry'], 'raw', 1), ('09042', ['game:fruit-blackberry'], 'raw', 1), ('09070', ['game:fruit-cherry'], 'raw', 1), ('09078', ['game:fruit-cranberry'], 'raw', 1), ('09084', ['game:fruit-redcurrant', 'game:fruit-whitecurrant'], 'raw', 1), ('09176', ['game:fruit-mango'], 'raw', 1), ('09200', ['game:fruit-orange'], 'raw', 1), ('09236', ['game:fruit-peach'], 'raw', 1), ('09252', ['game:fruit-pear'], 'raw', 1), ('09266', ['game:fruit-pineapple'], 'raw', 1), ('09286', ['game:fruit-pomegranate'], 'raw', 1), ('09302', ['game:fruit-raspberry'], 'raw', 1), ('09316', ['game:fruit-strawberry'], 'raw', 1), ('11124', ['game:vegetable-carrot', 'expandedfoods:choppedvegetable-carrot'], 'raw', 1), ('11109', ['game:vegetable-cabbage', 'expandedfoods:choppedvegetable-cabbage'], 'raw', 1), ('11282', ['game:vegetable-onion', 'expandedfoods:choppedvegetable-onion'], 'raw', 1), ('11298', ['game:vegetable-parsnip', 'expandedfoods:choppedvegetable-parsnip'], 'raw', 1), ('11422', ['game:vegetable-pumpkin', 'expandedfoods:choppedvegetable-pumpkin'], 'raw', 1), ('11564', ['game:vegetable-turnip', 'expandedfoods:choppedvegetable-turnip'], 'raw', 1), ('12220', ['game:grain-flax'], 'raw', 1), ('12036', ['game:grain-sunflower'], 'raw', 1), ('20062', ['game:grain-rye'], 'raw', 1), ('20001', ['game:grain-amaranth'], 'raw', 1), ('01124', ['aculinaryartillery:eggwhiteportion'], 'raw', 1.03), ('01125', ['aculinaryartillery:eggyolkportion-chicken'], 'raw', 1.03), ('01123', ['aculinaryartillery:eggyolkfullportion-chicken'], 'raw', 1.03), ('04053', ['expandedfoods:foodoilportion-olive'], 'as-served', 0.91), ('20140', ['game:grain-spelt'], 'raw', 1), ('20444', ['game:grain-rice'], 'raw', 1), ('20031', ['game:grain-millet'], 'raw', 1), ('11134', ['game:vegetable-cassava'], 'raw', 1), ('16108', ['game:vegetable-soybean', 'game:legume-soybean'], 'raw', 1), ('16087', ['game:vegetable-peanut', 'game:legume-peanut'], 'raw', 1), ('11352', ['pemmican:vegetable-potato-raw', 'pemmican:choppedvegetable-potato'], 'raw', 1), ('11167', ['pemmican:vegetable-corn-raw', 'pemmican:choppedvegetable-corn'], 'raw', 1), ('01212', ['pemmican:longmilk-dry'], 'dried', 1), ('19335', ['pemmican:sugar'], 'dry', 1), ('04518', ['pemmican:foodoilportion-corn'], 'as-served', 0.91), ('15072', ['primitivesurvival:fisheggs-raw-normal', 'primitivesurvival:fisheggs-raw-ovulated'], 'raw', 1), ('15207', ['primitivesurvival:fisheggscooked'], 'cooked', 1)]
+SEEDS = [('09003', ['game:fruit-redapple', 'game:fruit-pinkapple', 'game:fruit-yellowapple'], 'raw', 1), ('09050', ['game:fruit-blueberry'], 'raw', 1), ('09042', ['game:fruit-blackberry'], 'raw', 1), ('09070', ['game:fruit-cherry'], 'raw', 1), ('09078', ['game:fruit-cranberry'], 'raw', 1), ('09084', ['game:fruit-redcurrant', 'game:fruit-whitecurrant'], 'raw', 1), ('09176', ['game:fruit-mango'], 'raw', 1), ('09200', ['game:fruit-orange'], 'raw', 1), ('09236', ['game:fruit-peach'], 'raw', 1), ('09252', ['game:fruit-pear'], 'raw', 1), ('09266', ['game:fruit-pineapple'], 'raw', 1), ('09286', ['game:fruit-pomegranate'], 'raw', 1), ('09302', ['game:fruit-raspberry'], 'raw', 1), ('09316', ['game:fruit-strawberry'], 'raw', 1), ('11124', ['game:vegetable-carrot', 'expandedfoods:choppedvegetable-carrot'], 'raw', 1), ('11109', ['game:vegetable-cabbage', 'expandedfoods:choppedvegetable-cabbage'], 'raw', 1), ('11282', ['game:vegetable-onion', 'expandedfoods:choppedvegetable-onion'], 'raw', 1), ('11298', ['game:vegetable-parsnip', 'expandedfoods:choppedvegetable-parsnip'], 'raw', 1), ('11422', ['game:vegetable-pumpkin', 'expandedfoods:choppedvegetable-pumpkin'], 'raw', 1), ('11564', ['game:vegetable-turnip', 'expandedfoods:choppedvegetable-turnip'], 'raw', 1), ('12220', ['game:grain-flax'], 'raw', 1), ('12036', ['game:grain-sunflower'], 'raw', 1), ('20062', ['game:grain-rye'], 'raw', 1), ('20001', ['game:grain-amaranth'], 'raw', 1), ('01124', ['aculinaryartillery:eggwhiteportion'], 'raw', 1.03), ('01125', ['aculinaryartillery:eggyolkportion-chicken'], 'raw', 1.03), ('01123', ['aculinaryartillery:eggyolkfullportion-chicken'], 'raw', 1.03), ('04053', ['expandedfoods:foodoilportion-olive'], 'as-served', 0.91), ('20140', ['game:grain-spelt'], 'raw', 1), ('20444', ['game:grain-rice'], 'raw', 1), ('20031', ['game:grain-millet'], 'raw', 1), ('11134', ['game:vegetable-cassava'], 'raw', 1), ('16108', ['game:vegetable-soybean', 'game:legume-soybean'], 'raw', 1), ('16087', ['game:vegetable-peanut', 'game:legume-peanut'], 'raw', 1), ('11352', ['pemmican:vegetable-potato-raw', 'pemmican:choppedvegetable-potato'], 'raw', 1), ('11167', ['pemmican:vegetable-corn-raw', 'pemmican:choppedvegetable-corn'], 'raw', 1), ('01212', ['pemmican:longmilk-dry'], 'dried', 1), ('19335', ['pemmican:sugar'], 'dry', 1), ('04518', ['pemmican:foodoilportion-corn'], 'as-served', 0.91), ('15072', ['primitivesurvival:fisheggs-raw-normal', 'primitivesurvival:fisheggs-raw-ovulated'], 'raw', 1)]
 # Public edible household measures in WEIGHT.txt; a game portion of loose grain/berries
 # uses the named household serving, whereas whole fruit/roots use a named whole item.
 MEASURES = {
@@ -24,7 +24,7 @@ MEASURES = {
  "20140":("cup",174), "20444":("cup",185), "20031":("cup",200),
  "11134":("root",408), "16108":("cup",186), "16087":("cup",146),
  "11352":("Potato medium",213), "11167":("ear, medium",102), "01212":("cup",128),
- "19335":("serving packet",2.8), "15072":("3 oz",85), "15207":("3 oz",85),
+ "19335":("serving packet",2.8), "15072":("3 oz",85),
  "01123":("large",50), "01124":("large",33), "01125":("large",17),
  "04053":("tablespoon",13.5), "04518":("tbsp",13.6)
 }
@@ -122,16 +122,18 @@ def main():
  for state in ["raw","cooked"]:
   clone("butchering:primemeat-"+state,"game:redmeat-"+state,1,"Prime meat species/cut unknown; declared beef reference serving",prep=state)["Coverage"]="substitution"
  add("15139",["primitivesurvival:crabmeat-raw"],21,"USDA WEIGHT: edible yield of one blue crab 21 g",coverage="substitution")
- add("15140",["primitivesurvival:crabmeat-cooked"],21,"Blue crab cooked reference, same edible serving; species substitution",prep="cooked",coverage="substitution")
- # Cooked references retain measured micronutrients instead of blanking every cooked ingredient.
- for rawcode,ndb in [("carrot","11125"),("cabbage","11110"),("onion","11283"),("parsnip","11299"),("pumpkin","11423"),("turnip","11565")]:
-  parent=find("game:vegetable-"+rawcode)
-  cooked=add(ndb,["reference:cooked-"+rawcode],parent["PortionG"],"Cooked USDA reference at parent edible serving mass; no measured game yield, explicit substitution",prep="cooked",coverage="substitution")
-  parent["CookedReference"]=cooked["Codes"][0]
- for veg,ndb in [("potato","11367"),("corn","11168")]:
-  parent=find("pemmican:vegetable-"+veg+"-raw")
-  p=add(ndb,["pemmican:cookedchoppedvegetable-"+veg+"-perfect"],parent["PortionG"],"Long-term food 0.7.3 1:1 vegetable chop; cooked USDA serving substitution",prep="cooked",coverage="substitution")
-  parent["CookedReference"]=p["Codes"][0]
+ def cooked_reference(raw,code,loss):
+  cooked=cook_portion(clone(code,raw,1,"One edible portion of "+raw),loss)
+  find(raw)["CookedReference"]=code
+  return cooked
+ cooked_reference("primitivesurvival:crabmeat-raw","primitivesurvival:crabmeat-cooked",.12)
+ cooked_reference("primitivesurvival:fisheggs-raw-normal","primitivesurvival:fisheggscooked",.15)
+ # A cooked serving is the same plant after water loss, not an equal weight
+ # of a different database sample. Broth and pie fillings retain dry solids.
+ for veg in ["carrot","cabbage","onion","parsnip","pumpkin","turnip"]:
+  cooked_reference("game:vegetable-"+veg,"reference:cooked-"+veg,.10)
+ for veg in ["potato","corn"]:
+  cooked_reference("pemmican:vegetable-"+veg+"-raw","pemmican:cookedchoppedvegetable-"+veg+"-perfect",.20)
  # Grain milling is 1:1. Dough explicitly contains the litre consumed by game grid recipes.
  for grain in ["flax","sunflower","rye","amaranth","spelt","rice","millet"]:
   rawp=find("game:grain-"+grain)
@@ -191,17 +193,16 @@ def main():
  # of food just to reproduce native satiety.
  for ndb,code,mass,note in [
   ("09059","game:fruit-breadfruit",220,"USDA breadfruit: one cup serving, 220 g"),
-  ("09164","game:fruit-lychee",9.6,"USDA litchi: one fruit without refuse, 9.6 g"),
+  ("09164","game:fruit-lychee",96,"Loose fruit portion: ten peeled litchis at 9.6 g each"),
   ("09287","game:fruit-saguaro",103,"USDA prickly pear: one fruit without refuse, 103 g; cactus species substitution"),
   ("09083","game:fruit-blackcurrant",112,"USDA black currant: one cup, 112 g"),
-  ("09302","game:fruit-cloudberry",19,"USDA raspberry substitution; same 10-berry portion as game raspberry"),
-  ("09050","game:fruit-beautyberry",68,"USDA blueberry substitution; same 50-berry portion as game blueberry")]:
+  ("09302","game:fruit-cloudberry",100,"USDA raspberry substitution; same loose 100 g portion as game raspberry"),
+  ("09050","game:fruit-beautyberry",100,"USDA blueberry substitution; same loose 100 g portion as game blueberry")]:
   sourced(ndb,[code],note,prep="raw",portion=mass)
  # Mushroom species share the white-mushroom analogue. Native poison effects
  # remain independent of their edible mass and nutrient content.
  mushroom=sourced("11260",["game:mushroom-*"],"USDA white mushroom: one cup pieces, 70 g; edible species substitution",prep="raw",portion=70)
- cooked_mushroom=sourced("11261",["reference:cooked-mushroom"],"USDA cooked white mushroom composition at one 70 g game serving; cooking yield substitution",prep="cooked",portion=70)
- mushroom["CookedReference"]="reference:cooked-mushroom"
+ cooked_mushroom=cooked_reference("game:mushroom-*","reference:cooked-mushroom",.25)
  # Pickling is 1:1 in game. Preserve the source serving and composition rather than
  # increasing nutrients by assigning a larger mass to the pickled item.
  pickle_sources={"carrot":"11124","cabbage":"11109","onion":"11282","parsnip":"11298",
@@ -234,11 +235,6 @@ def main():
  sourced_family("18024",["pemmican:bread-corn-perfect"],"USDA prepared cornbread substitution at native serving energy; recipe differs",prep="baked")
  sourced_family("18971",["pemmican:bread-potato-perfect"],"USDA potato bread substitution at native serving energy",prep="baked")
  # Long-term food staples with identifiable ingredient families.
- sourced_family("19411",["pemmican:chips-*"],"USDA salted potato chips; Long-term Food prepared potato serving")
- sourced_family("11363",["pemmican:cookedvegetable-potato-*","pemmican:cookedvegetable-pickledpotato-*","pemmican:cookedchoppedvegetable-pickledpotato-*"],"USDA baked potato; cooked/pickled potato serving",prep="cooked")
- sourced_family("11168",["pemmican:cookedvegetable-corn-*"],"USDA boiled sweet corn; cooked corn serving",prep="cooked")
- sourced_family("11363",["pemmican:roastvegetable-potato-*"],"USDA baked potato flesh; roasted potato serving",prep="cooked")
- sourced_family("11168",["pemmican:roastvegetable-corn-*"],"USDA cooked sweet corn; roasted corn serving",prep="cooked")
  for code in ["pemmican:mushroomclean-raw","pemmican:mushroomclean-pickled","pemmican:mushroompate-raw"]:
   clone(code,"game:mushroom-*",1,"Long-term Food washing/grinding/pickling 1:1; wash water discarded",prep="pickled" if code.endswith("pickled") else "raw")
  dried_mushroom=dehydrate("pemmican:mushroompate-dry","pemmican:mushroompate-raw",data["11268"]["255"],"11268",
@@ -246,7 +242,9 @@ def main():
  clone("pemmican:kebab-mushroom","reference:cooked-mushroom",2,"Long-term Food skewer: two mushroom servings",prep="cooked")
  # Primitive Survival fish roe profiles also cover cured caviar; snake meat uses
  # species-unknown game meat references with state-specific preparation.
- sourced_family("15012",["primitivesurvival:caviar-*"],"USDA granular caviar; native satiety serving",prep="cured")
+ roe=clone("primitivesurvival:caviar-*","primitivesurvival:fisheggs-raw-normal",1,"Primitive Survival: one portion of roe, 3% retained salt by mass",prep="cured")
+ roe.pop("CookedReference",None)
+ roe["SodiumMgPer100G"]+=3*393
  for state,base in [("raw","game:bushmeat-raw"),("partbaked","game:bushmeat-cooked"),("cooked","game:bushmeat-cooked"),("charred","game:bushmeat-cooked")]:
   clone("primitivesurvival:snakemeat-"+state,base,1,"Primitive Survival snake meat; species-unknown game meat substitution",prep=state)["Coverage"]="substitution"
  def composite(codes, recipe_parts, basis, prep="as-served", coverage="recipe"):

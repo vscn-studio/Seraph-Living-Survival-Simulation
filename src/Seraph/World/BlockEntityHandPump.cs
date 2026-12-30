@@ -172,6 +172,15 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         var dy = pos.Y - Pos.Y;
         landing = block.Id == 0 ? float.NaN : dy + Math.Clamp(block.GetCollisionBoxes(accessor, pos)?.Max(b => (float?)b.Y2) ?? 0, 0, 1.1f);
         if (!Api.World.Claims.TryAccess(player, pos, EnumBlockAccessFlags.Use)) return 0;
+        if (block is BlockWaterTreatment && accessor.GetBlockEntity(pos) is BlockEntityWaterTreatment treatment)
+        {
+            // Only the uppermost occupied half is exposed to the spout. Never
+            // bypass a full filter by silently pouring into its clean outlet.
+            var receiver = treatment.Slots[1].Kind == TreatmentKind.Empty ? treatment.Slots[0] : treatment.Slots[1];
+            var accepted = receiver.Accept(batch);
+            if (accepted > 0) treatment.Changed();
+            return accepted;
+        }
         if (block is BlockBathtub && BlockBathtub.GetMaster(accessor, pos) is { } bath)
         {
             var accepted = bath.AcceptInflow(player, batch);
@@ -181,7 +190,7 @@ public sealed class BlockEntityHandPump : BlockEntityWellHead
         if (block is not BlockLiquidContainerBase container)
             return 0;
         var barrel = accessor.GetBlockEntity(pos) as BlockEntityBarrel;
-        if (barrel is { Sealed: true } || !container.IsTopOpened && barrel is null) return 0;
+        if (barrel is { Sealed: true } || barrel is null && !container.IsTopOpened) return 0;
         var current = container.GetContent(pos);
         if (current is not null && !WaterQuality.IsWater(current)) return 0;
         var liquid = BlockEntityWaterTreatment.Liquid(Api.World, batch);

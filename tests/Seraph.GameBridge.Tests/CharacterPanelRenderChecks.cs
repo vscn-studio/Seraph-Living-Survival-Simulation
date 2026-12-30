@@ -13,6 +13,8 @@ internal static class CharacterPanelRenderChecks
         if (nativeGame is null || !OperatingSystem.IsWindows()) return;
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
+        typeof(SeraphClientBridge).GetField("api", flags)!.SetValue(bridge,
+            RoutingProxy.Make(typeof(ICoreClientAPI), (m, _) => m.Name == "get_IsGamePaused" ? false : throw new Exception(m.Name)));
         typeof(SeraphClientBridge).GetField("channel", flags)!.SetValue(bridge,
             RoutingProxy.Make(typeof(IClientNetworkChannel), (method, _) => method.Name == "get_Connected" ? true : throw new Exception(method.Name)));
         typeof(SeraphClientBridge).GetProperty("Snapshot")!.SetValue(bridge,
@@ -89,6 +91,7 @@ internal static class CharacterPanelRenderChecks
                 if (empty.SequenceEqual(drunk) || drunk.SequenceEqual(absorbing))
                     throw new Exception("Stomach display ignores drinking or subsequent water absorption.");
                 typeof(SeraphClientBridge).GetProperty("Snapshot")!.SetValue(bridge, original);
+                CheckIcons((int)(80 * scale));
             }
             foreach (var width in new[] { 250d, 360d })
             foreach (var scale in new[] { 1f, 1.5f, 2f })
@@ -172,6 +175,35 @@ internal static class CharacterPanelRenderChecks
             }
         }
         finally { RuntimeEnv.GUIScale = originalScale; }
-        Console.WriteLine("PASS actual Cairo digestion: mass-conserving fiber composition and water layer change after empty-stomach drinking and absorption at scales 1/1.5/2; inline environment/thermal grids at widths 250/360 and scales 1/1.5/2 (isolated renders)");
+        Console.WriteLine("PASS Cairo stomach and colon silhouettes, area fill, water absorption and inline metric grids at scales 1/1.5/2");
+    }
+
+    private static void CheckIcons(int size)
+    {
+        foreach (var stomach in new[] { true, false })
+        {
+            byte[] Render(double fraction)
+            {
+                using var surface = new ImageSurface(Format.Argb32, size, size);
+                using var ctx = new Context(surface);
+                DigestionIcons.Draw(ctx, size / 2d, size, stomach, new ServerSnapshot {
+                    GutMaximumG = 5000, StomachCompositionG = [5000 * fraction, 0, 0, 0, 0, 0],
+                    BowelUnits = 5000 * fraction
+                });
+                surface.Flush();
+                return surface.Data.ToArray();
+            }
+            var empty = Render(0);
+            var full = Render(1);
+            var centerAlpha = full[4 * (size / 2 * size + size / 2) + 3];
+            if ((centerAlpha > 0) != stomach || !full.SequenceEqual(Render(1.1)))
+                throw new Exception("Organ silhouette or overfill clipping failed.");
+            // Integrate the color change from the empty icon, including antialiased pixels.
+            double Change(byte[] pixels) => pixels.Zip(empty, (a, b) => Math.Abs(a - b)).Sum();
+            var range = Change(full);
+            foreach (var fraction in new[] { .05, .25, .5, .9 })
+                if (range == 0 || Math.Abs(Change(Render(fraction)) / range - fraction) > .025)
+                    throw new Exception($"Incorrect organ fill at {fraction:P0}, size {size}, stomach={stomach}.");
+        }
     }
 }

@@ -27,16 +27,16 @@ internal static class FiltrationChecks
     }
     internal static void FlowBounds()
     {
-        Require(WaterFiltration.TransferVolume(10, 10, 1, 80, true) == .025, "Wrong nominal flow.");
+        Require(WaterFiltration.TransferVolume(10, 10, 1, 80, true) == .05, "Wrong nominal flow.");
         Require(WaterFiltration.TransferVolume(10, 0, 1, 80, true) == 0, "Full output loses water.");
         Require(WaterFiltration.TransferVolume(10, 10, 1, 0, true) == 0, "Spent media still works.");
         Require(WaterFiltration.TransferVolume(.01, 10, 1, 80, true) == .01, "Water overdraft.");
         Require(WaterFiltration.TransferVolume(10, .01, 1, 80, true) == .01, "Receiver overflow.");
         Require(WaterFiltration.TransferVolume(10, 10, 1, .01, true) == .01, "Media overdraft.");
         Require(WaterFiltration.TransferVolume(10, 10, double.NaN, 80, true) == 0, "Invalid tick accepted.");
-        Require(WaterFiltration.TransferVolume(10, 10, 3600, 80, true) == .05, "Offline catch-up processed unbounded water.");
+        Require(WaterFiltration.TransferVolume(10, 10, 3600, 80, true) == .1, "Offline catch-up processed unbounded water.");
         Require(WaterFiltration.TransferVolume(10, 10, 1, 0, false, WaterFiltration.DrainFlowLPerSecond) == .1, "Wrong unlined diversion rate.");
-        Require(WaterFiltration.TransferVolume(10, 10, 1, 80, true, WaterFiltration.ClothFlowLPerSecond) == .05, "Wrong cloth diversion rate.");
+        Require(WaterFiltration.TransferVolume(10, 10, 1, 80, true, WaterFiltration.ClothFlowLPerSecond) == .08, "Wrong cloth diversion rate.");
         Require(WaterFiltration.TransferVolume(10, 10, 1, 80, true, double.PositiveInfinity) == 0, "Invalid rate accepted.");
         double Minute(double step)
         {
@@ -44,7 +44,7 @@ internal static class FiltrationChecks
             for (var i = 0; i < (int)(60 / step); i++) total += WaterFiltration.TransferVolume(10, 10, step, 80, true);
             return total;
         }
-        Require(Math.Abs(Minute(1) - 1.5) < 1e-9 && Math.Abs(Minute(.25) - 1.5) < 1e-9,
+        Require(Math.Abs(Minute(1) - 3) < 1e-9 && Math.Abs(Minute(.25) - 3) < 1e-9,
             "Filter rate depends on server tick subdivision.");
     }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }

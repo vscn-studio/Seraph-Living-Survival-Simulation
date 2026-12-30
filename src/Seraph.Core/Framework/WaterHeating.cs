@@ -23,14 +23,25 @@ public static class WaterHeating
         return (Evaporate(heated, evaporated), evaporated);
     }
 
-    public static WaterBatch AtTemperature(WaterBatch water, double temperature) => water with
+    // A lower in-game heating target rewards a full filter followed by heat.
+    // Mixing in raw water resets the treatment stage even at very low turbidity.
+    public static int DisinfectionTemperature(WaterBatch water) =>
+        water.TreatmentStage == WaterTreatmentStage.Filtered && water.Turbidity <= .04
+        && water.SaltGramsPerL <= 5 && water.EntericHazardPerL + water.PathogensPerL.Values.Sum() <= .01
+            ? 85 : 100;
+
+    public static WaterBatch AtTemperature(WaterBatch water, double temperature)
     {
-        TemperatureC = Math.Clamp(temperature, -80, 110),
-        PathogensPerL = temperature >= 100 ? PathogenLoads.Empty : water.PathogensPerL,
-        EntericHazardPerL = temperature >= 100 ? 0 : water.EntericHazardPerL,
-        Unverified = temperature >= 100 ? false : water.Unverified,
-        TreatmentStage = temperature >= 100 ? WaterTreatmentStage.Disinfected : water.TreatmentStage
-    };
+        var disinfected = temperature >= DisinfectionTemperature(water);
+        return water with
+        {
+            TemperatureC = Math.Clamp(temperature, -80, 110),
+            PathogensPerL = disinfected ? PathogenLoads.Empty : water.PathogensPerL,
+            EntericHazardPerL = disinfected ? 0 : water.EntericHazardPerL,
+            Unverified = !disinfected && water.Unverified,
+            TreatmentStage = disinfected ? WaterTreatmentStage.Disinfected : water.TreatmentStage
+        };
+    }
 
     public static WaterBatch Evaporate(WaterBatch water, double litres)
     {

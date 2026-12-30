@@ -23,6 +23,8 @@ Project code and project-created assets are copyright HansJack, except where sta
 
 ## Player inspection images
 
+The stomach and large intestine icons in `DigestionIcons.cs` are original Cairo drawings. Visual references include the Vintage Story offhand and basket slot icons and [Stomach by Delapouite](https://game-icons.net/1x1/delapouite/stomach.html) from Game-icons.net ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). The mod uses its own outlines and shading and does not include those reference files.
+
 assets/vsslssmod/textures/gui/body-player contains a generated front outline and six region masks used by the current HUD. The underlying Seraph model and skin belong to Anego Studios and are not relicensed as MIT. No player 3D shapes or original skin atlas are distributed. COPYRIGHT.txt and provenance.json in that directory retain source hashes and processing information.
 
 ## Heartbeat

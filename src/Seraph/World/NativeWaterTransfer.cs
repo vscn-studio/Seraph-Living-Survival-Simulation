@@ -49,6 +49,9 @@ internal sealed partial class NativeWaterTransfer : IDisposable
             [typeof(ItemSlot), typeof(EntityAgent), typeof(BlockPos)]),
             prefix: new HarmonyMethod(typeof(NativeWaterTransfer), nameof(BeginFill)),
             finalizer: new HarmonyMethod(typeof(NativeWaterTransfer), nameof(EndFill)));
+        harmony.Patch(AccessTools.DeclaredMethod(type, nameof(BlockLiquidContainerBase.TryFillFromBlock),
+            [typeof(EntityItem), typeof(BlockPos)]),
+            prefix: new HarmonyMethod(typeof(NativeWaterTransfer), nameof(FillDropped)));
         harmony.Patch(AccessTools.Method(type, nameof(BlockLiquidContainerBase.GetNutritionPropertiesPerLitre)),
             postfix: new HarmonyMethod(typeof(NativeWaterTransfer), nameof(DrinkableWater)));
         harmony.Patch(AccessTools.DeclaredMethod(type, "tryEatStop"),
@@ -170,6 +173,32 @@ internal sealed partial class NativeWaterTransfer : IDisposable
     {
         fillingSource = __state;
         return __exception;
+    }
+
+    // OnGroundIdle uses a separate overload. Its native equality check rejects a
+    // partly filled vessel as soon as the stored water has quality metadata.
+    private static bool FillDropped(BlockLiquidContainerBase __instance, EntityItem byEntityItem, BlockPos pos)
+    {
+        if (!Enabled(__instance, out var api) || byEntityItem.Itemstack is not { } vessel
+            || !WaterInteractionTarget.TryGetWaterAt(api.World.BlockAccessor, pos, out var fluid, out _)) return true;
+        var props = fluid.Attributes?["waterTightContainerProps"].AsObject<WaterTightContainableProps>();
+        if (props is not { Containable: true, WhenFilled.Stack: { } fill }) return true;
+        if (fill.ResolvedItemstack is null && !fill.Resolve(api.World, "dropped water container")) return false;
+        if (fill.ResolvedItemstack is not { } source || !WaterQuality.IsWater(source)) return true;
+        if (__instance.GetCurrentLitres(vessel) >= __instance.CapacityLitres) return false;
+        var batch = WaterQuality.WorldSource(api.World, pos, api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig);
+        if (batch is null) return false;
+        var incoming = source.Clone();
+        incoming.StackSize = (int)Math.Ceiling(WaterTransfer.Units(incoming) * __instance.CapacityLitres);
+        WaterMetadata.WriteAt(api.World, incoming, batch);
+        var moved = __instance.SplitStackAndPerformAction(byEntityItem, byEntityItem.Slot,
+            stack => __instance.TryPutLiquid(stack, incoming, __instance.CapacityLitres));
+        if (moved > 0)
+        {
+            byEntityItem.WatchedAttributes.MarkPathDirty("itemstack");
+            api.World.PlaySoundAt(props.FillSound, pos, -.4);
+        }
+        return false;
     }
 
     private static bool PutHeld(BlockLiquidContainerBase __instance, ItemStack containerStack,

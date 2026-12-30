@@ -30,7 +30,8 @@ internal sealed class TreatmentSlot
     internal double FlowLPerSecond => Kind == TreatmentKind.Filter ? WaterFiltration.FlowLPerSecond
         : Cloth is not null ? WaterFiltration.ClothFlowLPerSecond : WaterFiltration.DrainFlowLPerSecond;
     internal bool Complete => Kind == TreatmentKind.Drain || Gravel is not null && Charcoal is not null && Cloth is not null;
-    internal double RemainingL => Math.Max(0, WaterFiltration.MediaLifeL - UsedL);
+    private double LifeL => Kind == TreatmentKind.Filter ? WaterFiltration.MediaLifeL : WaterFiltration.ClothLifeL;
+    internal double RemainingL => Math.Max(0, LifeL - UsedL);
     internal bool Ready => Complete && (Kind == TreatmentKind.Drain && Cloth is null || RemainingL > .0001);
     internal string? NextMaterial => Kind == TreatmentKind.Drain ? Cloth is null ? "linen" : null
         : Gravel is null ? "gravel" : Charcoal is null ? "charcoal" : Cloth is null ? "linen" : null;
@@ -38,7 +39,7 @@ internal sealed class TreatmentSlot
     internal bool Valid()
     {
         if (!Enum.IsDefined(Kind) || Direction is < 0 or > 3 || OwnerUid is null || OwnerUid.Length > 128
-            || !double.IsFinite(UsedL) || UsedL is < 0 or > WaterFiltration.MediaLifeL
+            || !double.IsFinite(UsedL) || UsedL < 0 || UsedL > LifeL
             || Water is not null && (Water.Validate() is not null || Volume > WaterFiltration.ReservoirL)) return false;
         if (Kind is TreatmentKind.Empty or TreatmentKind.Pipe)
             return Water is null && Gravel is null && Charcoal is null && Cloth is null;
@@ -78,7 +79,7 @@ internal sealed class TreatmentSlot
     internal WaterBatch Product(double litres) => WaterFiltration.Process(Water! with { VolumeL = litres }, Kind == TreatmentKind.Filter, Cloth is not null);
     internal void Consume(double litres)
     {
-        if (Cloth is not null) UsedL = Math.Min(WaterFiltration.MediaLifeL, UsedL + litres);
+        if (Cloth is not null) UsedL = Math.Min(LifeL, UsedL + litres);
         Water = Volume - litres < .00001 ? null : Water! with { VolumeL = Volume - litres };
     }
     internal double Accept(WaterBatch batch)

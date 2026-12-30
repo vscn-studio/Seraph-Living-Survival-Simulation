@@ -83,6 +83,22 @@ internal static class WaterHeatingGameChecks
             Require(vessel.GetContent(stack) is null && ReferenceEquals(input.Itemstack, stack), "Evaporation lost vessel or left phantom water.");
             Require(Math.Abs(stack.Attributes.GetDouble("vsslssmod:salt-residue-g") - 20) < 1e-8,
                 "Dry boiling deleted sea salt instead of retaining vessel residue.");
+
+            var refill = new ItemStack(item, 100);
+            var filtered = WaterFiltration.Process(new WaterBatch { VolumeL = 1, TemperatureC = 20,
+                EntericHazardPerL = .15, Turbidity = .3 }, true, true);
+            refill.Attributes.SetString(key, JsonSerializer.Serialize(filtered));
+            vessel.SetContent(stack, refill);
+            vessel.SetTemperature(world, stack, 84);
+            var before = Read(vessel.GetContent(stack)!, 1);
+            Require(before.EntericHazardPerL > 0 && PollutionText.Water(before, (name, args) =>
+                name + string.Join("", args)).Any(s => s.Contains("water-advice-filtered-heat")),
+                "Filter alone cleared exposure or omitted the lower temperature target.");
+            firepit.heatInput(.25f);
+            var warm = Read(vessel.GetContent(stack)!, 1);
+            Require(warm is { TemperatureC: >= 85 and < 86, EntericHazardPerL: 0, Unverified: false,
+                TreatmentStage: WaterTreatmentStage.Disinfected } && vessel.GetContent(stack)!.StackSize == 100,
+                "Filtered fresh water did not disinfect at the indicated temperature.");
         }
         var residue = new SaltResidueBehavior(firepit) { Grams = 37.5 };
         var tree = new TreeAttribute(); residue.ToTreeAttributes(tree);

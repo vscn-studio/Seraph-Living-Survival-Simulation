@@ -27,6 +27,7 @@ internal static class TreatmentChecks
         var baths = new Dictionary<BlockPos, BlockEntityBathtub>();
         var native = new Dictionary<BlockPos, BlockEntityContainer>();
         var bucket = new BlockBucket { Code = new("game:bucket-wood"), BlockId = 60, Attributes = JsonObject.FromJson("{\"isTopOpened\":true}") };
+        var barrelBlock = new TestBarrel { Code = new("game:barrel"), BlockId = 61 };
         var waterItem = new Item { Code = new("game:waterportion"), ItemId = 100, Attributes = JsonObject.FromJson("{\"waterTightContainerProps\":{\"containable\":true,\"itemsPerLitre\":100}}") };
         var saltItem = new Item { Code = new("game:saltwaterportion"), ItemId = 101, Attributes = waterItem.Attributes };
         var slot = new DummySlot();
@@ -65,7 +66,7 @@ internal static class TreatmentChecks
         {
             "get_Calendar" => calendar, "get_BlockAccessor" => accessor, "get_Claims" => claims, "get_Side" => EnumAppSide.Server,
             "GetBlock" => ((AssetLocation)a![0]!).Path switch { "filterpot" => filter, "drainpot" => drain, _ => cell },
-            "get_Blocks" => new Block[] { bucket },
+            "get_Blocks" => new Block[] { bucket, barrelBlock },
             "GetItem" => a![0] is AssetLocation c ? (c.Path == "saltwaterportion" ? saltItem : waterItem) : (int)a[0]! == 101 ? saltItem : waterItem,
             "GetIntersectingEntities" => Array.Empty<Entity>(), "PlayerByUid" => player,
             "SpawnItemEntity" => Drop((ItemStack)a![0]!), "SpawnParticles" => Particle(a!),
@@ -198,31 +199,70 @@ internal static class TreatmentChecks
         var raw = new WaterBatch { VolumeL = 1, TemperatureC = 25, EntericHazardPerL = 2, Turbidity = .8, SaltGramsPerL = 35, ChemicalHazardPerL = .4 };
         Set(fs, "Water", raw);
         Call(assembly, "Tick", 1f);
-        Require(Math.Abs(Volume(fs) + Volume(ds) - 1) < 1e-9 && Volume(fs) == .975 && Volume(ds) == .025
-            && (double)Get(fs, "UsedL")! == .025, "Gravity transfer changed volume or media consumption.");
+        Require(Math.Abs(Volume(fs) + Volume(ds) - 1) < 1e-9 && Volume(fs) == .95 && Volume(ds) == .05
+            && (double)Get(fs, "UsedL")! == .05, "Gravity transfer changed volume or media consumption.");
         var product = (WaterBatch)Get(ds, "Water")!;
         Require(product.SaltGramsPerL == 35 && product.TemperatureC == 25 && product.EntericHazardPerL is > 0 and < 2
             && product.ChemicalHazardPerL < raw.ChemicalHazardPerL, "Transfer lost water quality treatment/metadata.");
         Require(particles == 0, "Spout particles appeared without receiving container.");
         Set(ds, "Water", raw with { VolumeL = 10 });
         Call(assembly, "Tick", 1f);
-        Require(Volume(fs) == .975 && (double)Get(fs, "UsedL")! == .025, "Blocked receiver consumed source/media.");
-        Set(ds, "Water", null); Set(fs, "UsedL", 80d);
-        Call(assembly, "Tick", 1f); Require(Volume(fs) == .975 && Volume(ds) == 0, "Spent media still filtered water.");
+        Require(Volume(fs) == .95 && (double)Get(fs, "UsedL")! == .05, "Blocked receiver consumed source/media.");
+        Set(ds, "Water", null); Set(fs, "UsedL", 160d);
+        Call(assembly, "Tick", 1f); Require(Volume(fs) == .95 && Volume(ds) == 0, "Spent media still filtered water.");
         Set(fs, "UsedL", 0d); allowed = false;
-        Call(assembly, "Tick", 1f); Require(Volume(fs) == .975 && Volume(ds) == 0, "Changed claim did not stop automation."); allowed = true;
-        loaded = false; Call(assembly, "Tick", 1f); Require(Volume(fs) == .975, "Unloaded receiver consumed water."); loaded = true;
+        Call(assembly, "Tick", 1f); Require(Volume(fs) == .95 && Volume(ds) == 0, "Changed claim did not stop automation."); allowed = true;
+        loaded = false; Call(assembly, "Tick", 1f); Require(Volume(fs) == .95, "Unloaded receiver consumed water."); loaded = true;
         var saved = new TreeAttribute(); assembly.ToTreeAttributes(saved);
         var restored = new BlockEntityWaterTreatment { Block = cell, Pos = pos, Api = api };
         restored.FromTreeAttributes(saved, world);
         var restoredFilter = State(restored, 1);
-        Require(Volume(restoredFilter) == .975 && Get(restoredFilter, "Cloth") is not null && Get(restoredFilter, "OwnerUid")!.ToString() == player.PlayerUID,
+        Require(Volume(restoredFilter) == .95 && Get(restoredFilter, "Cloth") is not null && Get(restoredFilter, "OwnerUid")!.ToString() == player.PlayerUID,
             "Half state/media/quality/ownership not persisted.");
         var invalid = new TreeAttribute(); invalid.SetString("treatmentSlots", "[{\"Kind\":1,\"Direction\":99},{}]");
-        restored.FromTreeAttributes(invalid, world);
-        Require(Enumerable.Range(0, 2).All(h => Get(State(restored, h), "Kind")!.ToString() == "Empty"), "Invalid save accepted.");
+        void Reject(TreeAttribute tree)
+        {
+            tree.SetString("seraphFormat", "seraph.release.treatment");
+            tree.SetInt("seraphVersion", 1);
+            try { restored.FromTreeAttributes(tree, world); }
+            catch (InvalidDataException)
+            {
+                Require(ReferenceEquals(restoredFilter, State(restored, 1)), "Invalid data replaced a loaded filter.");
+                return;
+            }
+            throw new Exception("Invalid treatment save accepted.");
+        }
+        Reject(invalid);
         // Exercise actual native liquid-container APIs and the installed metadata patch.
         unloadedPos = null;
+        cells.Clear();
+        Require(Place("Filter", pos, 0, 0), "Standalone filter could not be placed.");
+        var single = cells[pos];
+        var layer = single.Slots[0];
+        Require(Insert(layer, gravel, 1, 1) && Insert(layer, coal, 2, 2) && Insert(layer, linen, 1, 1)
+            && layer.RemainingL == 160, "Standalone filter did not accept media.");
+        var pump = new BlockEntityHandPump { Pos = pos.AddCopy(0, 0, 1), Api = api };
+        var intake = raw with { VolumeL = 5, ChemicalHazardPerL = 0 };
+        Require(pump.FillReceiver(player, intake, out _) == 5 && pump.FillReceiver(player, intake, out _) == 5
+            && pump.FillReceiver(player, intake, out _) == 0 && layer.Volume == 10, "Pump bypassed filter capacity.");
+        Call(single, "Tick", 1f);
+        Require(layer.Volume == 10 && layer.UsedL == 0, "Standalone filter wasted water without a bucket.");
+        var filterOutlet = pos.DownCopy();
+        var tank = new BlockEntityBucket { Block = bucket, Pos = filterOutlet, Api = api };
+        tank.Inventory.Api = api;
+        native[filterOutlet] = tank;
+        Call(single, "Tick", 1f);
+        var firstDraw = bucket.GetContent(filterOutlet)!;
+        var treated = WaterMetadata.Read(firstDraw, .05)!;
+        Require(firstDraw.StackSize == 5 && Math.Abs(layer.Volume - 9.95) < 1e-8 && layer.UsedL == .05
+            && Math.Abs(treated.Turbidity - .032) < 1e-8 && treated.EntericHazardPerL == .1
+            && treated.SaltGramsPerL == 35, "Pump/filter/bucket chain lost water or applied the wrong treatment.");
+        firstDraw.StackSize = 998;
+        Call(single, "Tick", 1f);
+        Call(single, "Tick", 1f);
+        Require(bucket.GetContent(filterOutlet)!.StackSize == 1000 && Math.Abs(layer.UsedL - .07) < 1e-8
+            && Math.Abs(layer.Volume - 9.93) < 1e-8, "Full bucket drained the filter or used up media.");
+        native.Clear();
         cells.Clear();
         Require(Place("Drain", pos, 0, 0), "Native receiver setup failed.");
         var source = cells[pos]; var sourceState = State(source, 0);
@@ -267,7 +307,7 @@ internal static class TreatmentChecks
         Require((bool)Call(source, "TransferHeld", player, 0, slot, bucket)! && Volume(sourceState) == 0
             && bucket.GetContent(slot.Itemstack)!.StackSize == 160, "Recovering retained water lost volume.");
         Require(Quality(bucket.GetContent(slot.Itemstack)!).SaltGramsPerL == 35, "Held recovery lost salt metadata.");
-        var barrelBlock = new BlockBarrel { Code = new("game:barrel"), BlockId = 61 };
+
         typeof(CollectibleObject).GetField("api", Hidden)!.SetValue(barrelBlock, api);
         var barrel = new BlockEntityBarrel { Api = api, Block = barrelBlock, Pos = receiverPos, Sealed = true };
         barrel.Inventory.Api = api; native[receiverPos] = barrel;
@@ -419,6 +459,8 @@ internal static class TreatmentChecks
         // Three pots may change direction independently and deliver to a native
         // bucket without losing or progressively purifying the same water.
         cells.Clear(); native.Clear();
+        // Use ambient water here. Stored vessels cool between pours and the legacy chemical field is retired.
+        raw = raw with { TemperatureC = 15, ChemicalHazardPerL = 0 };
         var bend = pos.AddCopy(0, -1, -1);
         var last = bend.AddCopy(1, -1, 0);
         var end = last.AddCopy(0, -1, 1);
@@ -458,8 +500,8 @@ internal static class TreatmentChecks
         Set(State(cells[pos], 1), "Water", raw);
         Require(Insert(State(cells[pos], 1), linen, 1, 1), "Cloth diversion setup failed.");
         Call(cells[pos], "Tick", 1f);
-        Require(Math.Abs(Volume(State(cells[bend], 0)) - .05) < 1e-9
-            && Math.Abs((double)Get(State(cells[pos], 1), "UsedL")! - .05) < 1e-9, "Cloth diversion rate/media use is wrong.");
+        Require(Math.Abs(Volume(State(cells[bend], 0)) - .08) < 1e-9
+            && Math.Abs((double)Get(State(cells[pos], 1), "UsedL")! - .08) < 1e-9, "Cloth diversion rate/media use is wrong.");
         // No water may jump an obstructing pipe or a full block, or fall farther
         // than the block immediately below the outlet.
         cells.Clear(); native.Clear();
@@ -503,8 +545,7 @@ internal static class TreatmentChecks
         foreach (var broken in new[] { "[{\"Kind\":1,\"OwnerUid\":null},{}]", "[{\"Kind\":1,\"Gravel\":{\"Code\":null,\"Class\":1,\"Quantity\":1}},{}]" })
         {
             var tree = new TreeAttribute(); tree.SetString("treatmentSlots", broken);
-            restored.FromTreeAttributes(tree, world);
-            Require(Get(State(restored, 0), "Kind")!.ToString() == "Empty", "Malformed null values crashed or entered persistence.");
+            Reject(tree);
         }
         Console.WriteLine("PASS actual native bucket receiving/capacity/metadata, held filling/recovery, flow particles and engine half-placement merge");
         foreach (var code in new[] { "filterpot", "drainpot", "watertreatment" })
@@ -518,6 +559,7 @@ internal static class TreatmentChecks
         }
         Console.WriteLine("PASS half-height fixture stacking, all four directions, linked-cell teardown, claims/loading, media order/life, quality conservation and persistence");
     }
+    private sealed class TestBarrel : BlockBarrel { public override float CapacityLitres => 50; }
     private static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
 }
 

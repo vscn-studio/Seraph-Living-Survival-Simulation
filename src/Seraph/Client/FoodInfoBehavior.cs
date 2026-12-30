@@ -109,6 +109,8 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         AppendGroup("food-group-macros", "carbohydrate", "protein", "fat");
         AppendGroup("food-group-minerals", "electrolytes", "calcium", "iron", "zinc");
         AppendGroup("food-group-vitamins", "a", "c", "bcomplex");
+        if (dose.ReserveBonusPercent > 0)
+            section.AppendLine(L("food-reserve-bonus", dose.ReserveBonusPercent));
         if (dose.MassG > 0) section.AppendLine(L("food-mass", N(dose.MassG)));
         if (dose.Ingredients.Length > 0)
             section.AppendLine(L("food-ingredients", string.Join(", ", dose.Ingredients)));

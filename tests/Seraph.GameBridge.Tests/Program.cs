@@ -31,9 +31,11 @@ try
     if (args.Contains("--smithing-tooltips")) { SmithingTooltipChecks.Run(args[Array.IndexOf(args, "--smithing-tooltips") + 1]); return 0; }
     if (args.Contains("--dark-adaptation")) { DarkAdaptationChecks.Run(); return 0; }
     if (args.Contains("--panels")) {
+        BedRestChecks.InitializeTranslations();
         var nativeGame = args.Skip(1).First(Directory.Exists);
         HandbookChecks.Run(nativeGame, configureCairo: true);
         CharacterPanelChecks.Run(mod);
+        CharacterPanelRenderChecks.Run(mod, nativeGame);
         PinnedCharacterPanelChecks.Run(mod, nativeGame);
         PanelPerformanceChecks.Run(mod, nativeGame); return 0;
     }
@@ -50,8 +52,9 @@ try
     if (args.Contains("--metrics")) { CharacterMetricChecks.Run(mod); return 0; }
     if (args.Contains("--clothing")) { ClothingChecks.Run(); return 0; }
     if (args.Contains("--fixtures")) { var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")); FixtureChecks.Run(root); FixtureOrientationChecks.Run(); FixtureWaterChecks.Run(root); TreatmentChecks.Run(root, gamePath); return 0; }
-    if (args.Contains("--treatment")) { TreatmentChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath); return 0; }
+    if (args.Contains("--treatment")) { BedRestChecks.InitializeTranslations(); TreatmentChecks.Run(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../")), gamePath); return 0; }
     if (args.Contains("--butchering-food")) { PreservedFoodChecks.NativeButchering(args[Array.IndexOf(args, "--butchering-food") + 1]); return 0; }
+    if (args.Contains("--rustic-food")) { RusticCookingChecks.Run(args[Array.IndexOf(args, "--rustic-food") + 1]); return 0; }
     if (args.Contains("--herbal-infusions")) { HerbalInfusionsChecks.Run(mod, args[Array.IndexOf(args, "--herbal-infusions") + 1]); return 0; }
     if (args.Contains("--herbal-medicinals")) {
         var index = Array.IndexOf(args, "--herbal-medicinals");

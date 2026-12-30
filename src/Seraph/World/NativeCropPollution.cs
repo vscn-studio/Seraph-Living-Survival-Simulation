@@ -13,6 +13,7 @@ internal sealed class NativeCropPollution : IDisposable
     private readonly Harmony harmony = new("vsslssmod.crops");
     private sealed class Cursor { internal double Seconds; }
     private static readonly ConditionalWeakTable<BlockEntityFarmland, Cursor> Cursors = new();
+    private static readonly ConditionalWeakTable<EntityItem, Cursor> Rinses = new();
     internal NativeCropPollution()
     {
         harmony.Patch(AccessTools.Method(typeof(BlockEntityFarmland), "GetHoursForNextStage"),
@@ -81,11 +82,53 @@ internal sealed class NativeCropPollution : IDisposable
         if (world.Side != EnumAppSide.Server || world.BlockAccessor.GetBlockEntity(pos.DownCopy()) is not BlockEntityFarmland soil) return;
         var agents = Read(soil);
         foreach (var stack in __result ?? [])
-            if (Edible(stack, world)) PathogenMetadata.Write(stack, PathogenLoads.Add(PathogenMetadata.Read(stack), agents));
+            if (CarriesCropLoad(stack, world)) PathogenMetadata.Write(stack, PathogenLoads.Add(PathogenMetadata.Read(stack), agents));
     }
-    internal static bool Edible(ItemStack? stack, IWorldAccessor world) => stack is not null
+    private static bool CarriesCropLoad(ItemStack? stack, IWorldAccessor world) => stack is not null
         && !stack.Collectible.Code.Path.StartsWith("seeds-", StringComparison.Ordinal)
-        && stack.Collectible.GetNutritionProperties(world, stack, null) is not null;
+        // Whole pineapple, pumpkin and raw cassava may lack an edible portion
+        // until they are cut or processed. Keep the surface record on the harvest.
+        && (CanRinse(stack.Collectible.Code) || stack.Collectible.GetNutritionProperties(world, stack, null) is not null);
+
+    // Restrict washing to intact produce. Native nutrition categories also
+    // include flour, cooked roots, pies, pickles and other prepared foods.
+    internal static bool CanRinse(AssetLocation code) => code.Domain switch
+    {
+        "game" => code.Path is "pineapple" or "pumpkin-fruit-4" or "rawcassava-raw" or "cattailroot" or "papyrusroot"
+            || code.Path.StartsWith("fruit-", StringComparison.Ordinal) && code.Path != "fruit-pineapple"
+            || code.Path is "vegetable-carrot" or "vegetable-cabbage" or "vegetable-onion" or "vegetable-turnip"
+                or "vegetable-parsnip" or "vegetable-bellpepper" or "vegetable-olive" or "vegetable-fennel"
+                or "vegetable-bambooshoot" or "vegetable-soybean" or "vegetable-peanut"
+            || code.Path.StartsWith("grain-", StringComparison.Ordinal)
+            || code.Path.StartsWith("legume-", StringComparison.Ordinal),
+        "pemmican" => code.Path is "vegetable-potato-raw" or "vegetable-corn-raw" or "vegetable-sugarbeet-raw" or "aloe" or "healbulb",
+        "cottageindustry" => code.Path == "motleyapple",
+        _ => false
+    };
+
+    internal static void RinseDropped(EntityItem item, float dt)
+    {
+        if (item.World?.Side != EnumAppSide.Server || !item.Alive || !float.IsFinite(dt) || dt <= 0) return;
+        if (!item.FeetInLiquid && !item.Swimming)
+        {
+            if (Rinses.TryGetValue(item, out var previous)) previous.Seconds = 0;
+            return;
+        }
+        if (item.Itemstack is not { StackSize: > 0, Collectible.Code: { } code } stack || !CanRinse(code)) return;
+        var cursor = Rinses.GetOrCreateValue(item);
+        cursor.Seconds += Math.Min(dt, 1);
+        if (cursor.Seconds < 1) return;
+        var elapsed = cursor.Seconds;
+        cursor.Seconds = 0;
+        var config = item.World.Api.ModLoader.GetModSystem<SeraphModSystem>().InteractionConfig;
+        if (config.Mode != "survival" || WaterQuality.WorldSource(item.World, item.Pos.AsBlockPos, config) is not { } water) return;
+        var old = PathogenMetadata.Read(stack);
+        var next = CropSurfaceContamination.Rinse(old, water, elapsed);
+        if (old.Count == next.Count && old.All(p => next.TryGetValue(p.Key, out var value)
+            && Math.Abs(value - p.Value) <= PathogenLoads.StorageEpsilon)) return;
+        PathogenMetadata.Write(stack, next);
+        item.WatchedAttributes.MarkPathDirty("itemstack");
+    }
     private static void Unloaded(BlockEntityFarmland __instance) => Cursors.Remove(__instance);
     private static void Clear(BlockEntityFarmland __instance)
     { __instance.CropAttributes.RemoveAttribute(PathogenMetadata.Key); Cursors.Remove(__instance); }

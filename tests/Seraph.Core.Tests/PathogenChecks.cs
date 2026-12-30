@@ -13,7 +13,7 @@ internal static class PathogenChecks
         Check(Math.Abs(mixed.PathogensPerL["ecoli"] * 8 - 4.8) < 1e-12);
         Check(mixed.PathogensPerL.Count == 2 && Math.Abs(mixed.EntericHazardPerL - .15) < 1e-12);
         var filtered = WaterFiltration.Process(mixed, true, true);
-        Check(Math.Abs(filtered.PathogensPerL["ecoli"] / mixed.PathogensPerL["ecoli"] - .15) < 1e-12);
+        Check(Math.Abs(filtered.PathogensPerL["ecoli"] / mixed.PathogensPerL["ecoli"] - .05) < 1e-12);
         Check(WaterHeating.AtTemperature(mixed, 100).PathogensPerL.Count == 0);
         var evaporated = WaterHeating.Evaporate(mixed, 4);
         Check(Math.Abs(evaporated.PathogensPerL["ecoli"] * 4 - 4.8) < 1e-12);

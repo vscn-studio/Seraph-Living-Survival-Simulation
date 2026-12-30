@@ -251,6 +251,16 @@ internal static class ReleaseFoodChecks
         foreach (var field in new[] { "MassG", "EnergyKJ", "WaterL" }) Near(Value(rouxDose,field)*4,Value(flourDose,field));
         foreach (var id in new[] { "calcium", "iron", "zinc", "a", "c", "bcomplex" }) Near(Nutrient(rouxDose,id)*4,Nutrient(flourDose,id));
         if (rouxDose.HasUnmapped) throw new Exception("Retained roux used a native food fallback.");
+        bridge.GetMethod("Main", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null,
+            [rouxBowl, new[] { (meat, 4f) }, 4]);
+        var mixedWorld = (IWorldAccessor)RoutingProxy.Make(typeof(IWorldAccessor), (m, args) => m.Name switch {
+            "GetItem" => args![0] is 103 ? flourStack.Item : meat.Item, "get_Api" => api, _ => null });
+        var braise = catalog.MealComposition(mixedWorld, rouxBowl.Clone(), [], false);
+        if (braise.ReserveBonusPercent != 10 || rouxDose.ReserveBonusPercent != 0)
+            throw new Exception("Only a complete braise with roux earns a reserve bonus.");
+        Near(braise.EnergyKJ, Value(result,"EnergyKJ") + rouxDose.EnergyKJ);
+        foreach (var id in new[] { "calcium", "iron", "zinc", "a", "c", "bcomplex" })
+            Near(Nutrient(braise,id), (Nutrient(result,id) + Nutrient(rouxDose,id)) * 1.10);
         var oldBowl = Stack("test:old-roux-bowl"); oldBowl.Attributes["rusticcookeryRoux"] = rouxTree;
         var oldDose = catalog.MealComposition(rouxWorld, oldBowl, [], false);
         if (oldDose.HasUnmapped || !oldDose.Known[Seraph.Core.Framework.Nutrients.IndexOf("bcomplex")])

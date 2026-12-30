@@ -49,6 +49,28 @@ internal static class CalendarChecks
         if (whole.Keys.Any(k => Math.Abs(clean[k] - whole[k] / 2) > 1e-12)) throw new Exception("Crop half-life failed.");
     }
 
+    public static void Rinsing()
+    {
+        var old = new Dictionary<string, double> { ["ecoli"] = .2 };
+        var clear = new WaterBatch { VolumeL = 1 };
+        var mud = clear with { Turbidity = .7 };
+        var dirty = clear with { PathogensPerL = new Dictionary<string, double> { ["giardia"] = 1 } };
+        var washed = CropSurfaceContamination.Rinse(old, clear, 5);
+        var slow = CropSurfaceContamination.Rinse(old, mud, 5);
+        var exposed = CropSurfaceContamination.Rinse(old, dirty, 5);
+        if (washed["ecoli"] >= .01 || slow["ecoli"] < .1 || slow.Count != 1 || exposed["giardia"] <= 0
+            || exposed["ecoli"] <= washed["ecoli"]) throw new Exception("Crop washing ignored water quality.");
+        var split = CropSurfaceContamination.Rinse(old, dirty, 2);
+        split = CropSurfaceContamination.Rinse(split, dirty, 3);
+        if (exposed.Any(p => Math.Abs(split[p.Key] - p.Value) > 1e-10)
+            || CropSurfaceContamination.Rinse(old, clear, 60).Count != 0
+            || CropSurfaceContamination.Rinse(old, clear with { VolumeL = 0 }, 5) != old)
+            throw new Exception("Rinsing changed with tick partition, left residue or ran dry.");
+        var baseline = CropSurfaceContamination.Rinse(PathogenLoads.Empty, clear with { EntericHazardPerL = .1 }, 120);
+        if (baseline.Count != 1 || Math.Abs(baseline["water-enteric"] - .0005) > 1e-8)
+            throw new Exception("Generic contamination did not approach a bounded residue.");
+    }
+
     public static void Rates()
     {
         void Near(double a, double b) { if (Math.Abs(a-b) > 1e-9) throw new Exception($"Rate mismatch: {a} / {b}"); }

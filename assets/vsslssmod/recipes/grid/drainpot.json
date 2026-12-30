@@ -1,8 +1,8 @@
 [
   {
-    "ingredientPattern": "KLA",
+    "ingredientPattern": "KLA,_L_",
     "width": 3,
-    "height": 1,
+    "height": 2,
     "ingredients": {
       "K": {
         "type": "item",
@@ -12,7 +12,7 @@
       "L": {
         "type": "block",
         "code": "game:log-*",
-        "quantity": 2
+        "quantity": 1
       },
       "A": {
         "type": "item",

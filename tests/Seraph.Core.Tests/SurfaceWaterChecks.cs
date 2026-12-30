@@ -17,7 +17,7 @@ internal static class SurfaceWaterChecks
             if (SurfaceWater.BaseTurbidity(kind, options) != dirt)
                 throw new Exception("Displayed source baseline diverged from applied turbidity: " + kind);
             var filtered = WaterFiltration.Process(batch, true, true);
-            if (Math.Abs(filtered.TotalEntericHazardPerL - hazard * .15) > 1e-10 || filtered.SaltGramsPerL != 3)
+            if (Math.Abs(filtered.TotalEntericHazardPerL - hazard * .05) > 1e-10 || filtered.SaltGramsPerL != 3)
                 throw new Exception("Filtering lost dose or removed salt.");
             var boiled = WaterHeating.AtTemperature(batch, 100);
             if (boiled.TotalEntericHazardPerL != 0 || boiled.Turbidity != dirt || boiled.SaltGramsPerL != 3)
@@ -42,7 +42,7 @@ internal static class SurfaceWaterChecks
         var clean = SurfaceWater.Apply(new() { VolumeL = 1 }, "rain", options);
         var blend = dirty.Mix(clean);
         var treated = WaterFiltration.Process(blend, true, true);
-        if (Math.Abs(blend.AddedTurbidity - .1) > 1e-10 || Math.Abs(treated.AddedTurbidity - .008) > 1e-10
+        if (Math.Abs(blend.AddedTurbidity - .1) > 1e-10 || Math.Abs(treated.AddedTurbidity - .004) > 1e-10
             || clean.AddedTurbidity != 0 || WaterHeating.AtTemperature(clean, 60).AddedTurbidity != 0)
             throw new Exception("Mixing, filtration or temperature fabricated/lost pollution turbidity.");
         foreach (var (dirt, tier) in new[] { (0d, 0), (.02, 0), (.08, 1), (.20, 2), (.40, 3), (.70, 4), (1d, 5) })

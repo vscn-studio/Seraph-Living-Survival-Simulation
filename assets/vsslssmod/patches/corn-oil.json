@@ -1,0 +1,49 @@
+[
+  {
+    "dependsOn": [
+      {
+        "modid": "pemmican"
+      }
+    ],
+    "file": "pemmican:itemtypes/food/choppedvegetable.json",
+    "op": "replace",
+    "path": "/attributesByType/*-corn/juiceableProperties/litresPerItem",
+    "value": 0.00125
+  },
+  {
+    "dependsOn": [
+      {
+        "modid": "pemmican"
+      }
+    ],
+    "file": "pemmican:recipes/cooking/chips.json",
+    "op": "replace",
+    "path": "/0/ingredients/1/portionSizeLitres",
+    "value": 0.02,
+    "side": "Server"
+  },
+  {
+    "dependsOn": [
+      {
+        "modid": "pemmican"
+      }
+    ],
+    "file": "pemmican:recipes/cooking/chips.json",
+    "op": "replace",
+    "path": "/1/ingredients/1/portionSizeLitres",
+    "value": 0.02,
+    "side": "Server"
+  },
+  {
+    "dependsOn": [
+      {
+        "modid": "pemmican"
+      }
+    ],
+    "file": "pemmican:recipes/cooking/chips.json",
+    "op": "replace",
+    "path": "/2/ingredients/1/portionSizeLitres",
+    "value": 0.02,
+    "side": "Server"
+  }
+]

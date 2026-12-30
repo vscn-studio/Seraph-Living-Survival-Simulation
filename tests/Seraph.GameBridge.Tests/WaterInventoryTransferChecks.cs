@@ -24,7 +24,8 @@ internal static class WaterInventoryTransferChecks
         var loader = Proxy<IModLoader>((m, _) => m.Name == "GetModSystem"
             ? m.IsGenericMethod && m.GetGenericArguments()[0] == typeof(RecipeRegistrySystem) ? recipes : mod : null);
         var hours = 0d;
-        var calendar = Proxy<IGameCalendar>((m, _) => m.Name == "get_TotalHours" ? hours : null);
+        var calendar = Proxy<IGameCalendar>((m, _) => m.Name switch {
+            "get_TotalHours" => (object)hours, "get_HoursPerDay" => (object)24f, _ => null });
         var water = new Item { ItemId = 100, Code = new("game:waterportion"), MaxStackSize = 1000,
             Attributes = JsonObject.FromJson("{\"waterTightContainerProps\":{\"containable\":true,\"itemsPerLitre\":100}}") };
         var slurry = new Item { ItemId = 110, Code = new("naturalfertilizer:manureslurryportion"),
@@ -32,10 +33,14 @@ internal static class WaterInventoryTransferChecks
         var bowl = new TestBowl { BlockId = 20, Code = new("game:bowl") };
         var barrelBlock = new TestBarrel { BlockId = 21, Code = new("game:barrel") };
         var barrel = new BlockEntityBarrel { Block = barrelBlock, Pos = new BlockPos(1, 2, 3, 0) };
-        var accessor = Proxy<IBlockAccessor>((m, _) => m.Name == "GetBlockEntity" ? barrel : null);
+        var surface = new BlockWater { BlockId = 30, Code = new("game:water-still-7"), LiquidCode = "water",
+            Attributes = JsonObject.FromJson("""{"waterTightContainerProps":{"containable":true,"whenFilled":{"stack":{"type":"item","code":"game:waterportion"}}}}""") };
+        var accessor = Proxy<IBlockAccessor>((m, _) => m.Name switch {
+            "GetBlockEntity" => barrel, "GetBlock" => surface, _ => null });
         ICoreAPI api = null!;
         var world = Proxy<IWorldAccessor>((m, a) => m.Name switch {
             "get_Api" => api, "get_Side" => side, "get_Calendar" => calendar,
+            "get_SeaLevel" => 64, "get_ElapsedMilliseconds" => 1000L,
             "GetItem" => a![0] is int id && id == 110 ? slurry : water,
             "get_BlockAccessor" => accessor, "get_Blocks" => new Block[] { bowl, barrelBlock }, _ => null
         });
@@ -62,6 +67,45 @@ internal static class WaterInventoryTransferChecks
             return stack;
         }
         WaterBatch Read(ItemStack? stack) => WaterQuality.ReadLiquidAt(world, stack, 15, new())!;
+        if (side == EnumAppSide.Server)
+        {
+            var pos = new BlockPos(10, 64, 10, 0);
+            var sample = WaterQuality.WorldSource(world, pos, mod.InteractionConfig)!;
+            var dropped = new EntityItem { World = world, Itemstack = new ItemStack(bowl) };
+            bowl.TryFillFromBlock(dropped, pos);
+            var fill = Read(bowl.GetContent(dropped.Itemstack));
+            Require(fill.VolumeL == 1 && fill.Turbidity > 0 && fill.Source == sample.Source, "Dropped vessel missed water quality.");
+            Near(fill.Turbidity, sample.Turbidity, "Dropped vessel lost source turbidity.");
+            Near(fill.EntericHazardPerL, sample.EntericHazardPerL, "Dropped vessel lost source exposure.");
+            bowl.SetContent(dropped.Itemstack, Batch(50, 25, 3, 1));
+            bowl.TryFillFromBlock(dropped, pos);
+            var topped = Read(bowl.GetContent(dropped.Itemstack));
+            Near(topped.Turbidity, (.3 + sample.Turbidity) / 2, "Dropped vessel failed to mix.");
+            Near(topped.SaltGramsPerL, .5, "Topping up lost salt.");
+            Near(topped.TemperatureC, (25 + sample.TemperatureC) / 2, "Topping up lost heat.");
+            Near(topped.EntericHazardPerL, (3 + sample.EntericHazardPerL) / 2, "Topping up lost contamination.");
+            foreach (var code in new[] { "game:grain-rye", "game:fruit-redapple", "game:legume-peanut",
+                "game:vegetable-carrot", "pemmican:vegetable-corn-raw",
+                "game:pumpkin-fruit-4", "game:pineapple", "game:rawcassava-raw" })
+                Require(NativeCropPollution.CanRinse(new(code)), "Missing raw crop: " + code);
+            foreach (var code in new[] { "game:vegetable-cookedcattailroot", "game:pickledvegetable-carrot",
+                "game:vegetable-pumpkin", "game:fruit-pineapple", "game:vegetable-cassava",
+                "game:rawcassava-soaked", "game:rawcassava-dried",
+                "game:seeds-rye", "game:redmeat-raw", "game:bread-rye-perfect", "pemmican:choppedvegetable-corn" })
+                Require(!NativeCropPollution.CanRinse(new(code)), "Unexpected rinseable item: " + code);
+            var produce = new ItemStack(new Item { Code = new("game:vegetable-carrot") }, 3);
+            PathogenMetadata.Write(produce, new Dictionary<string, double> { ["ecoli"] = .3 });
+            produce.Attributes.SetString("other", "kept");
+            dropped.Itemstack = produce;
+            dropped.Pos.SetPos(pos.X, pos.Y, pos.Z);
+            NativeCropPollution.RinseDropped(dropped, 1);
+            Near(PathogenMetadata.Read(produce)["ecoli"], .3, "Dry crops changed.");
+            dropped.FeetInLiquid = true;
+            for (var i = 0; i < 10; i++) NativeCropPollution.RinseDropped(dropped, .5f);
+            var loads = PathogenMetadata.Read(produce);
+            Require(loads["ecoli"] < .1 && loads["water-enteric"] > 0 && produce.StackSize == 3
+                && produce.Attributes.GetString("other") == "kept", "Rinsing did not preserve the stack or sample the source.");
+        }
         int Click(EnumMouseButton button, bool shift = false)
         {
             var op = new ItemStackMoveOperation(world, button, shift ? EnumModifierKey.SHIFT : 0, EnumMergePriority.DirectMerge);

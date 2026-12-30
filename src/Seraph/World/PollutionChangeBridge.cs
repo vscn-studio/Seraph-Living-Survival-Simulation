@@ -50,8 +50,9 @@ internal sealed class PollutionChangeBridge : IDisposable
     }
     private static void BeforeMove(EntityItem __instance, out BlockPos? __state)
         => __state = __instance.World?.Side == EnumAppSide.Server && OrganicPollutionSource.PotentialWaste(__instance.Itemstack) ? __instance.Pos.AsBlockPos : null;
-    private static void AfterMove(EntityItem __instance, BlockPos? __state)
+    private static void AfterMove(EntityItem __instance, float dt, BlockPos? __state)
     {
+        NativeCropPollution.RinseDropped(__instance, dt);
         if (__state is null || __instance.Pos.AsBlockPos.Equals(__state)) return;
         WaterQuality.InvalidateSource(__instance.World, __state);
         WaterQuality.InvalidateSource(__instance.World, __instance.Pos.AsBlockPos);

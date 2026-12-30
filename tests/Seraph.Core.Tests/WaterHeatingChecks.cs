@@ -8,6 +8,21 @@ internal static class WaterHeatingChecks
             SaltGramsPerL = 10, Turbidity = .1, ChemicalHazardPerL = .01 };
         void Check(bool condition) { if (!condition) throw new Exception("Water heating invariant failed."); }
         Check(WaterHeating.AtTemperature(raw, 99).EntericHazardPerL == 2);
+        var fresh = raw with { SaltGramsPerL = 0, EntericHazardPerL = .12, Turbidity = .3,
+            PathogensPerL = new Dictionary<string, double> { ["ecoli"] = .03 } };
+        var filtered = WaterFiltration.Process(fresh, true, true);
+        Check(WaterHeating.DisinfectionTemperature(filtered) == 85);
+        Check(WaterHeating.DisinfectionTemperature(WaterFiltration.Process(fresh, false, true)) == 100);
+        Check(WaterHeating.DisinfectionTemperature(filtered.Mix(fresh with { VolumeL = .01 })) == 100);
+        Check(WaterHeating.DisinfectionTemperature(filtered with { Turbidity = .05 }) == 100);
+        Check(WaterHeating.DisinfectionTemperature(filtered with { SaltGramsPerL = 10 }) == 100);
+        Check(WaterHeating.DisinfectionTemperature(filtered with { EntericHazardPerL = .02 }) == 100);
+        Check(WaterHeating.DisinfectionTemperature(filtered with { PathogensPerL = fresh.PathogensPerL }) == 100);
+        Check(WaterHeating.AtTemperature(filtered, 84.9).PathogensPerL.Count > 0);
+        var safe = WaterHeating.AtTemperature(filtered, 85);
+        Check(!safe.Unverified && safe.TreatmentStage == WaterTreatmentStage.Disinfected
+            && safe.EntericHazardPerL == 0 && safe.PathogensPerL.Count == 0
+            && safe.Turbidity == filtered.Turbidity && safe.VolumeL == filtered.VolumeL);
         var boiled = WaterHeating.AtTemperature(raw, 100);
         Check(boiled.EntericHazardPerL == 0 && !boiled.Unverified && boiled.SaltGramsPerL == 10);
         Check(WaterHeating.AtTemperature(boiled, 20).EntericHazardPerL == 0);

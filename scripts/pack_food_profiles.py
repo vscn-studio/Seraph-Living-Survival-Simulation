@@ -5,7 +5,7 @@ models. No native food-category substitution is used here. Serving weights for
 unweighed items are declared game portions, not purported laboratory measures.
 """
 import copy
-from food_processing import RETENTION
+from food_processing import RETENTION, cook_portion
 
 
 def extend_pack(foods, add, clone, find, dehydrate, composite, data):
@@ -43,6 +43,7 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
 
     def dilute(code, parent, fraction, density=1):
         p=alias(code,parent,prep='liquid')
+        p.pop('CookedReference',None)
         p['Density']=density;p['PortionG']=100*density
         p['WaterGPer100G']=100-(100-p['WaterGPer100G'])*fraction
         for section in ['Per100G','MicroPer100G']:
@@ -58,12 +59,12 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
         'Rustic Cookery one flour per dish; average whole-grain flour for earlier bowls without retained ingredient identity; six default servings','milled')
 
     record('11026',['game:vegetable-bambooshoot'],120,'USDA bamboo shoots; declared 120 g shoot serving')
-    record('11027',['reference:cooked-bambooshoot'],120,'Cooked bamboo shoots at the same edible serving','cooked')
+    cook_portion(alias('reference:cooked-bambooshoot','game:vegetable-bambooshoot'),.10)
     find('game:vegetable-bambooshoot')['CookedReference']='reference:cooked-bambooshoot'
     raw_root=record('11254',['game:cattailroot','game:papyrusroot'],100,'Raw lotus rhizome composition analogue; 100 g edible wetland root')
     raw_root['CookedReference']='game:vegetable-cookedcattailroot'
-    record('11255',['game:vegetable-cookedcattailroot','game:vegetable-cookedpapyrusroot'],100,
-           'Cooked lotus rhizome substitution for starchy wetland roots; 100 g edible root','cooked')
+    root=cook_portion(alias('game:vegetable-cookedcattailroot','game:cattailroot'),.15)
+    root['Codes'].append('game:vegetable-cookedpapyrusroot')
     record('12155',['game:treeseed-walnut'],4,'USDA walnut kernels; one edible nut, two halves, 4 g')
     alias('cottageindustry:motleyapple','game:fruit-redapple')
     # The animal species are absent from SR Legacy. A named invertebrate analogue
@@ -140,14 +141,39 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     beet['Per100G']['carbohydrate']=18;beet['WaterGPer100G']=77
     for veg in ['potato','corn']:
         parent=f'pemmican:vegetable-{veg}-raw'
-        for state in ['partbaked','charred']:
-            heated(f'pemmican:vegetable-{veg}-{state}',parent,state)
-            heated(f'pemmican:cookedchoppedvegetable-{veg}-{state}',parent,state)
         alias(f'pemmican:choppedvegetable-pickled{veg}',parent,prep='pickled')
         alias(f'pemmican:pickledvegetable-pickled{veg}',parent,prep='pickled')
-    for grain,ndb,mass in [('corn','20019',102),('potato','11413',100)]:
-        flour=record(ndb,[f'reference:flour-{grain}'],mass,'Named flour composition; declared dry flour serving','milled')
-        if grain=='corn': alias('pemmican:flour-corn','reference:flour-corn',prep='milled')
+        for state,loss in [('partbaked',.08),('perfect',.20),('charred',.40)]:
+            code=f'pemmican:cookedchoppedvegetable-{veg}-{state}'
+            cooked=find(code) if state=='perfect' else cook_portion(alias(code,parent),loss,state)
+            cooked['Codes'].extend([f'pemmican:{family}-{veg}-{state}' for family in ['cookedvegetable','roastvegetable']])
+            if state!='perfect': cooked['Codes'].append(f'pemmican:vegetable-{veg}-{state}')
+            if veg=='potato':
+                cooked['Codes'].extend([f'pemmican:{family}-pickledpotato-{state}' for family in ['cookedvegetable','cookedchoppedvegetable']])
+    # Mill a chopped ear, not 102 g of dry grain. Milling changes moisture,
+    # not the kernel's vitamin budget. The oven applies the first heat stage.
+    corn=find('pemmican:choppedvegetable-corn')
+    flour=alias('pemmican:flour-corn','pemmican:choppedvegetable-corn',prep='milled')
+    flour.pop('CookedReference',None)
+    moisture=data['20019']['255']
+    ratio=(100-moisture)/(100-corn['WaterGPer100G'])
+    flour['PortionG']/=ratio
+    flour['WaterGPer100G']=moisture
+    for section in ['Per100G','MicroPer100G']:
+        flour[section]={k:v*ratio for k,v in flour[section].items()}
+    for key in ['SodiumMgPer100G','PotassiumMgPer100G']: flour[key]*=ratio
+    flour['PortionBasis']='One chopped corn serving milled to NDB 20019 flour moisture, dry matter retained'
+    # One potato plus a 20 mL oil charge (or a rendered fat item). The
+    # common fried output retains 16 g fat. Discard excess frying medium.
+    oil=find('pemmican:foodoilportion-corn')
+    batch=mix('reference:chips-input',[(find('pemmican:choppedvegetable-potato'),1),(oil,16/oil['PortionG'])],
+              'One potato plus 16 g absorbed frying fat, common oil/tallow output')
+    chips=dehydrate('pemmican:chips-potato','reference:chips-input',data['19411']['255'],'19411',
+                    'Fried potato, 16 g absorbed fat, 0.6 g retained salt, final chip moisture')
+    chips['SodiumMgPer100G']+=.6*393*100/chips['PortionG']
+    alias('pemmican:chips-pack','pemmican:chips-potato',5,basis='Five chip portions per wrapped pack')
+    foods.remove(batch)
+    for grain in ['corn','potato']:
         parts=[(flour,1),(water,1)]
         basis='One corn flour portion + 1 L water'
         if grain=='potato':
@@ -175,9 +201,16 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     starch['PortionBasis']='Wet starch: extracted starch plus equal retained water'
     dilute('pemmican:starchwaterportion','pemmican:starch-dry',starch_mass/5000)
 
-    liquid('01012',['game:cottagecheeseportion'],1.03)
+    # Both barrel recipes retain the entire milk volume. Fermentation consumes
+    # part of the lactose. No curd concentration occurs before whey removal.
+    curds=alias('game:curdledmilkportion','game:milkportion',prep='fermented',
+                basis='Game 20 or 25 L milk yields the same volume of curdled milk; 15% lactose fermented')
+    curds['Per100G']['carbohydrate']*=.85
+    cottage=alias('game:cottagecheeseportion','game:curdledmilkportion',prep='salted',
+                  basis='Game 5 L curdled milk plus one 20 g salt item yields 5 L soft curds with whey')
+    cottage['SodiumMgPer100G']+=20*393/51.5
     liquid('19296',['game:honeyportion'],1.42)
-    record('19296',['game:honeycomb'],142,'Game squeezing: honey in comb yields 0.1 L; edible honey mass 142 g, wax excluded','as-served')
+    record('19296',['game:honeycomb'],284,'Game 1.22.8 squeezing or pressing: 0.2 L honey at 1.42 g/mL, wax excluded','as-served')
     liquid('19297',['game:jamhoneyportion'],1.3)
     liquid('02048',['game:vinegarportion'],1.01)
     liquid('14037',['game:spiritportion-*','game:alcoholportion','pemmican:alcohol-*'],.95,'distilled')
@@ -250,9 +283,22 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     # drink or pharmaceutical healing value is interpreted as vitamin C content.
     record('11206',['pemmican:aloe'],50,'Raw cucumber peeled; watery edible gel analogue, declared 50 g portion')
     alias('pemmican:healbulb','game:vegetable-onion')
-    dilute('pemmican:medjuice-aloe','pemmican:aloe',.8)
-    dilute('pemmican:medjuice-healbulb','pemmican:healbulb',.8)
-    dilute('pemmican:medrefined-healbulb','pemmican:healbulb',1)
+    juices=[]
+    for plant in ['aloe','healbulb']:
+        parent='pemmican:'+plant
+        juice=dilute('pemmican:medjuice-'+plant,parent,.8*find(parent)['PortionG']/250)
+        juice['WaterGPer100G']+=juice['Per100G']['fiber']
+        juice['Per100G']['fiber']=0
+        juice['PortionBasis']=f'One {plant} yields 250 mL by pressing or cooking; 80% soluble retention, fibre excluded'
+        juices.append(juice)
+    # Both inputs make the same concentrate. Bound every nutrient by the
+    # poorer input so the shared output never upgrades aloe to onion solids.
+    refined=alias('pemmican:medrefined-healbulb',juices[0]['Codes'][0],prep='cooked',
+                  basis='1 L aloe or healbulb juice to 0.5 L concentrate; lower shared nutrient amounts, one heat stage')
+    for section in ['Per100G','MicroPer100G']:
+        refined[section]={k:2*min(j[section][k] for j in juices)*RETENTION.get(k,1) for k in refined[section]}
+    for key in ['SodiumMgPer100G','PotassiumMgPer100G']: refined[key]=2*min(j[key] for j in juices)
+    refined['WaterGPer100G']=100-2*min(100-j['WaterGPer100G'] for j in juices)
     liquid('14106',['pemmican:medbrew-raw','pemmican:medbrew-fine'],.99,'fermented')
 
     # Blood is an explicit whole-blood model, not milk or fatty blood sausage.
@@ -317,6 +363,7 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
         p['Density']=1;p['PortionG']=10
         p['Per100G']=dict(parent['Per100G']);p['Per100G']['fiber']=0
         p['MicroPer100G']=dict(parent['MicroPer100G'])
+        for key in ['SodiumMgPer100G','PotassiumMgPer100G']:p[key]=parent[key]
         p['WaterGPer100G']=parent['WaterGPer100G']+parent['Per100G']['fiber']
         p['Source']=parent['Source'];p['Coverage']='recipe'
         p['PortionBasis']='Press: 0.7 mL per gram input edible fruit, fibre left in pulp; remaining nutrients at parent concentration'
@@ -326,10 +373,7 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
     portions={
         'butchering:primemeat-*':250*77/113, 'game:fishchunk-*':180,
         'butchering:smoked-none-primemeat':50,'butchering:smoked-healing-primemeat':50,
-        'butchering:sausage-bloodsausage-*':150, 'pemmican:chips-*':50,
-        'pemmican:cookedvegetable-potato-*':213,'pemmican:cookedvegetable-corn-*':102,
-        'pemmican:roastvegetable-potato-*':213,'pemmican:roastvegetable-corn-*':102,
-        'primitivesurvival:caviar-*':85,
+        'butchering:sausage-bloodsausage-*':150,
     }
     for p in foods:
         if p['PortionG']>0:continue

@@ -94,7 +94,7 @@ if ($RunTests) {
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--well-structure')
     Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
         '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--hot-water')
-    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--scent', '--water', '--recipes', '--pollution', '--water-immersion', '--labor', '--bed-rest', '--symptoms', '--vomit', '--latrine', '--manure-shovel')) {
+    foreach ($feature in @('--addon-api', '--food', '--world-interactions', '--metrics', '--status-hud', '--scent', '--water', '--treatment', '--recipes', '--pollution', '--water-immersion', '--labor', '--bed-rest', '--symptoms', '--vomit', '--latrine', '--manure-shovel')) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
@@ -105,6 +105,12 @@ if ($RunTests) {
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--scent', $butchering[0].FullName)
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--butchering-food', $butchering[0].FullName)
+    }
+    $rustic = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Rustic Cookery*/RusticCookery.dll') -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
+    if ($rustic.Count) {
+        Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
+            '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--rustic-food', $rustic[0].FullName)
     }
     # Read the installed package instead of a cache path pinned to one old version.
     foreach ($cottage in @(Get-ChildItem -LiteralPath (Join-Path $testPack 'Mods') -File -Filter '*cottage*.zip')) {
@@ -308,6 +314,7 @@ try {
         'assets/vsslssmod/patches/expanded-matter-soap.json',
         'assets/vsslssmod/patches/water-distillation.json',
         'assets/vsslssmod/patches/food-calibration.json',
+        'assets/vsslssmod/patches/corn-oil.json',
         'assets/vsslssmod/patches/player-vomit.json',
         'assets/game/lang/en.json',
         'assets/game/lang/zh-cn.json',

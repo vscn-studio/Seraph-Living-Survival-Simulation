@@ -59,6 +59,43 @@ with zipfile.ZipFile(args.mods/'Butchering-1.14.3.zip') as z:
     print('PASS Butchering offal cleaning and vitamin A content')
 
 with zipfile.ZipFile(args.mods/'Long-term food-0.7.3.zip') as z:
+    # Resolve the shipped JSON pointers against the installed recipe version.
+    patched={}
+    for patch in json.loads((root/'assets/vsslssmod/patches/corn-oil.json').read_text()):
+        path='assets/'+patch['file'].replace(':','/')
+        if path not in patched: patched[path]=load_mod(z,path)
+        node=patched[path]
+        *keys,last=patch['path'].split('/')[1:]
+        for key in keys: node=node[int(key) if isinstance(node,list) else key]
+        assert patch['op']=='replace' and last in node
+        node[last]=patch['value']
+    press=patched['assets/pemmican/itemtypes/food/choppedvegetable.json']['attributesByType']['*-corn']['juiceableProperties']
+    units=load_mod(z,'assets/pemmican/itemtypes/liquid/oil.json')['attributes']['waterTightContainerProps']['itemsPerLitre']
+    oil=press['liquidStack']['code']
+    assert press['pressedStack']['code']=='pemmican:pressedmash-corn'
+    near(8*press['litresPerItem']*units,1)
+    assert amount(oil,'fat',1000*food(oil)['Density']/units)<=8*amount('pemmican:choppedvegetable-corn','fat')
+    for recipe in patched['assets/pemmican/recipes/cooking/chips.json']:
+        potato,fat=recipe['ingredients'][:2]
+        serving=recipe['cooksInto']['code']
+        assert potato['minQuantity']==fat['minQuantity']==recipe['cooksInto']['quantity']
+        input_code=potato['validStacks'][0]['code']
+        fat_code=fat['validStacks'][0]['code']
+        if fat_code==oil:
+            near(fat['portionSizeLitres']*units,2)
+            limit=amount(oil,'fat',1000*food(oil)['Density']*fat['portionSizeLitres'])
+        else:
+            assert fat_code=='game:fat-rendered'
+            limit=amount(fat_code,'fat')
+        extra=amount(serving,'fat')-amount(input_code,'fat')
+        near(extra,16)
+        assert extra<=limit
+        for key in ['protein','carbohydrate','fiber']:near(amount(serving,key),amount(input_code,key))
+    pack,unpack=load_mod(z,'assets/pemmican/recipes/grid/chips-pack.json')
+    assert pack['ingredients']['P']['quantity']==unpack['output']['quantity']==5
+    for key in food(serving)['MicroPer100G'].keys() | food(serving)['Per100G'].keys():
+        near(amount(pack['output']['code'],key),5*amount(serving,key))
+    print('PASS installed corn press, oil/tallow recipes and chip packaging')
     recipes=load_mod(z,'assets/pemmican/recipes/cooking/syrup.json')
     patches=json.loads((root/'assets/vsslssmod/patches/food-calibration.json').read_text())
     for patch in patches:
@@ -83,6 +120,37 @@ with zipfile.ZipFile(args.mods/'Long-term food-0.7.3.zip') as z:
     dissolve=next(r for r in load_mod(z,'assets/pemmican/recipes/barrel/wort-brewing.json') if r['code']=='syrup-sugar')
     assert dissolve['ingredients'][1]['quantity']==1 and dissolve['output']['litres']==1
     near(amount('pemmican:sugar','carbohydrate'),amount('pemmican:syrup-sugar','carbohydrate',1040))
+
+def check_serving(source,result,edible=1,exposure=1):
+    before=food(source);after=food(result)
+    retention={'vitaminAUgRAE':.8,'vitaminCMg':.5,'b1Mg':.7,'b6Mg':.8,'folateUgDFE':.7,'b12Ug':.8}
+    for key in before['Per100G'].keys() | before['MicroPer100G'].keys():
+        near(amount(result,key),amount(source,key)*edible*retention.get(key,1)**exposure)
+    for key in ['SodiumMgPer100G','PotassiumMgPer100G']:
+        near(before['PortionG']*before[key]*edible,after['PortionG']*after[key])
+    if exposure>0:assert after['PortionG']<before['PortionG']
+
+for veg in ['onion','carrot','pumpkin','turnip','cabbage','parsnip','bambooshoot']:
+    check_serving('game:vegetable-'+veg,'reference:cooked-'+veg)
+for veg in ['potato','corn']:
+    for stage,edible,exposure in [('partbaked',1,.5),('perfect',1,1),('charred',.85,2)]:
+        for family in ['cookedvegetable','roastvegetable','cookedchoppedvegetable']:
+            check_serving(f'pemmican:vegetable-{veg}-raw',f'pemmican:{family}-{veg}-{stage}',edible,exposure)
+check_serving('game:mushroom-*','reference:cooked-mushroom')
+check_serving('primitivesurvival:fisheggs-raw-normal','primitivesurvival:fisheggscooked')
+check_serving('primitivesurvival:crabmeat-raw','primitivesurvival:crabmeat-cooked')
+check_serving('pemmican:choppedvegetable-corn','pemmican:flour-corn',exposure=0)
+check_serving('pemmican:choppedvegetable-corn','pemmican:bread-corn-perfect')
+for key in ['protein','carbohydrate','fat','calciumMg','ironMg','zincMg']:
+    near(amount('game:honeycomb',key),amount('game:honeyportion',key,200*food('game:honeyportion')['Density']))
+    near(amount('primitivesurvival:fisheggs-raw-normal',key),amount('primitivesurvival:caviar-*',key))
+    for milk in ['game:curdledmilkportion','game:cottagecheeseportion']:
+        near(amount(milk,key),amount('game:milkportion',key)*(.85 if key=='carbohydrate' else 1))
+    for plant in ['aloe','healbulb']:
+        juice='pemmican:medjuice-'+plant
+        near(amount(juice,key,250),amount('pemmican:'+plant,key)*.8)
+        assert amount('pemmican:medrefined-healbulb',key,500)<=amount(juice,key,1000)+1e-8
+print('PASS cooked portions, mineral and vitamin retention, milling, honey, curds and plant juices')
 
 for code in ['game:fruit-cherry','game:fruit-redapple','game:fruit-orange','game:fruit-pineapple','game:fruit-strawberry']:
     juice='game:juiceportion-'+('apple' if code.endswith('redapple') else code.split('-')[-1])

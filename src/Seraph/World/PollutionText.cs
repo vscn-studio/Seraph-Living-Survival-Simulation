@@ -16,7 +16,8 @@ internal static class PollutionText
             * biological * ExposureBarriers.IngestionPassThrough;
         var advice = water.SaltGramsPerL > 5 ? "avoid"
             : water.Turbidity > .15 ? "settle-boil"
-            : biological > 0 || water.Unverified ? "boil" : "ready";
+            : biological <= 0 && !water.Unverified ? "ready"
+            : WaterHeating.DisinfectionTemperature(water) == 85 ? "filtered-heat" : "boil";
         string N(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         var status = water.SaltGramsPerL > 5 ? "avoid"
             : biological > 0 || water.Turbidity > .15 || water.Unverified ? "treat" : "ready";

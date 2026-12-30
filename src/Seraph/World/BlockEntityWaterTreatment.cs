@@ -249,15 +249,15 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
                     // Like other open basins, a full bath spills the excess.
                     return amount;
                 }
-                if (s.Kind == TreatmentKind.Drain && block is BlockLiquidContainerBase container)
+                if (block is BlockLiquidContainerBase container)
                 {
                     flowLandingY = target.InternalY + .65;
                     return TransferToContainer(s, target, container, amount);
                 }
                 if (block.BlockId != 0) return Spill(target.InternalY + 1);
             }
-            // Layered filtration requires a basin touching its underside.
-            if (s.Kind == TreatmentKind.Filter) return 0;
+            // Allow the free lower half of a standalone filter, but no air gap below its block.
+            if (s.Kind == TreatmentKind.Filter && target.Y < Pos.Y && targetHalf == 0) return 0;
             if (targetHalf == 1) targetHalf = 0;
             else { target = target.DownCopy(); targetHalf = 1; }
         }
@@ -278,9 +278,10 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
         // IsTopOpened flag is not populated consistently by all barrel states.
         // Keep other containers on the native open-top check and always reject
         // sealed barrels.
-        if (barrel is { Sealed: true } || !container.IsTopOpened && barrel is null) return amount;
+        var spill = s.Kind == TreatmentKind.Drain ? amount : 0;
+        if (barrel is { Sealed: true } || barrel is null && !container.IsTopOpened) return spill;
         var current = container.GetContent(containerPos);
-        if (current is not null && !WaterQuality.IsWater(current)) return amount;
+        if (current is not null && !WaterQuality.IsWater(current)) return spill;
         var liquid = Liquid(Api.World, s.Product(amount));
         if (liquid is null) return 0;
         var units = BlockLiquidContainerBase.GetContainableProps(liquid)!.ItemsPerLitre;
@@ -289,7 +290,8 @@ public sealed class BlockEntityWaterTreatment : BlockEntity
         // Overflow is lost, but fractional native liquid portions remain in the
         // pot until they accumulate into a transferable portion, avoiding loss
         // in correctly assembled chains solely due to tick timing.
-        return amount > free + .000001 ? amount : Math.Clamp(moved / (double)units, 0, amount);
+        return amount > free + .000001 && s.Kind == TreatmentKind.Drain
+            ? amount : Math.Clamp(moved / (double)units, 0, amount);
     }
 
     internal Vec3d Outlet(int half)

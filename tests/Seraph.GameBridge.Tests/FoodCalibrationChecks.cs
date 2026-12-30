@@ -23,6 +23,56 @@ internal static class FoodCalibrationChecks
         foreach (var key in new[] { "protein", "fat", "calciumMg", "ironMg", "zincMg" })
             Near(Amount(milk, key, 1030), Amount(powder, key, powder.PortionG));
         Near(100, Amount(Profile("pemmican:syrup-sugar"), "carbohydrate", 1040));
+        foreach (var (rawCode, preparedCode) in new[] {
+            ("pemmican:vegetable-potato-raw", "pemmican:roastvegetable-potato-perfect"),
+            ("pemmican:vegetable-corn-raw", "pemmican:bread-corn-perfect"),
+            ("primitivesurvival:fisheggs-raw-ovulated", "primitivesurvival:fisheggscooked"),
+            ("primitivesurvival:crabmeat-raw", "primitivesurvival:crabmeat-cooked"),
+            ("game:cattailroot", "game:vegetable-cookedcattailroot") })
+        {
+            var input = catalog.Composition(Stack(rawCode), 1);
+            var result = catalog.Composition(Stack(preparedCode), 1);
+            Near(input.EnergyKJ, result.EnergyKJ);
+            for (var i = 0; i < 5; i++) Near(input.Nutrients[i], result.Nutrients[i]);
+            if (input.EnergyKJ <= 0 || result.WaterL >= input.WaterL)
+                throw new Exception($"Missing energy or water loss for {preparedCode}");
+        }
+        foreach (var veg in new[] { "onion", "carrot", "pumpkin", "turnip", "parsnip", "cabbage", "bambooshoot" })
+        {
+            var stack = Stack("game:vegetable-" + veg);
+            var before = catalog.Composition(stack, 1);
+            var after = catalog.Composition(stack, 1, cooked: true, inMeal: true);
+            Near(before.EnergyKJ, after.EnergyKJ);
+            var index = Seraph.Core.Framework.Nutrients.IndexOf("c");
+            Near(before.Nutrients[index] * .5, after.Nutrients[index]);
+        }
+        Near(catalog.Composition(Stack("game:honeycomb"), 1).EnergyKJ,
+            catalog.Composition(Stack("game:honeyportion"), .2, litres: true).EnergyKJ);
+        foreach (var (code, percent) in new[] {
+            ("game:cheese-cheddar-4slice", 8), ("game:cheese-blue-1slice", 10),
+            ("pemmican:mushroompatebar", 8), ("pemmican:pemmican-salt", 5),
+            ("pemmican:pemmican-cooked", 5), ("pemmican:pemmican-bar", 0),
+            ("game:vegetable-onion", 0), ("game:bread-rye-perfect", 0) })
+        {
+            var stack = Stack(code);
+            var baseDose = catalog.Composition(stack, 1, inMeal: true);
+            var eaten = catalog.Composition(stack, 1);
+            if (baseDose.ReserveBonusPercent != 0 || eaten.ReserveBonusPercent != percent || !eaten.Mapped)
+                throw new Exception($"Incorrect reserve bonus for {code}");
+            Near(baseDose.EnergyKJ, eaten.EnergyKJ);
+            Near(baseDose.MassG, eaten.MassG);
+            Near(baseDose.WaterL, eaten.WaterL);
+            for (var i = 0; i < baseDose.Nutrients.Length; i++)
+                Near(baseDose.Nutrients[i] * (Seraph.Core.Framework.Nutrients.All[i].IsMicro ? 1 + percent / 100d : 1),
+                    eaten.Nutrients[i]);
+        }
+        foreach (var kind in new[] { "cheddar", "blue" })
+        {
+            var wheel = catalog.Composition(Stack($"game:cheese-{kind}-4slice"), 1);
+            var sliced = catalog.Composition(Stack($"game:cheese-{kind}-1slice"), 4);
+            for (var i = 0; i < wheel.Nutrients.Length; i++) Near(wheel.Nutrients[i], sliced.Nutrients[i]);
+        }
+        Console.WriteLine("PASS specialty food reserve bonuses, cutting, energy conservation and ingredient exclusion");
         BloodReserveBalance(catalog);
 
         double VitaminA(string code, bool cooked = false) =>
@@ -108,6 +158,22 @@ internal static class FoodCalibrationChecks
     private static void NativeHarvest(FoodCatalog catalog)
     {
         using var bridge = new NativeFoodBridge();
+        var press = new BlockEntityFruitPress();
+        var squeeze = HarmonyLib.AccessTools.Method(typeof(BlockEntityFruitPress), "updateSqueezeRel");
+        foreach (var (code, count, frame, shouldPress) in new[] {
+            ("pemmican:pressedmash-corn", 8, 99, true), ("pemmican:pressedmash-corn", 16, 99, true),
+            ("pemmican:pressedmash-corn", 7, 99, false), ("pemmican:pressedmash-corn", 8, 98, false),
+            ("game:pressedmash-apple", 8, 99, false) })
+        {
+            var mash = press.MashSlot.Itemstack = new ItemStack(new Item { Code = new(code) });
+            double litres = count * (double).00125f;
+            mash.Attributes.SetDouble("juiceableLitresLeft", litres);
+            squeeze.Invoke(press, [new RunningAnimation { Animation = new Animation { QuantityFrames = 100 }, CurrentFrame = frame }]);
+            if ((mash.Attributes.GetDouble("squeezeRel") < 1) != shouldPress
+                || mash.Attributes.GetDouble("juiceableLitresLeft") != litres)
+                throw new Exception($"Press failed for {count} {code} at frame {frame}");
+        }
+        Console.WriteLine("PASS native corn mash compression, liquid volume, piston travel and fruit isolation");
         var chunk = RoutingProxy.Make(typeof(IWorldChunk), (_, _) => null);
         var blocks = RoutingProxy.Make(typeof(IBlockAccessor), (m, _) => m.Name == "GetChunkAtBlockPos" ? chunk : null);
         ICoreAPI api = null!;

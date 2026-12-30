@@ -1,6 +1,32 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.42 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.43 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.43 — 2026-12-31
+
+**中文**
+- 修复木桶丢入水中取水后浑浊度为零的问题。木桶保留取水地点的水质，补水时按水量混合温度、盐分、浑浊度和病原体。
+- 导流锅可加亚麻布粗滤洗浴用水。制作时把第二根原木放在第一根正下方，避免与净水过滤锅配方冲突。压水井可直接向两种锅供水。
+- 净水过滤锅可直接放在敞口桶上方，桶满、封口或移走时暂停。每套三层滤材可处理 160 L 水，流速为 3 L/分钟，降低 96% 浑浊度和 95% 病原负荷。符合条件的过滤淡水在游戏内加热至 85°C 即可消毒，目标温度见容器提示。其他淡水需煮沸，盐水需蒸馏。
+- 把未加工的果蔬、谷物和豆类丢入水中数秒可清洗表面病原体。浑水洗得慢，污水可能带来新的污染。南瓜和菠萝要在切片前清洗，木薯要在浸泡加工前清洗。清洗不影响腐败。
+- 修复原版烤炉和[石烤炉](https://mods.vintagestory.at/stonebakeoven)烤熟馅饼后，饼皮和馅料仍携带病原体的问题。半熟仍有风险，切片不会重新带入原料污染。[Rustic Cookery](https://mods.vintagestory.at/show/mod/75144) 的烤肉、炖菜和蛋料理完成烹饪后也会清除原料病原体，出锅后添加的配料仍可能带来污染。
+- 修复 [Primitive Survival](https://mods.vintagestory.at/primitivesurvival) 烟熏肉和腌熏肉被误判为生肉的问题。木桶腌肉、腌菜以及部分风干和熟成食品会保留原有表面污染。
+- 按原料份量、失水和维生素保留率修正蔬菜、蘑菇、蟹肉、鱼卵和玉米面包的加工营养，校准部分水果、蜂巢、凝乳和植物汁的份量。Long-term Food 每 8 份切碎玉米可压出 10 mL 油，每份薯片用 20 mL 玉米油或一块炼好的动物油。
+- 满馅加盖的完美馅饼、熟制或盐腌肉干饼多补充 5% 的维生素和矿物质储备。切达奶酪和蘑菇酱棒加成 8%，蓝纹奶酪和用面糊勾芡的 Rustic Cookery 炖菜加成 10%。加成只按最终成品计算一次，已计入食物提示，热量不变。
+- 放缓脂肪超过 30 kg 后的额外活动耗能增长。32 kg 时增幅为 40%，35 kg 时为 62.5%。静息、睡眠和移动上限规则不变。
+- 角色面板用独立的胃和大肠图标显示胃内容物和排便负荷。颜色按占用容量填充，图标下方显示重量，悬停可查看详情。
+
+**English**
+- Fixed dropped buckets filling with zero turbidity. Buckets now retain local water quality. Topping up mixes temperature, salt, turbidity and pathogens by volume.
+- Line a diversion pot with linen to filter wash water. Place the second log directly below the first when crafting it to avoid matching the filter pot recipe. Hand pumps can supply either pot directly.
+- A filter pot can drain directly into an open bucket or barrel. It pauses when the receiver is full, sealed or missing. Each three-layer set treats 160 L at 3 L/min, reducing turbidity by 96% and pathogen load by 95%. In game, qualifying filtered fresh water needs only 85°C for disinfection. Check the vessel tooltip for the target temperature. Boil other fresh water and distil salt water.
+- Drop intact fruit, vegetables, grains and legumes into water for a few seconds to rinse off surface pathogens. Cloudy water slows cleaning and polluted water can introduce new contamination. Rinse pumpkins and pineapples before slicing, and raw cassava before soaking. Rinsing leaves spoilage unchanged.
+- Fixed pie crusts and fillings retaining pathogens after baking in vanilla ovens and [Stone Bake Oven](https://mods.vintagestory.at/stonebakeoven). Partially baked pies still carry risk. Slicing keeps the pie's current state. Fully cooked [Rustic Cookery](https://mods.vintagestory.at/show/mod/75144) roasts, braises and egg dishes also clear ingredient pathogens. Toppings added afterwards can introduce contamination.
+- Corrected raw meat exposure for smoked and cured smoked meats from [Primitive Survival](https://mods.vintagestory.at/primitivesurvival). Barrel curing, pickling and several drying and ripening processes now preserve existing surface contamination.
+- Recalculated cooked vegetables, mushrooms, crab, roe and cornbread using ingredient quantities, moisture loss and vitamin retention. Adjusted portions for several fruits, honeycomb, curds and plant juices. With Long-term Food, eight portions of chopped corn yield 10 mL of oil. One serving of chips uses 20 mL of corn oil or one piece of rendered fat.
+- Perfectly baked pies with four fillings and a top crust, cooked pemmican and salted pemmican restore 5% more vitamin and mineral reserves. Cheddar and mushroom pâté bars give 8% more. Blue cheese and Rustic Cookery braises thickened with roux give 10% more. Tooltips include the bonus once for the finished food. Calories stay the same.
+- Reduced the extra activity cost above 30 kg of body fat. The surcharge is 40% at 32 kg and 62.5% at 35 kg. Rest, sleep and movement limits are unchanged.
+- Separate stomach and large intestine icons show stomach contents and bowel load in the character panel. Filled area tracks capacity used. The weight appears below each icon, with details on hover.
 
 ## 1.0.42 — 2026-12-30
 

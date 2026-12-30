@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Seraph;
 using Seraph.Client;
 using Seraph.Server;
+using Seraph.World;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
@@ -53,6 +54,7 @@ internal static class PieNutritionChecks
             "get_World" => world, "get_ModLoader" => loader, "get_Logger" => logger, _ => null
         });
         foreach (var item in items) typeof(CollectibleObject).GetField("api", fields)!.SetValue(item, api);
+        CheckBaking(catalog, world, items);
         using var tooltips = new NativeFoodTooltips();
         var originalLocale = Lang.CurrentLocale;
         try
@@ -104,6 +106,23 @@ internal static class PieNutritionChecks
                 pie.Attributes.SetInt("pieSize", 4);
                 var whole = catalog.MealComposition(world, pie, block.GetNonEmptyContents(world, pie), true);
                 Check(whole.Mapped && !whole.HasUnmapped && whole.EnergyKJ > 0, "Onion pie ingredients were unmapped.");
+                var parts = block.GetNonEmptyContents(world, pie);
+                var open = catalog.MealComposition(world, pie, parts[..5], true);
+                var top = catalog.Composition(parts[5], 2, world: world, inMeal: true, cooked: true);
+                Check(whole.ReserveBonusPercent == 5 && open.ReserveBonusPercent == 0
+                    && Math.Abs(whole.EnergyKJ - open.EnergyKJ - top.EnergyKJ) < 1e-7, "Covered pie bonus or energy incorrect.");
+                for (var i = 0; i < whole.Nutrients.Length; i++)
+                {
+                    var multiplier = Seraph.Core.Framework.Nutrients.All[i].IsMicro ? 1.05 : 1;
+                    Check(Math.Abs(whole.Nutrients[i] - (open.Nutrients[i] + top.Nutrients[i]) * multiplier) < 1e-7,
+                        "Covered pie changed the wrong nutrients.");
+                }
+                foreach (var stage in new[] { "raw", "partbaked", "charred" })
+                {
+                    var other = new ItemStack(new BlockPie { Code = new("game:pie-" + stage), BlockId = 3 });
+                    Check(catalog.MealComposition(world, other, parts, true).ReserveBonusPercent == 0,
+                        $"Incorrect bonus for {stage} pie.");
+                }
                 foreach (var locale in new[] { "en", "zh-cn" })
                 {
                     Lang.ChangeLanguage(locale);
@@ -131,6 +150,8 @@ internal static class PieNutritionChecks
                     Check(result.Split(title).Length == 2, "Native pie tooltip omitted or duplicated nutrition. "
                         + result + " " + string.Join(" ", diagnostics));
                     var energy = (whole.EnergyKJ * fraction / 4.184).ToString("0.##", CultureInfo.InvariantCulture);
+                    var bonus = Regex.Replace(Lang.Get("vsslssmod:food-reserve-bonus", 5), @"\s+", "");
+                    Check(result.Split(bonus).Length == 2, "Whole or cut pie lost or duplicated reserve bonus.");
                     Check(result.Contains(energy, StringComparison.Ordinal), "Pie tooltip lost the remaining ingredient fraction.");
                 }
             }
@@ -138,6 +159,57 @@ internal static class PieNutritionChecks
         }
         finally { Lang.ChangeLanguage(originalLocale); }
         Console.WriteLine("PASS native and modded onion pie tooltips, whole pies, all four cuts, explicit servings and bilingual nutrition");
+    }
+
+    private static void CheckBaking(FoodCatalog catalog, IWorldAccessor world, Item[] items)
+    {
+        var api = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (m, _) => m.Name switch {
+            "get_World" => world, "get_Side" => EnumAppSide.Server, _ => null
+        });
+        ItemStack Pie(string stage)
+        {
+            var block = new BlockPie { Code = new("game:pie-" + stage), BlockId = 3 };
+            typeof(CollectibleObject).GetField("api", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(block, api);
+            return new ItemStack(block);
+        }
+        FoodDose Dose(ItemStack pie) =>
+            catalog.MealComposition(world, pie, ((BlockPie)pie.Block).GetNonEmptyContents(world, pie), true);
+        var previous = BlockPie.TopCrustTypes;
+        using var bridge = new NativeFoodBridge();
+        try
+        {
+            BlockPie.TopCrustTypes = [new() { Code = "full", ShapeElement = "full" }];
+            var raw = Pie("raw");
+            raw.Attributes.SetInt("pieSize", 4);
+            var dough = new ItemStack(items[0], 2);
+            var filling = new ItemStack(items[1], 2);
+            filling.Attributes.SetString("extra", "keep");
+            foreach (var stack in new[] { raw, dough, filling })
+                PathogenMetadata.Write(stack, new Dictionary<string, double> { ["ecoli"] = .1 });
+            ((BlockPie)raw.Block).SetContents(raw, [dough, filling, null!, null!, null!, null!]);
+            var partial = Pie("partbaked");
+            ((BlockPie)raw.Block).OnBaked(raw, partial);
+            Check(Math.Abs(Dose(partial).PathogenDose["ecoli"] - .5) < 1e-8, "Partial baking cleared contamination.");
+            var done = Pie("perfect");
+            ((BlockPie)partial.Block).OnBaked(partial, done);
+            var parts = ((BlockPie)done.Block).GetContents(world, done);
+            Check(Dose(done).PathogenDose.Count == 0 && !done.Attributes.HasAttribute(PathogenMetadata.Key)
+                && parts.Take(2).All(p => !p.Attributes.HasAttribute(PathogenMetadata.Key)), "Baking retained pathogens.");
+            var expected = catalog.MealComposition(world, done, [dough, filling], true);
+            Check(parts.Length == 6 && parts[1].Attributes.GetString("extra") == "keep"
+                && Dose(done).EnergyKJ == expected.EnergyKJ && Dose(done).Nutrients.SequenceEqual(expected.Nutrients)
+                && Dose(partial).PathogenDose.Count > 0, "Baking changed the input or recipe.");
+            ItemStack? rest = done.Clone();
+            for (var i = 0; i < 4; i++)
+                Check(Dose(BlockPie.TakeSlice(ref rest)!).PathogenDose.Count == 0, "Slice restored raw contamination.");
+            PathogenMetadata.Write(parts[1], new Dictionary<string, double> { ["shigella"] = .2 });
+            Check(Dose(done).PathogenDose["shigella"] == .4, "Reading a baked pie erased later contamination.");
+            var charred = Pie("charred");
+            ((BlockPie)done.Block).OnBaked(done, charred);
+            Check(Dose(charred).PathogenDose.Count == 0, "Further baking did not clear contamination.");
+        }
+        finally { BlockPie.TopCrustTypes = previous; }
+        Console.WriteLine("PASS native pie heat transitions, nested contamination, slices and later exposure");
     }
 
     private static void Check(bool condition, string message)

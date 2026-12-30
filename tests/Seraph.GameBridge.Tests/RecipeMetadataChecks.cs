@@ -69,6 +69,7 @@ internal static class RecipeMetadataChecks
         {
             var meat = LoadBarrel("curedmeat", "redmeat-cured");
             var carrot = LoadBarrel("pickledvegetable", "pickledvegetable-carrot");
+            using (var food = new Seraph.Server.NativeFoodBridge())
             foreach (var tagged in new[] { false, true })
             {
                 ItemSlot[] meatSlots = [new DummySlot(Stack("redmeat-raw")), new DummySlot(Stack("salt", 2))];
@@ -83,8 +84,14 @@ internal static class RecipeMetadataChecks
                 Require(carrot.TryCraftNow(api, 336, carrotSlots) && carrotSlots[0].Itemstack!.Collectible.Code.Path == "pickledvegetable-carrot"
                     && carrotSlots[0].StackSize == 1 && carrotSlots[1].StackSize == 100, "carrot consumption");
                 Require(carrotSlots[1].Itemstack!.Attributes.ToJsonToken().ToString() == brineAttributes, "leftover brine metadata lost");
+                foreach (var product in new[] { meatSlots[0].Itemstack!, carrotSlots[0].Itemstack! })
+                {
+                    var load = Seraph.World.PathogenMetadata.Read(product);
+                    Require(tagged ? load.Count == 1 && load.GetValueOrDefault("shigella") == .2 : load.Count == 0,
+                        "Barrel curing changed the solid food's surface load.");
+                }
             }
-            Console.WriteLine("PASS native curing and pickling: tagged inputs match, sealing times, consumption and leftover metadata");
+            Console.WriteLine("PASS native curing and pickling: sealing times, consumption, food surface loads and leftover metadata");
             foreach (var liquid in new[] { "waterportion", "saltwaterportion" })
                 Require(!carrot.Matches([new DummySlot(Stack("vegetable-carrot")), new DummySlot(Stack(liquid, 100))], out _), "wrong pickling liquid");
             Require(!carrot.Matches([new DummySlot(Stack("vegetable-carrot")), new DummySlot(Stack("brineportion", 99))], out _), "insufficient brine");

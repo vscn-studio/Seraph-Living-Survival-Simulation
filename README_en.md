@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.42** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.43** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
@@ -10,7 +10,7 @@ Build with the adjacent Immersive Maps API project or set MapsApiProject or Maps
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.42.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.42.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.43.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.43.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -39,10 +39,13 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 
 ## Features
 
-- **Nutrition and digestion** — Calories, six nutrient reserves, electrolytes, and a searchable food handbook. When glycogen is sufficient, some post-meal energy is converted to fat, producing up to 25 W of additional body heat in total.
+- **Nutrition and digestion** Hover over the stomach icon to see the mass of each colored layer. The large intestine icon shows bowel load. The panel also tracks calories, six nutrient reserves and electrolytes. Use the searchable food handbook to compare foods. When glycogen is sufficient, some post-meal energy is converted to fat, producing up to 25 W of additional body heat in total.
 - **Vitamin A** use is about 3.33 points per game day. Food restores twice as much below 20 points. The bonus tapers off by 40. With Butchering installed, use clean offal in pies, blood sausage or black pudding to replenish vitamin A.
+- **Food processing** Cooking tracks the portions of each ingredient. Water loss changes the weight and concentration of nutrients. With Long-term Food, press eight portions of chopped corn for 10 mL of oil. One serving of chips uses 20 mL of corn oil or one piece of rendered fat.
+- **Specialty foods** Perfectly baked, fully filled pies with a top crust and cooked or salted pemmican restore 5% more vitamin and mineral reserves. Cheddar and mushroom pâté bars give 8% more. Blue cheese and Rustic Cookery braises thickened with roux give 10% more. Only the final dish earns a bonus. Calories stay the same.
+- **Food safety** Drop intact fruit, vegetables, grains and legumes into water for a few seconds to rinse them. Cloudy water works more slowly and polluted water can contaminate the harvest. Fully bake pies and Rustic Cookery roasts, and finish cooking braises and egg dishes to clear pathogens from the ingredients. Toppings added afterwards can introduce contamination.
 - **Body fat and activity** Each kg of fat above 30 kg lowers the movement cap by 2 percentage points, down to 60%. Walking, running, climbing and working take more energy as the load rises. Fat covers the extra cost.
-- **Hydration and water quality** — Water absorption, contamination spread and decay, filtration, boiling, distillation, wells, and bathtub water treatment.
+- **Hydration and water quality** Boil fresh water early on and use a linen-lined diversion pot for wash water. A filter directly above an open bucket or barrel treats 160 L per set of media. A hand pump can supply either pot. Dropped buckets and hand-filled vessels both retain local water quality. Clean fresh water from a three-layer filter qualifies for disinfection at 85°C when the vessel tooltip shows that target. Boil other fresh water and distil salty water.
 - **Fitness and rest** — Stamina, work fatigue, muscle training, sleep, nutritional benefits, and fatigue recovery. Adrenaline gradually restores stamina at 1–10% per second, up to 100%. The yellow reserve is spent first and fades within 10 seconds after adrenaline ends.
 - **Temperature and environment** — Sun exposure and shade, clothing, wind and rain, heat exchange in water, hypothermia, and frostbite. Frostbite risk accumulates on exposed body parts only when the ambient temperature is below 0°C. Core-temperature tooltips show recent heat production and environmental conditions.
 - **Injuries and first aid** — Wounds, bleeding, bandages, pressure to stop bleeding, immunity, and disease. In combat, ordinary clothing can absorb up to 10% of remaining physical damage based on coverage and condition. Successful dodges notify both players.

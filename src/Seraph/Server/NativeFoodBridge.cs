@@ -20,6 +20,8 @@ internal sealed class NativeFoodBridge : IDisposable
     internal NativeFoodBridge()
     {
         RusticFoodBridge.Install(harmony);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityFruitPress), "updateSqueezeRel"),
+            postfix: new(typeof(NativeFoodBridge), nameof(CompressCorn)));
         harmony.Patch(AccessTools.Method(typeof(EntityBehaviorHarvestable), nameof(EntityBehaviorHarvestable.GenerateDrops)),
             transpiler: new(typeof(NativeFoodBridge), nameof(HarvestRolls)));
         // Butchering replaces hook contents directly, bypassing native preservation.
@@ -30,6 +32,8 @@ internal sealed class NativeFoodBridge : IDisposable
                 postfix: new(typeof(NativeFoodBridge), nameof(SmokingStop)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(CollectibleObject), "OnTransitionNow"),
             postfix: new(typeof(NativeFoodBridge), nameof(PreservedComposition)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BarrelRecipe), "CarryOverFreshness"),
+            postfix: new(typeof(NativeFoodBridge), nameof(BarrelPreserved)));
         harmony.Patch(AccessTools.Method(typeof(CollectibleObject), "CarryOverFreshness",
             [typeof(ICoreAPI), typeof(ItemSlot[]), typeof(ItemStack[]), typeof(TransitionableProperties)]),
             postfix: new(typeof(NativeFoodBridge), nameof(ProcessedComposition)));
@@ -54,7 +58,24 @@ internal sealed class NativeFoodBridge : IDisposable
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockCookingContainer), "DoSmelt"),
             prefix: new(typeof(NativeFoodBridge), nameof(CookingStart)),
             postfix: new(typeof(NativeFoodBridge), nameof(Cooked)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockPie), nameof(BlockPie.OnBaked)),
+            postfix: new(typeof(NativeFoodBridge), nameof(Baked)));
     }
+
+    // The press derives mash height from liquid yield. A full batch of corn
+    // kernels yields only a few cL, so its native piston would never touch it.
+    // At full travel allow contact without increasing the recorded oil volume.
+    private static void CompressCorn(BlockEntityFruitPress __instance, RunningAnimation? anim,
+        double ___screwPercent, ref double ___pressSqueezeRel)
+    {
+        if (anim is null || ___screwPercent != 0 || ___pressSqueezeRel < 1
+            || __instance.MashSlot.Itemstack is not { Collectible.Code.Domain: "pemmican",
+                Collectible.Code.Path: "pressedmash-corn" } mash
+            || mash.Attributes.GetDouble("juiceableLitresLeft") < .009999) return;
+        ___pressSqueezeRel = Math.Min(.5, mash.Attributes.GetDouble("squeezeRel", 1));
+        mash.Attributes.SetDouble("squeezeRel", ___pressSqueezeRel);
+    }
+
     // Keep the minimum local to the animal harvest roll, before native stack splitting and persistence.
     private static IEnumerable<CodeInstruction> HarvestRolls(IEnumerable<CodeInstruction> instructions)
     {
@@ -223,11 +244,33 @@ internal sealed class NativeFoodBridge : IDisposable
         }
         return changed;
     }
-    private static void PreservedComposition(ItemSlot slot, ItemStack? __result)
+    private static void PreservedComposition(ItemSlot slot, TransitionableProperties props, ItemStack? __result)
     {
-        if (slot.Itemstack is { } input && __result is not null
-            && serverApi?.ModLoader.GetModSystem<SeraphModSystem>()?.Server is { } owner)
+        if (slot.Itemstack is not { } input || __result is null) return;
+        // Native transitions create a fresh stack even when no heat was applied.
+        if (props.Type is EnumTransitionType.Dry or EnumTransitionType.Cure or EnumTransitionType.Ripen
+            && props.TransitionRatio == 1 && input.StackSize == __result.StackSize
+            && __result.Collectible.NutritionProps is not null)
+            CarrySurfaceLoad(input, __result);
+        if (serverApi?.ModLoader.GetModSystem<SeraphModSystem>()?.Server is { } owner)
             CraftedFoodNutrition.Transfer(owner.FoodProfiles, input, __result);
+    }
+    private static void CarrySurfaceLoad(ItemStack input, ItemStack output)
+    {
+        if (!output.Attributes.HasAttribute(World.PathogenMetadata.Key)
+            && input.Attributes[World.PathogenMetadata.Key] is { } load)
+            output.Attributes[World.PathogenMetadata.Key] = load.Clone();
+    }
+    private static void BarrelPreserved(BarrelRecipe __instance, ItemStack mixedStack, ItemSlot[] inputSlots)
+    {
+        // TryCraftNow calls this on the finished batch before replacing the
+        // input slots. Each of these recipes preserves one solid per output.
+        if (__instance.Code is not ("curedmeat" or "pickledvegetable" or "legume" or "curedsmokedmeat"
+            or "curedprimemeat" or "pickled-potato" or "pickled-potato2" or "pickledmushroom")) return;
+        foreach (var slot in inputSlots)
+            if (slot.Itemstack is { } food && food.StackSize == mixedStack.StackSize
+                && food.Collectible.Code.ToString() is not ("game:salt" or "game:brineportion"))
+                CarrySurfaceLoad(food, mixedStack);
     }
     private static void ProcessedComposition(ItemSlot[] inputSlots, ItemStack[] outStacks)
     {
@@ -238,7 +281,23 @@ internal sealed class NativeFoodBridge : IDisposable
     private sealed record CookingState(ItemStack? Input, ItemStack? Output);
     private static void CookingStart(ItemSlot inputSlot, ItemSlot outputSlot, out CookingState __state)
         => __state = new(inputSlot.Itemstack, outputSlot.Itemstack);
-    private static void Sterilize(IWorldAccessor world, ItemStack? output)
+    // Both ovens call OnBaked after creating the new stack. The dish still shares
+    // ingredient stacks with the input. Detach them before cleaning the finished food.
+    internal static void Baked(ICoreAPI ___api, ItemStack oldStack, ItemStack newStack)
+    {
+        if (___api.Side != EnumAppSide.Server || ReferenceEquals(oldStack, newStack)) return;
+        if (FoodCatalog.BakeLevel(newStack) < 2)
+        {
+            CarrySurfaceLoad(oldStack, newStack);
+            return;
+        }
+        if (newStack.Attributes["contents"] is { } contents)
+            newStack.Attributes["contents"] = contents.Clone();
+        Sterilize(___api.World, newStack);
+        if (newStack.Block is not BlockPie) RusticFoodBridge.CleanRoastExtras(___api.World, newStack);
+    }
+
+    internal static void Sterilize(IWorldAccessor world, ItemStack? output)
     {
         if (output is null) return;
         if (output.Collectible is BlockContainer container)

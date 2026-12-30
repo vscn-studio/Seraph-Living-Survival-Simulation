@@ -11,6 +11,7 @@ namespace Seraph.Server;
 internal static class RusticFoodBridge
 {
     [ThreadStatic] private static ItemStack? servingFlour;
+    private static System.Func<IWorldAccessor, ItemStack, bool>? braiseFinished;
     internal const string Key = "vsslssmod:meal-ingredients-release-v1";
     internal static void Install(Harmony harmony)
     {
@@ -28,6 +29,41 @@ internal static class RusticFoodBridge
             ?? throw new NotSupportedException("Unsupported Rustic Cookery braise serving contract.");
         harmony.Patch(serving, prefix: new HarmonyMethod(typeof(RusticFoodBridge), nameof(BeginServing)),
             finalizer: new HarmonyMethod(typeof(RusticFoodBridge), nameof(EndServing)));
+        var roast = AccessTools.TypeByName("RusticCookery.BlockRoast");
+        harmony.Patch(AccessTools.DeclaredMethod(roast, nameof(IBakeableCallback.OnBaked)),
+            postfix: new HarmonyMethod(typeof(NativeFoodBridge), nameof(NativeFoodBridge.Baked)));
+        var braise = AccessTools.TypeByName("RusticCookery.BlockBraise");
+        braiseFinished = AccessTools.DeclaredMethod(braise, "IsFinished")
+            .CreateDelegate<System.Func<IWorldAccessor, ItemStack, bool>>();
+        harmony.Patch(AccessTools.DeclaredMethod(braise, nameof(CollectibleObject.OnSmeltAttempt)),
+            postfix: new HarmonyMethod(typeof(RusticFoodBridge), nameof(Braised)));
+    }
+
+    internal static void CleanRoastExtras(IWorldAccessor world, ItemStack roast)
+    {
+        // OnBaked makes separate copies of these stacks, outside BlockContainer.contents.
+        foreach (var key in new[] { "liquid", "fatStack", "topping" })
+            NativeFoodBridge.Sterilize(world, roast.Attributes.GetItemstack(key));
+    }
+
+    private static void Braised(Block __instance, ICoreAPI ___api, InventoryBase inventory, bool __result)
+    {
+        // In 1.2.0 the dish stays in the same slot. A change of cooking stage
+        // returns true, including the last reduction or the last egg/vegetable.
+        if (!__result || ___api.Side != EnumAppSide.Server) return;
+        var dish = inventory.FirstOrDefault(s => s.Itemstack?.Collectible == __instance)?.Itemstack;
+        if (dish is null || braiseFinished?.Invoke(___api.World, dish) != true) return;
+        NativeFoodBridge.Sterilize(___api.World, dish);
+        foreach (var key in new[] { "liquid", "fatStack", "rouxStack" })
+            NativeFoodBridge.Sterilize(___api.World, dish.Attributes.GetItemstack(key));
+        // Toppings are added after cooking and must retain their own exposure.
+        foreach (var key in new[] { "meat", "veg" })
+        {
+            if (dish.Attributes.GetTreeAttribute(key) is not { } group) continue;
+            foreach (var entry in group)
+                if (entry.Value is ItemstackAttribute stack)
+                    NativeFoodBridge.Sterilize(___api.World, stack.value);
+        }
     }
     private static void BeginServing(BlockEntityContainer __instance, out ItemStack? __state)
     {

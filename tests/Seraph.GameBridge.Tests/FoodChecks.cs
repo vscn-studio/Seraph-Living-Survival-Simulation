@@ -202,6 +202,14 @@ internal static class FoodChecks
         var catalog = System.Text.Json.JsonSerializer.Deserialize<FoodCatalog>(File.ReadAllText(path))!;
         if (catalog.Foods.Length == 0 || typeof(FoodCatalog).GetMethod("Validate", flags)!.Invoke(catalog, null) is not null)
             throw new Exception("Packaged sourced catalog is empty or invalid.");
+        foreach (var family in new[] { "smokedmeat", "curedsmokedmeat" })
+        {
+            var smoked = new ItemStack(new Item { Code = new($"primitivesurvival:{family}-bushmeat-raw") });
+            smoked.Attributes.SetString("vsslssmod:pathogens-v1", """{"ecoli":0.1}""");
+            var loads = catalog.Composition(smoked, 1).PathogenDose;
+            if (loads.Count != 1 || loads.GetValueOrDefault("ecoli") != .1)
+                throw new Exception("Smoked meat inherited raw hazards or lost actual contamination.");
+        }
         var composition = typeof(FoodCatalog).GetMethod("Composition", flags)!;
         double Number(object dose, string field) => (double)dose.GetType().GetField(field)!.GetValue(dose)!;
         var codes = new HashSet<string>();
@@ -303,6 +311,19 @@ internal static class FoodChecks
         if (output.Itemstack.Attributes.HasAttribute("vsslssmod:pathogens-v1")
             || vegetable.Attributes.GetString("vsslssmod:pathogens-v1") != """{"salmonella":0.4}""")
             throw new Exception("Confirmed cooking failed to sterilize output or sterilized unused ingredients.");
+        var transitionWorld = (IWorldAccessor)RoutingProxy.Make(typeof(IWorldAccessor), (m, _) =>
+            m.Name == "get_Rand" ? new Random(1) : null);
+        var transitionApi = (ICoreAPI)RoutingProxy.Make(typeof(ICoreAPI), (m, _) =>
+            m.Name == "get_World" ? transitionWorld : null);
+        typeof(CollectibleObject).GetField("api", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vegetable.Item, transitionApi);
+        foreach (var transition in new[] { EnumTransitionType.Dry, EnumTransitionType.Cure, EnumTransitionType.Ripen, EnumTransitionType.Perish })
+        {
+            var product = vegetable.Item.OnTransitionNow(input, new TransitionableProperties {
+                Type = transition, TransitionRatio = 1, TransitionedStack = new() { ResolvedItemstack = output.Itemstack }
+            });
+            if ((product.Attributes.GetString("vsslssmod:pathogens-v1") == """{"salmonella":0.4}""") != (transition != EnumTransitionType.Perish))
+                throw new Exception("Unexpected pathogen carryover during " + transition);
+        }
         vegetable.Attributes.RemoveAttribute("vsslssmod:pathogens-v1");
         output.Itemstack.Collectible.OnCreatedByCrafting([new DummySlot(vegetable), new DummySlot(tool)], output, recipe);
         if (output.Itemstack.Attributes.HasAttribute("vsslssmod:pathogens-v1"))
