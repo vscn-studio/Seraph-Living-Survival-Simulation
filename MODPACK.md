@@ -1,6 +1,6 @@
 # 第一轮测试整合包
 
-Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
+Vintage Story **1.22.8** · 2026-12-30 · **151 个模组**
 
 点击模组名称可打开 Vintage Story ModDB 发布页。表格按模组 ID 排序，名称和版本取自已安装模组的 `modinfo.json`，仅收录能匹配到发布页的模组。
 
@@ -10,6 +10,7 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [Valley of Ashes](https://mods.vintagestory.at/valleyofashes) | `ashes` | 1.5.2 |
 | [Autosave Indicator](https://mods.vintagestory.at/show/mod/80415) | `autosaveindicator` | 1.0.0 |
 | [Better and Improved Weather Continued](https://mods.vintagestory.at/biwc) | `betterandimprovedweather2` | 2.0.5 |
+| [Better Bonfires](https://mods.vintagestory.at/betterbonfires) | `betterbonfires` | 1.0.0 |
 | [更好的实体交互](https://mods.vintagestory.at/betterentityinteraction) | `betterentityinteraction` | 1.0.6 |
 | [Better Handbook](https://mods.vintagestory.at/show/mod/50652) | `betterhandbook` | 1.0.9 |
 | [Better Nails](https://mods.vintagestory.at/betternails) | `betternails` | 3.0.3 |
@@ -17,7 +18,6 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [BloodTrail](https://mods.vintagestory.at/bloodtrail) | `bloodtrail` | 1.2.14 |
 | [Bricklayers](https://mods.vintagestory.at/bricklayers) | `bricklayers` | 3.3.4 |
 | [Brickyard](https://mods.vintagestory.at/show/mod/62678) | `brickyard` | 1.0.2 |
-| [Buildwright](https://mods.vintagestory.at/buildwright) | `buildwright` | 1.0.11 |
 | [Butchering](https://mods.vintagestory.at/butchering) | `butchering` | 1.14.3 |
 | [Butchering + Seraph Leveling Compatibility](https://mods.vintagestory.at/butcheringseraphlevelingcompatibility) | `butcheringseraphlevelingcompatibility` | 1.1.1 |
 | [Candela](https://mods.vintagestory.at/candela) | `candela` | 1.0.1 |
@@ -29,7 +29,7 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [Catch Livestock](https://mods.vintagestory.at/catchlivestock) | `catchlivestock` | 0.2.4 |
 | [Chiseled Block Retention](https://mods.vintagestory.at/cbr) | `cbr` | 2.0.1 |
 | [Chinese Compass — Sinan and Mariner's Compass](https://mods.vintagestory.at/chinesecompass) | `chinesecompass` | 1.0.9 |
-| [中国农耕](https://mods.vintagestory.at/show/mod/85206) | `chinesefarming` | 1.0.4 |
+| [中国农耕](https://mods.vintagestory.at/show/mod/85206) | `chinesefarming` | 1.0.7 |
 | [中文换行修复](https://mods.vintagestory.at/show/mod/62552) | `chineselinebreak` | 1.0.4 |
 | [Chiseled Wall Mounting](https://mods.vintagestory.at/chiseledwallmounting) | `chiseledwallmounting` | 0.3.2 |
 | [chiseltools](https://mods.vintagestory.at/chiseltools) | `chiseltools` | 1.17.9 |
@@ -38,7 +38,8 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [Collision Flow Fields](https://mods.vintagestory.at/show/mod/43422) | `collisionflowfields` | 1.2.1 |
 | [Comfy Beds](https://mods.vintagestory.at/show/mod/48158) | `comfybeds` | 0.4.2 |
 | [Commercially](https://mods.vintagestory.at/commercially) | `commercially` | 0.1.1 |
-| [Cottage Industry](https://mods.vintagestory.at/cottageindustry) | `cottageindustry` | 1.4.3 |
+| [Cottage Industry](https://mods.vintagestory.at/cottageindustry) | `cottageindustry` | 1.4.4 |
+| [Craftable Locusts](https://mods.vintagestory.at/craftablelocusts) | `craftablelocusts` | 2.5.0 |
 | [Crawl&Dive](https://mods.vintagestory.at/crawlanddive) | `crawlanddive` | 0.2.5 |
 | [Creature Footsteps](https://mods.vintagestory.at/show/mod/49031) | `creaturefootsteps` | 1.3.1 |
 | [Dead](https://mods.vintagestory.at/dead) | `dead` | 2.11.0 |
@@ -73,6 +74,7 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [HUD Clock](https://mods.vintagestory.at/hudclock) | `hudclockpatch` | 4.5.3 |
 | [Ice Cycle](https://mods.vintagestory.at/icecycle) | `icecycle` | 1.0.2 |
 | [Immersive Maps](https://mods.vintagestory.at/immersivemaps) | `immersivemaps` | 1.2.1 |
+| [Immersive Maps API](https://mods.vintagestory.at/immersivemapsapi) | `immersivemapsapi` | 1.0.0 |
 | [Immersive Quicklime Fork](https://mods.vintagestory.at/quicklimefork) | `immersivequicklimefork` | 0.1.0 |
 | [ImmersiveWoodworking](https://mods.vintagestory.at/immersivewoodworking) | `immersivewoodworking` | 1.4.0 |
 | [Integrated Mod Manager](https://mods.vintagestory.at/imm) | `integratedmodmanager` | 1.1.4 |
@@ -103,12 +105,11 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [RKN Generic Crafting](https://mods.vintagestory.at/rkncrafting) | `rkncrafting` | 1.4.7 |
 | [Rustic Cookery](https://mods.vintagestory.at/show/mod/75144) | `rusticcookery` | 1.2.0 |
 | [Scaffolding](https://mods.vintagestory.at/scafolding) | `scaffolding` | 1.4.1 |
-| [Seasonal Flowers](https://mods.vintagestory.at/seasonalflowers) | `seasonalflowers` | 2.0.2 |
+| [Seasonal Flowers](https://mods.vintagestory.at/seasonalflowers) | `seasonalflowers` | 2.1.0 |
 | [Seraph Survival Guide](https://mods.vintagestory.at/seraphsurvivalguide) | `seraphguide` | 1.0.6 |
 | [Seraph Survival Guide Package](https://mods.vintagestory.at/seraphsurvivalguide) | `seraphguidepackage` | 1.0.6 |
 | [Seraph Leveling](https://mods.vintagestory.at/seraphleveling) | `seraphleveling` | 1.23.0 |
 | [Seraph Status HUD](https://mods.vintagestory.at/seraphstatushud) | `seraphstatushud` | 1.1.0 |
-| [SheyderMod](https://mods.vintagestory.at/sheydermod) | `sheydermod` | 2.1.1 |
 | [Shipwright: Vessels of Distant Shores](https://mods.vintagestory.at/shipwright) | `shipwright` | 1.5.1 |
 | [Simple Voice Chat](https://mods.vintagestory.at/simplevoicechat) | `simplevoicechat` | 1.6.0 |
 | [SlowTox](https://mods.vintagestory.at/slowtox) | `slowtox` | 5.1.0 |
@@ -129,7 +130,7 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [Toolsmith](https://mods.vintagestory.at/toolsmith) | `toolsmith` | 1.2.20 |
 | [Weaponsmith a Toolsmith addon](https://mods.vintagestory.at/toolsmithweapons) | `toolsmithweapons` | 1.1.7 |
 | [Torches Contribute Heat](https://mods.vintagestory.at/torchescontributeheat) | `torchesheat` | 2.0.1 |
-| [Tranq Arrows](https://mods.vintagestory.at/tranqarrows) | `tranqarrows` | 1.0.1 |
+| [Tranq Arrows](https://mods.vintagestory.at/tranqarrows) | `tranqarrows` | 1.0.3 |
 | [Unbind Hot Keys](https://mods.vintagestory.at/show/mod/22206) | `unbindhotkeys` | 1.0.1 |
 | [Vinconomy](https://mods.vintagestory.at/vinconomy) | `vinconomy` | 6.0.3 |
 | [VintageCanvas](https://mods.vintagestory.at/vintagecanvas) | `vintagecanvas` | 1.4.5 |
@@ -143,11 +144,11 @@ Vintage Story **1.22.8** · 2026-12-28 · **150 个模组**
 | [VS Instruments Redux - Expansion B](https://mods.vintagestory.at/vsinstrumentsreduxexpansionc) | `vsinstrumentsreduxexpansionc` | 2.0.0 |
 | [Mechanical Locks & Keys](https://mods.vintagestory.at/vsmechanicallocks) | `vsmechanicallocks` | 1.0.2 |
 | [VS Roofing Mod](https://mods.vintagestory.at/vsroofing) | `vsroofing` | 2.1.2 |
-| [Seraph Achievements](https://mods.vintagestory.at/samod) | `vssamod` | 26.12.9 |
-| [Seraph Civilization Patches](https://mods.vintagestory.at/scpmod) | `vsscpmod` | 1.0.25 |
+| [Seraph Achievements](https://mods.vintagestory.at/samod) | `vssamod` | 26.12.10 |
+| [Seraph Civilization Patches](https://mods.vintagestory.at/scpmod) | `vsscpmod` | 1.0.24 |
 | [Seraph Civilization Simulation](https://mods.vintagestory.at/scsmod) | `vsscsmod` | 1.0.13 |
 | [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.42 |
-| [炽天使：科技树](https://mods.vintagestory.at/sttmod) | `vssttmod` | 26.12.4 |
+| [炽天使：科技树](https://mods.vintagestory.at/sttmod) | `vssttmod` | 26.12.0 |
 | [Walkable Entities](https://mods.vintagestory.at/walkableentities) | `walkableentities` | 1.0.52 |
 | [Algernons Watersheds](https://mods.vintagestory.at/algernonswatersheds) | `watersheds` | 7.0.6 |
 | [Wild Farming Fork](https://mods.vintagestory.at/show/mod/58035) | `wildfarmingfork` | 2.1.9 |
