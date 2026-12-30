@@ -31,7 +31,7 @@ internal sealed partial class ServerCoordinator
             || tired.entity is not EntityPlayer { Player: IServerPlayer player } entity
             || !Current(player, out var s)) return;
         s.SleepTimeline.Observe(api.World.Calendar.TotalHours, tired.IsSleeping,
-            tired.IsSleeping ? SleepingSurface(s) : 1);
+            tired.IsSleeping ? SleepingSurface(s) : new SleepSurface(1));
         if (!tired.IsSleeping)
         {
             s.SleepDangerMask = 0;
@@ -119,7 +119,7 @@ internal sealed partial class ServerCoordinator
     {
         var entity = s.Player.Entity;
         var sleeping = entity.GetBehavior<EntityBehaviorTiredness>()?.IsSleeping == true;
-        s.SleepTimeline.Reset(sleeping, sleeping ? SleepingSurface(s) : 1);
+        s.SleepTimeline.Reset(sleeping, sleeping ? SleepingSurface(s) : new SleepSurface(1));
     }
 
     private void RestoreNativeTiredness(Session s)
@@ -170,6 +170,8 @@ internal sealed partial class ServerCoordinator
         return new() {
             EnvironmentEfficiency = conditions.Efficiency, TreatmentSupport = conditions.Support,
             SleepFactors = (int)conditions.Factors,
+            FeelsLikeC = conditions.FeelsLikeC, AirExchange = conditions.AirExchange,
+            EnvironmentBase = conditions.EnvironmentBase, BodyFactor = conditions.BodyFactor,
             SleepAdmission = (int)status,
             ClinicalBenefits = survival && settings.Config.EnableClinicalEffects,
             PressureRecoveryPerGameHour = 3600 * settings.Config.BedSleepPressureRecoveryMultiplier / settings.Config.SleepPressureRecoverySeconds,
@@ -183,7 +185,7 @@ internal sealed partial class ServerCoordinator
     }
 
     // All calendar batches consume the same clinical and dietary inputs.
-    private StepInputs PrepareStepInputs(Session s, FrameworkState frame, BodyState body, bool sleeping, double bed, double power, double seconds)
+    private StepInputs PrepareStepInputs(Session s, FrameworkState frame, BodyState body, bool sleeping, SleepSurface bed, double power, double seconds)
     {
         var diet = frame.Nutrition;
         var adrenalineActive = frame.AdrenalineLevel > 0 && frame.AdrenalineRemainingSeconds > 0;
@@ -196,8 +198,8 @@ internal sealed partial class ServerCoordinator
                 * (1 + (settings.Config.Circulation.RenalBasalMultiplier - 1) * renal),
             DigestionGPerHour = settings.Config.DigestionGPerGameHour, Digestion = settings.Config.Digestion,
             Nutrition = diet, BowelTransitRoomG = Math.Max(0, BowelSettlement.MaximumPendingG - s.Interactions.PendingBowelUnits),
-            ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed,
-            SleepQuality = sleeping ? SleepAt(s, frame, body, sleeping: true).Quality(bed) : 0,
+            ActivityPowerW = power * (adrenalineActive ? 2 : 1), IsSleeping = sleeping, IsResting = !sleeping && (IsSeatedRest(s) || s.ClosedEyeRest != ClosedEyeRestMode.None), BedQuality = bed.Quality,
+            SleepQuality = sleeping ? SleepAt(s, frame, body, sleeping: true).WithBedding(bed).Quality(bed.Quality) : 0,
             SleepPressureRiseSeconds = settings.Config.SleepPressureRiseSeconds,
             SleepPressureRecoverySeconds = settings.Config.SleepPressureRecoverySeconds
                 / (sleeping ? settings.Config.BedSleepPressureRecoveryMultiplier : 1),
@@ -219,7 +221,7 @@ internal sealed partial class ServerCoordinator
     }
 
     private WoundRecoveryResult SettleClinicalStep(Session s, FrameworkState before, FrameworkState proposed,
-        BodyState body, StepInputs inputs, double seconds, BodyState previousBody, SimulationDiagnostics flows, double bowelSpaceG)
+        BodyState body, StepInputs inputs, double seconds, BodyState previousBody, SimulationDiagnostics flows, double bowelSpaceG, EnvironmentSample boundary)
     {
         proposed = AdrenalineEffects.AdvanceGameTimeCooldown(proposed, seconds);
         proposed = proposed with { Vitals = proposed.Vitals.WithNutrition(proposed.Nutrition, body, s.Profile)
@@ -258,7 +260,7 @@ internal sealed partial class ServerCoordinator
             inputs.MuscleRecoverySupport, 1, flows.ConversionHeatJ / 1000);
         var materialHeatJ = (materials.Body.CoreTemperatureC - recovery.Body.CoreTemperatureC) * s.Profile.CoreHeatCapacityJPerK;
         s.Thermal = s.Thermal with { HeatInJ = s.Thermal.HeatInJ + materialHeatJ };
-        if (materials.Body.CoreTemperatureC > previousBody.CoreTemperatureC && s.Environment is { } boundary)
+        if (materials.Body.CoreTemperatureC > previousBody.CoreTemperatureC)
             s.LastWarming = (materials.Body.ElapsedBioSeconds, flows, boundary, previousBody.SkinTemperatureC,
                 inputs.FeverTemperatureRiseC, flows.ConversionHeatJ + Math.Max(0, materialHeatJ - materials.GrowthEnergyKJ * 1000),
                 materials.GrowthEnergyKJ * 1000 + flows.MuscleGrowthEnergyJ);

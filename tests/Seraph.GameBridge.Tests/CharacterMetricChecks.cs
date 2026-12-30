@@ -336,24 +336,24 @@ internal static class CharacterMetricChecks
         var healthyGut = FrameworkState.Create("hydration-integration");
         foreach (var sleeping in new[] { false, true })
         {
-            var drinkingInputs = (StepInputs)prepare.Invoke(server, [session, healthyGut, depleted, sleeping, .8d, 0d, 8d])!;
+            var drinkingInputs = (StepInputs)prepare.Invoke(server, [session, healthyGut, depleted, sleeping, new SleepSurface(.8), 0d, 8d])!;
             Check(drinkingInputs.DigestionEfficiency == .15 && drinkingInputs.WaterAbsorptionEfficiency == 1,
                 "Server applied food digestion/dehydration to water absorption.");
             var rehydrated = new SimulationKernel(BodyProfile.Default).Advance(depleted, environment, drinkingInputs, 8);
             Check(rehydrated.Accepted && rehydrated.Diagnostics.AbsorbedWaterL > .003,
                 "Server inputs cannot restore water during severe dehydration or sleep.");
         }
-        var renalInputs = (StepInputs)prepare.Invoke(server, [session, illness with { Blood = new() { WasteMl = 1200 } }, body, true, .8d, 0d, 8d])!;
+        var renalInputs = (StepInputs)prepare.Invoke(server, [session, illness with { Blood = new() { WasteMl = 1200 } }, body, true, new SleepSurface(.8), 0d, 8d])!;
         Check(renalInputs.RenalSupport == .5 && Math.Abs(renalInputs.BasalMetabolismMultiplier - .75 * 1.275) < 1e-12,
             "Renal filtration is not connected to the server's actual metabolic step.");
         type.GetField("settings", flags)!.SetValue(server, new SettingsAuthority(new() { Circulation = new() { FiltrationMlPerGameHour = 0 } }));
-        var inputs = (StepInputs)prepare.Invoke(server, [session, illness, body, true, .8d, 0d, 8d])!;
+        var inputs = (StepInputs)prepare.Invoke(server, [session, illness, body, true, new SleepSurface(.8), 0d, 8d])!;
         Check(Math.Abs(inputs.EntericWaterLossLps - .5 / 3600) < 1e-12 && inputs.FeverTemperatureRiseC > 0,
             "Server step omitted the acute dysentery flow or fever thermal target.");
         var step = new SimulationKernel(BodyProfile.Default).Advance(body, environment, inputs, 8);
         Check(step.Accepted, step.Error ?? "Clinical integration failed.");
         var settle = type.GetMethod("SettleClinicalStep", flags)!;
-        var result = (WoundRecoveryResult)settle.Invoke(server, [session, illness, illness, step.State, inputs, 8d, body, step.Diagnostics, 400d])!;
+        var result = (WoundRecoveryResult)settle.Invoke(server, [session, illness, illness, step.State, inputs, 8d, body, step.Diagnostics, 400d, environment])!;
         Check(result.Body.BodyWaterL == step.State.BodyWaterL
             && Math.Abs(result.BowelG + result.State.Syndromes.BowelContentsG - step.Diagnostics.EntericWaterLossL * 1000) < 1e-8,
             "Server syndrome integration charged diarrhea twice or lost its bowel mass.");
@@ -361,7 +361,7 @@ internal static class CharacterMetricChecks
             Nutrition = frame.Nutrition with { AbsorbedWaterWasteMl = 100, PendingWaterWasteMl = 50 } };
         var waterAfter = waterBefore with { Nutrition = waterBefore.Nutrition with { AbsorbedWaterWasteMl = 112, PendingWaterWasteMl = 38 } };
         var absorbed = (WoundRecoveryResult)settle.Invoke(server,
-            [session, waterBefore, waterAfter, body, new StepInputs(), 8d, body, new SimulationDiagnostics(), 400d])!;
+            [session, waterBefore, waterAfter, body, new StepInputs(), 8d, body, new SimulationDiagnostics(), 400d, environment])!;
         Check(Math.Abs(absorbed.State.Blood.WasteMl - 12) < 1e-9 && absorbed.BowelG == 0,
             "Water impurity was charged from the cumulative ledger or directly duplicated in the bowel.");
         // Accepted metabolic and recovery fuel use the same settlement for awake and sleeping steps.
@@ -369,7 +369,7 @@ internal static class CharacterMetricChecks
         var ketoFrame = FrameworkState.Create("ketosis-integration");
         WoundRecoveryResult SettleFuel(FrameworkState old, FrameworkState next, bool sleeping, SimulationDiagnostics fuel) =>
             (WoundRecoveryResult)settle.Invoke(server, [session, old, next, lowFuel,
-                new StepInputs { IsSleeping = sleeping }, 8d, lowFuel, fuel, 400d])!;
+                new StepInputs { IsSleeping = sleeping }, 8d, lowFuel, fuel, 400d, environment])!;
         foreach (var sleeping in new[] { false, true })
         {
             var fatStep = SettleFuel(ketoFrame, ketoFrame, sleeping, new() { FatConsumedKJ = 8 });
@@ -393,8 +393,8 @@ internal static class CharacterMetricChecks
             "Ketosis icon and C metric disagree with accepted state.");
         type.GetField("settings", flags)!.SetValue(server, new SettingsAuthority(new() { EnableClinicalEffects = false }));
         var frozen = illness with { Clinical = illness.Clinical with { Ketosis = .6 }, Syndromes = new() { BowelContentsG = 100, VectorAttached = true } };
-        inputs = (StepInputs)prepare.Invoke(server, [session, frozen, body, true, .8d, 0d, 8d])!;
-        result = (WoundRecoveryResult)settle.Invoke(server, [session, frozen, frozen, body, inputs, 8d, body, new SimulationDiagnostics(), 400d])!;
+        inputs = (StepInputs)prepare.Invoke(server, [session, frozen, body, true, new SleepSurface(.8), 0d, 8d])!;
+        result = (WoundRecoveryResult)settle.Invoke(server, [session, frozen, frozen, body, inputs, 8d, body, new SimulationDiagnostics(), 400d, environment])!;
         Check(inputs.EntericWaterLossLps == 0 && inputs.FeverTemperatureRiseC == 0 && inputs.BasalMetabolismMultiplier == .75
             && result.State.Syndromes == frozen.Syndromes && result.BowelG == 0 && result.State.Clinical.Ketosis == .6,
             "Disabling clinical effects continued symptom water loss or syndrome transit.");

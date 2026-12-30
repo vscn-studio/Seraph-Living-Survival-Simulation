@@ -1,3 +1,5 @@
+using Seraph.Core.Simulation;
+using Vintagestory.GameContent;
 using Seraph.Core.State;
 using Seraph.Core.Framework;
 using Vintagestory.API.Common;
@@ -11,11 +13,35 @@ internal enum SleepFactors
 {
     None = 0, Cold = 1, Hot = 2, Light = 4, Sun = 8, Damp = 16, Air = 32, Pollution = 64,
     Pain = 128, Dermatitis = 256, Treatment = 512, Airflow = 1024, Evaporation = 2048, Bath = 4096,
-    Ice = 8192, Humid = 16384, Rain = 32768, Immersed = 65536
+    Ice = 8192, Humid = 16384, Rain = 32768, Immersed = 65536, WarmBedding = 131072, CoolBedding = 262144
 }
 
 internal readonly record struct SleepConditions(double Efficiency, double Support, SleepFactors Factors, SleepAdmission Status)
 {
+    internal double FeelsLikeC { get; init; }
+    internal double AirExchange { get; init; }
+    internal double EnvironmentBase { get; init; }
+    internal double BodyFactor { get; init; }
+
+    internal SleepConditions WithBedding(SleepSurface bed)
+    {
+        if (bed.InsulationClo <= 0 || EnvironmentBase <= 0 || Factors.HasFlag(SleepFactors.Immersed)) return this;
+        var dry = Factors.HasFlag(SleepFactors.Rain) ? .35 : 1;
+        var warmth = bed.InsulationClo * dry * 5;
+        // Air movement can relieve heat discomfort, never chill a comfortable sleeper.
+        var relief = Math.Min(Math.Max(0, FeelsLikeC + warmth - 28), 4 * bed.Breathability * AirExchange * dry);
+        var adjusted = FeelsLikeC + warmth - relief;
+        var flags = Factors & ~(SleepFactors.Hot | SleepFactors.Cold);
+        if (adjusted < 16) flags |= SleepFactors.Cold;
+        if (adjusted > 28) flags |= SleepFactors.Hot;
+        if (FeelsLikeC < 16 && adjusted > FeelsLikeC) flags |= SleepFactors.WarmBedding;
+        if (FeelsLikeC > 28 && adjusted < FeelsLikeC) flags |= SleepFactors.CoolBedding;
+        return this with {
+            FeelsLikeC = adjusted, Factors = flags,
+            Efficiency = BedRestProperties.ThermalComfort(adjusted, EnvironmentBase) * BodyFactor
+        };
+    }
+
     internal double Quality(double surface) => Efficiency <= 0 || surface <= 0 ? 0
         : BedRestProperties.SleepEfficiency(surface * Efficiency + Support);
 }
@@ -27,6 +53,30 @@ internal static class BedRestProperties
 
     internal static double SleepEfficiency(double quality) =>
         Math.Clamp(quality, MinimumSleepEfficiency, 1);
+
+    internal static double ThermalComfort(double feelsLike, double environment)
+    {
+        var outside = Math.Max(0, Math.Max(16 - feelsLike, feelsLike - 28));
+        return SleepEfficiency(environment * Math.Max(.5, 1 - outside * .025));
+    }
+
+    // Only the sleeping interval sees the bedding. Never edit the weather sample,
+    // the worn equipment or the head exposure of someone under a blanket.
+    internal static EnvironmentSample SleepBoundary(EnvironmentSample sample, SleepSurface bed, bool immersed, bool raining)
+    {
+        if (bed.InsulationClo <= 0 || immersed || sample.WaterImmersionFraction > 0) return sample;
+        var dry = raining || sample.RainFilmInflowKgPerSecond > 0 ? .35 : 1;
+        var insulation = dry * bed.InsulationClo;
+        var regions = sample.ColdExposureByRegion;
+        if (bed.BlanketCoverage > 0 && regions.Count > 0 && sample.AirTemperatureC < 0)
+            regions = regions.ToDictionary(p => p.Key, p => p.Key == "head-neck" ? p.Value : p.Value * (1 - dry * bed.BlanketCoverage));
+        return sample with {
+            ClothingInsulationClo = Math.Min(20, sample.ClothingInsulationClo + insulation),
+            ClothingEvaporativeResistanceM2PaPerW = Math.Min(10000,
+                sample.ClothingEvaporativeResistanceM2PaPerW + 20 * insulation * (1 - bed.Breathability)),
+            ColdExposureByRegion = regions
+        };
+    }
 
     internal static double Ground(Block block)
     {
@@ -69,8 +119,6 @@ internal static class BedRestProperties
         var evaporativeRelief = Math.Min(evaporation, Math.Max(0, feelsLike - afterBath - 28));
         var hot = feelsLike > 28;
         feelsLike -= afterBath + evaporativeRelief;
-        var outside = Math.Max(0, Math.Max(16 - feelsLike, feelsLike - 28));
-        var temperature = Math.Max(.5, 1 - outside * .025);
         var brightness = Math.Max(Math.Clamp((light - 8) / 23d, 0, 1), Math.Min(1, e.AbsorbedSolarPowerW / 80));
         var factors = feelsLike < 16 ? SleepFactors.Cold : feelsLike > 28 ? SleepFactors.Hot : SleepFactors.None;
         if (brightness > .05) factors |= e.AbsorbedSolarPowerW > 8 ? SleepFactors.Sun : SleepFactors.Light;
@@ -88,9 +136,13 @@ internal static class BedRestProperties
         if (dermatitis > .01) factors |= SleepFactors.Dermatitis;
         if (support > 0) factors |= SleepFactors.Treatment;
         var dampness = immersed ? .65 : raining ? .8 : (factors & SleepFactors.Damp) != 0 ? .92 : 1;
-        var environment = SleepEfficiency(temperature * (1 - .25 * brightness) * dampness
-            * (.9 + e.RoomVentilation * .1) * (1 - e.AirPollution * .3));
-        return new(environment * (1 - .2 * pain) * (1 - .2 * dermatitis), support, factors, SleepAdmission.Ready);
+        var environment = (1 - .25 * brightness) * dampness
+            * (.9 + e.RoomVentilation * .1) * (1 - e.AirPollution * .3);
+        var body = (1 - .2 * pain) * (1 - .2 * dermatitis);
+        return new(ThermalComfort(feelsLike, environment) * body, support, factors, SleepAdmission.Ready) {
+            FeelsLikeC = feelsLike, BodyFactor = body, EnvironmentBase = environment,
+            AirExchange = (.5 + .5 * e.RoomVentilation) * (1 - .75 * e.RelativeHumidity)
+        };
     }
 
     internal static string Reason(SleepAdmission status) => status switch {
@@ -105,7 +157,7 @@ internal static class BedRestProperties
         (SleepFactors.Dermatitis, "dermatitis"), (SleepFactors.Treatment, "treatment"),
         (SleepFactors.Airflow, "airflow"), (SleepFactors.Evaporation, "evaporation"), (SleepFactors.Bath, "bath"),
         (SleepFactors.Ice, "ice"), (SleepFactors.Humid, "humid"), (SleepFactors.Rain, "exposed"),
-        (SleepFactors.Immersed, "immersed")
+        (SleepFactors.Immersed, "immersed"), (SleepFactors.WarmBedding, "bedding-warm"), (SleepFactors.CoolBedding, "bedding-cool")
     ];
 
     internal static string Details(double surface, SleepFactors factors, double quality, bool clinical, string? language = null)
@@ -114,14 +166,23 @@ internal static class BedRestProperties
         var parts = new List<string> { Text("surface", 100 * surface) };
         foreach (var (factor, key) in Labels)
             if ((factors & factor) != 0) parts.Add(Text(key));
-        if ((factors & ~(SleepFactors.Treatment | SleepFactors.Bath | SleepFactors.Ice | SleepFactors.Airflow | SleepFactors.Evaporation)) == 0) parts.Add(Text("comfortable"));
+        if ((factors & ~(SleepFactors.Treatment | SleepFactors.Bath | SleepFactors.Ice | SleepFactors.Airflow | SleepFactors.Evaporation
+            | SleepFactors.WarmBedding | SleepFactors.CoolBedding)) == 0) parts.Add(Text("comfortable"));
         var bonus = SleepBenefits.FromQuality(quality);
         if (clinical && bonus.DiseaseRecovery > 0)
             parts.Add(Text("benefits", bonus.DiseaseRecovery * 100, bonus.Filtration * 100));
         return string.Join(" · ", parts);
     }
 
-    internal static double Quality(Block? bed)
+    internal static SleepSurface Surface(Block? bed, BlockEntityBed? seat = null, ItemStack? held = null)
+    {
+        if (ModularBedComfort.IsModular(bed) && ModularBedComfort.Resolve(bed!, seat, held) is { } surface) return surface;
+        return new(NativeQuality(bed));
+    }
+
+    internal static double Quality(Block? bed) => Surface(bed).Quality;
+
+    private static double NativeQuality(Block? bed)
     {
         if (bed is null) return .45;
         var configured = bed.Attributes?["sleepEfficiency"].AsDouble(double.NaN) ?? double.NaN;

@@ -102,21 +102,22 @@ internal static class BedRestChecks
         Vintagestory.API.Config.Lang.ChangeLanguage("zh-cn");
     }
 
-    internal static void Run(bool samplingOnly = false)
+    internal static void Run(bool samplingOnly = false, BlockEntityBed? modular = null, IBlockAccessor? bedParts = null)
     {
         T Proxy<T>(System.Func<MethodInfo, object?[]?, object?> call) => (T)RoutingProxy.Make(typeof(T), call);
         var entity = new BedPlayer { Alive = true };
-        var player = FixturePlayer.Make(entity, null!);
+        var player = FixturePlayer.Make(entity, modular is null ? null! : Proxy<IPlayerInventoryManager>((m, _) =>
+            m.Name == "get_ActiveHotbarSlot" ? null : throw new Exception(m.Name)));
         var mode = EnumGameMode.Survival;
         player.WorldData = Proxy<IWorldPlayerData>((m, _) => m.Name switch {
             "get_CurrentGameMode" => mode, "set_FreeMove" => null, _ => throw new Exception(m.Name)
         });
-        var bed = new BlockBed { Code = new("game:bed-wood-head-north"), Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.79166666}") };
-        var bedEntity = new BlockEntityBed { Block = bed, Pos = new(0, 0, 0, 0) };
+        var bed = modular?.Block as BlockBed ?? new BlockBed { Code = new("game:bed-wood-head-north"), Attributes = JsonObject.FromJson("{\"sleepEfficiency\":0.79166666}") };
+        var bedEntity = modular ?? new BlockEntityBed { Block = bed, Pos = new(0, 0, 0, 0) };
         // Skip world collision/teleport queries on unmount, retaining the native mount and sleep lifecycle.
         typeof(BlockEntityBed).GetField("blockBroken", Flags)!.SetValue(bedEntity, true);
         var claims = Proxy<ILandClaimAPI>((m, _) => m.Name == "TryAccess" ? true : throw new Exception(m.Name));
-        var accessor = Proxy<IBlockAccessor>((m, _) => m.Name switch {
+        var accessor = bedParts ?? Proxy<IBlockAccessor>((m, _) => m.Name switch {
             "GetBlockEntity" => bedEntity, "MarkBlockEntityDirty" => null, _ => throw new Exception(m.Name)
         });
         var config = new TreeAttribute(); config.SetString("temporalStormSleeping", "1");
@@ -177,6 +178,42 @@ internal static class BedRestChecks
             while (tasks.TryDequeue(out var task)) task();
             Require(tired.IsSleeping && ReferenceEquals(entity.MountedOn, bedEntity)
                 && ReferenceEquals(bedEntity.MountedBy, entity), "Native bed mount did not enter sleeping state.");
+        }
+        if (modular is not null)
+        {
+            // Exercise the native mount and unmount path with a real Modular Beds seat.
+            var log = (CalendarSleepTimeline)sessionType.GetProperty("SleepTimeline")!.GetValue(session)!;
+            var outside = EnvironmentSample.Neutral with { AirTemperatureC = 6, RadiantTemperatureC = 6 };
+            Set("Environment", outside);
+            Set("Framework", FrameworkState.Create(player.PlayerUID) with { Fatigue = .75 });
+            Set("Kernel", new SimulationKernel(BodyProfile.Default));
+            Pressure(.8);
+            log.Reset(false, 1);
+            Mount();
+            Call("ProjectSleep");
+            var modularSnapshot = (BedRestSnapshot)serverType.GetMethod("ProjectBedRest", Flags)!.Invoke(server, [session])!;
+            var startHours = hours;
+            hours += .1;
+            entity.TryUnmount();
+            var intervals = log.Consume(startHours, hours + .1);
+            Require(intervals.Count == 2 && intervals[0].Sleeping && !intervals[1].Sleeping
+                && intervals[1].Surface.InsulationClo == 0, "Mounted bedding persisted after waking.");
+            var surface = intervals[0].Surface;
+            Require(surface == BedRestProperties.Surface(modular.Block, modular) && surface.InsulationClo > 1,
+                "Native sleep callback did not capture the fitted topper and cover.");
+            var modularText = BedRestText.DescribeSurface(surface, new ServerSnapshot { BedRest = modularSnapshot });
+            Require(modularText.Contains("床铺御寒") && modularText.Contains("透气") && modularText.Contains("疾病恢复"), modularText);
+            var expected = BedRestProperties.Evaluate(outside, 0, false, false, 0, 0, 0).WithBedding(surface).Quality(surface.Quality);
+            Require(modularText.Contains($"质量 {expected * 100:0}%"), modularText);
+            serverType.GetField("settings", Flags)!.SetValue(server, new Seraph.Application.SettingsAuthority(new() { Mode = "shadow" }));
+            Require((bool)serverType.GetMethod("SettleCalendarPeriod", Flags)!.Invoke(server, [session, intervals[0]])!,
+                "Modular sleep settlement failed.");
+            var settled = (FrameworkState)sessionType.GetProperty("Framework")!.GetValue(session)!;
+            Require(Math.Abs(settled.SleepEfficiency - expected) < 1e-8 && settled.Fatigue < .75
+                && ReferenceEquals(sessionType.GetProperty("Environment")!.GetValue(session), outside),
+                $"Preview and settled recovery differ or ambient data changed: {expected} vs {settled.SleepEfficiency}.");
+            Console.WriteLine("PASS original double seat, server mount, preview, accelerated recovery and wake");
+            return;
         }
         CheckComfort();
         Set("Environment", EnvironmentSample.Neutral with { WaterImmersionFraction = .1 });
@@ -282,9 +319,9 @@ internal static class BedRestChecks
         Require(player.IngameErrors.Count == 1, "Persistent sleep danger spammed the player every tick.");
         var prepare = serverType.GetMethod("PrepareStepInputs", Flags)!;
         var inputs = (Seraph.Core.Simulation.StepInputs)prepare.Invoke(server, [session,
-            sessionType.GetProperty("Framework")!.GetValue(session), dehydrated, true, .99d, 0d, 8d])!;
+            sessionType.GetProperty("Framework")!.GetValue(session), dehydrated, true, new SleepSurface(.99), 0d, 8d])!;
         var seatedInputs = (Seraph.Core.Simulation.StepInputs)prepare.Invoke(server, [session,
-            sessionType.GetProperty("Framework")!.GetValue(session), dehydrated, false, .99d, 0d, 8d])!;
+            sessionType.GetProperty("Framework")!.GetValue(session), dehydrated, false, new SleepSurface(.99), 0d, 8d])!;
         Require(inputs.SleepPressureRecoverySeconds == 14400 && seatedInputs.SleepPressureRecoverySeconds == 28800
             && rest is BedRestSnapshot { PressureRecoveryPerGameHour: .25 },
             "Bed recovery and its tooltip diverged, or bed pacing leaked into K/seated rest.");

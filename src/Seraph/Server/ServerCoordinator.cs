@@ -809,6 +809,8 @@ internal sealed partial class ServerCoordinator : IDisposable
         using var timing = settlementProbe?.Measure(api);
         var entity = session.Player.Entity;
         var sleeping = period.Sleeping;
+        var boundary = sleeping ? BedRestProperties.SleepBoundary(session.Environment!, period.Surface,
+            entity.Swimming || entity.FeetInLiquid, session.Sanitation.Raining) : session.Environment!;
         var elapsed = period.Hours / Math.Max(1, api.World.Calendar.HoursPerDay) * 86400;
         // Keep each work batch bounded, but finish the earned calendar interval now.
         // Vanilla sleep can advance thousands of model seconds in one callback.
@@ -821,16 +823,17 @@ internal sealed partial class ServerCoordinator : IDisposable
             session.Framework = session.Framework with {
                 TreatmentEffectsEnabled = settings.Config.EnableClinicalEffects && settings.Config.Mode == "survival" };
             var activity = sleeping || session.Teleported ? 0 : session.DemandPowerW;
-            var bedQuality = sleeping ? period.BedQuality : session.Framework.BedQuality;
+            var bedQuality = session.Framework.BedQuality;
             if (!sleeping && session.ClosedEyeRest == ClosedEyeRestMode.Seated) bedQuality = Math.Min(bedQuality, .22);
             else if (!sleeping && session.ClosedEyeRest == ClosedEyeRestMode.Reclined) bedQuality = Math.Min(bedQuality, .42);
+            var surface = sleeping ? period.Surface : new SleepSurface(bedQuality);
             for (var i = 0; i < budget.SubstepCount; i++)
             {
                 ValidatePressure(session);
-                var inputs = PrepareStepInputs(session, session.Framework, session.State, sleeping, bedQuality, activity, budget.SubstepBioSeconds);
-                var result = session.Kernel.Advance(session.State, session.Environment!, inputs, budget.SubstepBioSeconds);
+                var inputs = PrepareStepInputs(session, session.Framework, session.State, sleeping, surface, activity, budget.SubstepBioSeconds);
+                var result = session.Kernel.Advance(session.State, boundary, inputs, budget.SubstepBioSeconds);
                 if (!result.Accepted) { SetFault(session, SessionFaultKind.PhysiologyStepRejected, result.Error); break; }
-                var frameworkResult = AdvanceFramework(session, result.State, inputs, budget.SubstepBioSeconds, out var insectBites,
+                var frameworkResult = AdvanceFramework(session, result.State, boundary, inputs, budget.SubstepBioSeconds, out var insectBites,
                     paidActivityEnergyJ: result.Diagnostics.ActivityEnergyJ);
                 if (!frameworkResult.Accepted) { SetFault(session, SessionFaultKind.PhysiologyStepRejected, frameworkResult.Error); break; }
                 var previousNutrition = session.Framework.Nutrition;
@@ -841,7 +844,7 @@ internal sealed partial class ServerCoordinator : IDisposable
                 session.PaidEnergyJ += result.Diagnostics.MetabolicEnergyJ;
                 session.SettledSeconds += budget.SubstepBioSeconds;
                 var recovery = SettleClinicalStep(session, session.Framework, frameworkResult.State with { Nutrition = nutrition },
-                    result.State, inputs, budget.SubstepBioSeconds, session.State, result.Diagnostics, Math.Max(0, BowelSettlement.CapacityG - session.Interactions.BowelUnits));
+                    result.State, inputs, budget.SubstepBioSeconds, session.State, result.Diagnostics, Math.Max(0, BowelSettlement.CapacityG - session.Interactions.BowelUnits), boundary);
                 var clearedMl = recovery.State.Blood.FiltrationMlPerGameHour * budget.SubstepBioSeconds / 3600;
                 var bloodWasteLostMl = session.Framework.Blood.WasteMl * Math.Clamp(result.Diagnostics.WholeBloodLossL
                     / Math.Max(1e-9, session.State.BloodVolumeL(session.Profile)), 0, 1);

@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.43 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.44 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.44 — 2026-12-31
+
+**中文**
+- 兼容 [Modular Beds 0.7.0](https://mods.vintagestory.at/modularbeds)。床架、床垫、铺垫、被子和枕头共同决定基础舒适度。双人床两侧分别计算枕头，便携床垫也能提供保暖。
+- 寝具按实际冷热、湿度和通风条件影响睡眠。炎热时，排骨架、弹簧床垫和亚麻铺垫更利于散热。寒冷时，羽绒床垫和毛皮被有助于保存体热。盖被还会减缓躯干和四肢的冻伤积累。淋雨会削弱保暖，浸水时寝具失去热防护。
+- 床铺提示新增保暖、透气和当前冷热影响。睡眠质量影响睡压、疲劳和缺觉恢复，超过 65% 后还会加快疾病恢复和血液废物过滤。寝具不延长共同睡眠时间，也不增加加速额度。
+
+**English**
+- Added support for [Modular Beds 0.7.0](https://mods.vintagestory.at/modularbeds). Frames, mattresses, toppers, blankets and pillows determine base comfort. Each side of a double bed uses its own pillow. Portable mattresses also provide insulation.
+- Bedding responds to local temperature, humidity and ventilation. Slatted frames, spring mattresses and linen toppers help in the heat. Feather mattresses and fur blankets retain body heat in the cold. Blankets slow frostbite buildup on the torso and limbs. Rain reduces insulation and immersion removes thermal protection.
+- Bed tooltips show insulation, breathability and current thermal effects. Sleep quality affects sleep pressure, fatigue and sleep debt recovery. Above 65% it also speeds disease recovery and blood waste filtration. Shared sleep time and the acceleration allowance stay unchanged.
 
 ## 1.0.43 — 2026-12-31
 

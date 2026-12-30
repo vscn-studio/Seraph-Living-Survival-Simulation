@@ -1,27 +1,35 @@
 namespace Seraph.Core.Simulation;
 
-public readonly record struct CalendarSleepPeriod(double Hours, bool Sleeping, double BedQuality);
+public readonly record struct SleepSurface(double Quality, double InsulationClo = 0, double Breathability = 0,
+    double BlanketCoverage = 0);
+
+public readonly record struct CalendarSleepPeriod(double Hours, bool Sleeping, SleepSurface Surface)
+{
+    public CalendarSleepPeriod(double hours, bool sleeping, double bedQuality) : this(hours, sleeping, new SleepSurface(bedQuality)) { }
+    public double BedQuality => Surface.Quality;
+}
 
 /// <summary>Retains sleep/wake boundaries between calendar settlement callbacks.</summary>
 public sealed class CalendarSleepTimeline
 {
-    private readonly Queue<(double Hours, bool Sleeping, double Quality)> changes = new();
-    private bool sleeping;
-    private double quality = 1;
+    private readonly Queue<CalendarSleepPeriod> changes = new();
+    private CalendarSleepPeriod current = new(0, false, 1);
 
-    public void Reset(bool isSleeping, double bedQuality)
+    public void Reset(bool isSleeping, double bedQuality) => Reset(isSleeping, new SleepSurface(bedQuality));
+    public void Reset(bool isSleeping, SleepSurface surface)
     {
         changes.Clear();
-        sleeping = isSleeping;
-        quality = bedQuality;
+        current = new(0, isSleeping, isSleeping ? surface : new SleepSurface(1));
     }
 
-    public void Observe(double hours, bool isSleeping, double bedQuality)
+    public void Observe(double hours, bool isSleeping, double bedQuality) => Observe(hours, isSleeping, new SleepSurface(bedQuality));
+    public void Observe(double hours, bool isSleeping, SleepSurface surface)
     {
         if (!double.IsFinite(hours)) return;
-        var last = changes.Count > 0 ? changes.Last() : (hours, sleeping, quality);
-        if (last.Item2 == isSleeping && last.Item3 == bedQuality) return;
-        changes.Enqueue((hours, isSleeping, bedQuality));
+        if (!isSleeping) surface = new(1);
+        var last = changes.Count > 0 ? changes.Last() : current;
+        if (last.Sleeping == isSleeping && last.Surface == surface) return;
+        changes.Enqueue(new(hours, isSleeping, surface));
     }
 
     public IReadOnlyList<CalendarSleepPeriod> Consume(double startHours, double endHours)
@@ -34,12 +42,11 @@ public sealed class CalendarSleepTimeline
         {
             changes.Dequeue();
             if (change.Hours > cursor)
-                periods.Add(new(change.Hours - cursor, sleeping, quality));
+                periods.Add(current with { Hours = change.Hours - cursor });
             cursor = Math.Max(cursor, change.Hours);
-            sleeping = change.Sleeping;
-            quality = change.Quality;
+            current = change;
         }
-        if (endHours > cursor) periods.Add(new(endHours - cursor, sleeping, quality));
+        if (endHours > cursor) periods.Add(current with { Hours = endHours - cursor });
         return periods;
     }
 }

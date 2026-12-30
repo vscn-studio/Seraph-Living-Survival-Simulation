@@ -1,6 +1,6 @@
 # 第一轮测试整合包
 
-Vintage Story **1.22.8** · 2026-12-31 · **151 个模组**
+Vintage Story **1.22.8** · 2026-12-31 · **153 个模组**
 
 点击模组名称可打开 Vintage Story ModDB 发布页。表格按模组 ID 排序，名称和版本取自已安装模组的 `modinfo.json`，仅收录能匹配到发布页的模组。
 
@@ -8,6 +8,7 @@ Vintage Story **1.22.8** · 2026-12-31 · **151 个模组**
 | --- | --- | --- |
 | [Algernons Terrain Sampler](https://mods.vintagestory.at/algernonsterrainsampler) | `algernonsterrainsampler` | 1.3.0 |
 | [Valley of Ashes](https://mods.vintagestory.at/valleyofashes) | `ashes` | 1.5.2 |
+| [Attribute Rendering Library](https://mods.vintagestory.at/attributerenderinglibrary) | `attributerenderinglibrary` | 3.2.0 |
 | [Autosave Indicator](https://mods.vintagestory.at/show/mod/80415) | `autosaveindicator` | 1.0.0 |
 | [Better and Improved Weather Continued](https://mods.vintagestory.at/biwc) | `betterandimprovedweather2` | 2.0.5 |
 | [Better Bonfires](https://mods.vintagestory.at/betterbonfires) | `betterbonfires` | 1.0.0 |
@@ -86,6 +87,7 @@ Vintage Story **1.22.8** · 2026-12-31 · **151 个模组**
 | [ServerAuth](https://mods.vintagestory.at/launchergoauth) | `launchergoauth` | 1.1.3 |
 | [Logging Expanded](https://mods.vintagestory.at/show/mod/55535) | `loggingmod` | 0.3.7 |
 | [Long-term food](https://mods.vintagestory.at/longtermfood) | `longtermfood` | 0.7.3 |
+| [Modular Beds](https://mods.vintagestory.at/modularbeds) | `modularbeds` | 0.7.0 |
 | [Natural Fertilizer](https://mods.vintagestory.at/naturalfertilizer) | `naturalfertilizer` | 1.5.1 |
 | [Offline No Spoil](https://mods.vintagestory.at/offlinenospoil) | `offlinenospoil` | 1.6.1 |
 | [Oil Lamps Anywhere!](https://mods.vintagestory.at/oillampsanywhere) | `oillampsanywhere` | 1.1.0 |
@@ -147,7 +149,7 @@ Vintage Story **1.22.8** · 2026-12-31 · **151 个模组**
 | [Seraph Achievements](https://mods.vintagestory.at/samod) | `vssamod` | 26.12.10 |
 | [Seraph Civilization Patches](https://mods.vintagestory.at/scpmod) | `vsscpmod` | 1.0.24 |
 | [Seraph Civilization Simulation](https://mods.vintagestory.at/scsmod) | `vsscsmod` | 1.0.13 |
-| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.43 |
+| [Seraph A Living Survival Simulation](https://mods.vintagestory.at/slssmod) | `vsslssmod` | 1.0.44 |
 | [炽天使：科技树](https://mods.vintagestory.at/sttmod) | `vssttmod` | 26.12.0 |
 | [Walkable Entities](https://mods.vintagestory.at/walkableentities) | `walkableentities` | 1.0.52 |
 | [Algernons Watersheds](https://mods.vintagestory.at/algernonswatersheds) | `watersheds` | 7.0.6 |

@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.43** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.44** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
@@ -10,7 +10,7 @@ Build with the adjacent Immersive Maps API project or set MapsApiProject or Maps
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.43.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.43.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.44.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.44.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -18,12 +18,13 @@ Install the optional `seraphstatushud-1.0.0.zip` (Seraph Status HUD) on the clie
 
 ## Compatibility
 
-All mods below are optional. Interface tests on Vintage Story 1.22.8 cover Potter's Wheel 1227.0.8, Herbal Infusions 1.48.2, Herbal Medicinals 1.3.0 and the listed versions of Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
+All mods below are optional. Interface tests on Vintage Story 1.22.8 cover Potter's Wheel 1227.0.8, Herbal Infusions 1.48.2, Herbal Medicinals 1.3.0 and the listed versions of Modular Beds, Butchering, Cottage Industry, Real Smoke and Smoke and Scent. These tests cover specific features. Full modpacks still need in-game testing.
 
 | Mod | Integration or status | Notes |
 | --- | --- | --- |
 | QP Chisel Tools 1.17.9 | Planing | Each hand planer or mega pantograph stroke counts as one work action. |
 | Comfy Beds 0.4.2 | Bed comfort | Reads the bed’s native sleep efficiency. Sleep and wake behavior still needs testing in the full pack. |
+| [Modular Beds 0.7.0](https://mods.vintagestory.at/modularbeds) | Single beds, double beds and portable mattresses | Comfort, insulation and breathability depend on the bedding on your side. Modular Beds requires Attribute Rendering Library 3.2.0. |
 | Butchering 1.14.3 | Food, pollution and scent | Smoking on hooks preserves nutrition. Carcasses, offal, blood and marrow carry scent. Skinning on hooks, cutting on tables and native harvesting leave blood scent. |
 | Cottage Industry 1.4.3 | Water treatment | Treading tubs, stone lagars and fermentation silos mix water by the volume received from buckets, streams and rain. Cottage Industry retains control of capacity, recipes, taps, and persistence. |
 | Potter's Wheel 1227.0.8 | Pottery | Only newly filled clay voxels count as light crafting. Mechanical power halves the cost per voxel. |
@@ -88,6 +89,8 @@ In survival you can sleep day or night, even with zero sleep pressure, fatigue a
 - **Shared allowance** The whole world shares 10 hours of sleep acceleration in a rolling 24 game hours. Once spent, sleep and recovery continue at normal speed. Time becomes available as each interval reaches 24 hours of age. Getting up, reconnecting and restarting the server preserve usage.
 - **Tea and alertness** With Herbal Infusions installed, 250 ml of plain, fine or brewed tea offsets 6, 8 or 10 percentage points of sleep pressure for blur, drooping eyelids and involuntary eye closures. At the default rise of 4 points per game hour, relief lasts 90, 120 or 150 game minutes respectively. Faster pressure buildup shortens these times. Drink at least 50 ml at once. Smaller servings reduce both strength and duration in proportion, up to a maximum of 250 ml. Relief fades over the final quarter. Another dose works 30 game minutes after the scheduled end by default. Sleeping ends relief early. Sleep pressure and debt still accumulate. Hover over sleep pressure to see the remaining effect or cooldown. Tea wine gives no relief.
 - **Surfaces** — Beds usually offer better support. Look at a bed to preview sleep quality and hourly recovery. Ground comfort decreases from cloth or carpet to soil, sand, wood, ordinary surfaces, stone and gravel paths. Ice, snow and metal are even less comfortable.
+- **Modular Beds** — A simple frame with a hay, feather or spring mattress gives 74%, 83% or 88% base comfort. Slatted frames add one percentage point and sturdy frames add two. Pillows, toppers and blankets can raise comfort to 100%. Each side of a double bed uses its own pillow. Portable mattresses also provide insulation.
+- **Seasonal bedding** — In the heat, try a slatted frame, spring mattress and quilted linen topper without a heavy blanket. High humidity and stale air reduce cooling. In the cold, try a feather mattress, hide topper and wool or fur blanket. Blankets slow frostbite buildup on the torso and limbs. Keep your head and neck covered separately. Rain reduces insulation and immersion removes thermal protection. Bedding affects recovery through sleep quality. The shared sleep timer and acceleration allowance stay the same.
 - **Changing conditions** — Choose a dim, dry, ventilated spot at a comfortable temperature. Heat, cold, bright light, direct sun, dampness and pollution reduce comfort. Sleep quality has a 30% floor in valid sleep conditions. You can fall asleep in rain. Get out of water before lying down. While asleep, rain and immersion trigger warnings without waking you. Hypothermia, overheating and oxygen loss remain possible.
 - **Sleep feedback** — Bed previews show base comfort, environmental and physical factors, and recovery bonuses. Sleep quality below 50% triggers a warning.
 - **Cooling in summer** — Sleep is most comfortable at a perceived 16–28°C. Ventilation helps dissipate heat. Damp skin cools more effectively in dry air. Place ice within 3 blocks along a clear horizontal or vertical axis from the player to lower local air temperature by up to 5°C in total. A clean bath at 10°C to below 28°C provides up to 3°C of relief in hot conditions, fading by 1.5°C per game hour.

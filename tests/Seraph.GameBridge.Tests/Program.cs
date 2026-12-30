@@ -19,6 +19,13 @@ try
     if (args.Contains("--stone-firepit")) { Assembly.Load("VintagestoryLib"); LegacyFirepitChecks.Run(); return 0; }
     if (args.Contains("--water-immersion")) { WaterImmersionChecks.Run(); return 0; }
     if (args.Contains("--vomit")) { VomitAnimationChecks.Run(gamePath); return 0; }
+    if (args.Contains("--modular-beds")) {
+        Assembly.Load("VintagestoryLib");
+        BedRestChecks.InitializeTranslations();
+        var index = Array.IndexOf(args, "--modular-beds");
+        ModularBedChecks.Run(args[index + 1], args[index + 2]);
+        RuntimeDiagnosticsChecks.Run(mod); return 0;
+    }
     if (args.Contains("--bed-rest")) {
         Assembly.Load("VintagestoryLib");
         BedRestChecks.InitializeTranslations();

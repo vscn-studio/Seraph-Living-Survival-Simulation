@@ -30,6 +30,18 @@ internal static class CalendarSleepChecks
             "Sleep boundaries omitted or duplicated calendar time.");
         Require(split.Consume(8, 8).Count == 0, "Zero elapsed time created a sleep period.");
 
+        var beds = new CalendarSleepTimeline();
+        var linen = new SleepSurface(.92, .3, 1);
+        var fur = new SleepSurface(.92, 1.5, .1, .75);
+        beds.Reset(true, linen);
+        beds.Observe(2, true, fur);
+        beds.Observe(2.5, true, fur);
+        beds.Observe(3, false, fur);
+        var night = beds.Consume(1, 4);
+        Require(night.Count == 3 && night[0].Surface == linen && night[1].Surface == fur
+            && night[2].Surface == new SleepSurface(1) && night.All(p => p.Hours == 1),
+            "Changing insulation at equal comfort or waking lost a sleep boundary.");
+
         var reset = Timeline();
         reset.Reset(false, 1); // pause/resume, time command or respawn
         Require(reset.Consume(0, 8) is [{ Hours: 8, Sleeping: false }], "Reset retained old sleep transitions.");

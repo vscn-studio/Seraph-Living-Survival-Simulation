@@ -34,6 +34,9 @@ internal static class RuntimeDiagnosticsChecks
         Require(misleading[Capability.Alcohol].Owner == CapabilityOwner.Native
             && misleading[Capability.DeathInventory].Owner == CapabilityOwner.Native
             && misleading[Capability.Sleep].Provider == "comfybeds", "Provider matching used display-name substrings.");
+        Require(CapabilityRegistry.Create(new(), [("modularbeds", "Modular Beds")])[Capability.Sleep].Provider == "modularbeds"
+            && CapabilityRegistry.Create(new(), [("modularbeds", "Modular Beds"), ("comfybeds", "Comfy Beds")])[Capability.Sleep].Provider == "comfybeds",
+            "Sleep compatibility provider missing or dependent on load order.");
         Require(!Features(new())["finite-native-care"].Ready, "Missing care bridge reported ready.");
         using (var physiology = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativePhysiologyBridge", true)!, true)!)
         using (var bandages = (IDisposable)Activator.CreateInstance(mod.GetType("Seraph.Server.NativeBandageBridge", true)!, true)!)

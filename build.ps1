@@ -98,6 +98,12 @@ if ($RunTests) {
         Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests\Seraph.GameBridge.Tests\Seraph.GameBridge.Tests.csproj'),
             '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, $feature)
     }
+    $modularBeds = Join-Path $testPack 'Mods/ModularBeds_0.7.0.zip'
+    $attributeLibrary = Join-Path $testPack 'Mods/AttributeRenderingLibrary-v3.2.0.zip'
+    if ((Test-Path -LiteralPath $modularBeds) -and (Test-Path -LiteralPath $attributeLibrary)) {
+        Invoke-Dotnet @('run', '--project', (Join-Path $root 'tests/Seraph.GameBridge.Tests/Seraph.GameBridge.Tests.csproj'),
+            '--configuration', $Configuration, '--no-build', '--no-restore', '--', $VsGamePath, '--modular-beds', $modularBeds, $attributeLibrary)
+    }
     $butchering = @(Get-ChildItem -Path (Join-Path $testPack 'Cache/unpack/Butchering*/Butchering.dll') -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1)
     if ($butchering.Count) {

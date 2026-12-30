@@ -1,6 +1,7 @@
 using System.Reflection;
 using HarmonyLib;
 using Seraph.World;
+using Vintagestory.API.Config;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.MathTools;
@@ -33,7 +34,7 @@ internal sealed class NativeWaterInfoHud : IDisposable
     private readonly FieldInfo? detailField;
     private readonly MethodInfo? composeMethod;
     private readonly MethodInfo? isOpenedMethod;
-    private readonly HashSet<MethodInfo> containerInfoMethods = new();
+    private readonly HashSet<MethodInfo> infoMethods = new();
     private string? lastKey;
     private string? lastTitle;
     private string? lastDetail;
@@ -95,7 +96,19 @@ internal sealed class NativeWaterInfoHud : IDisposable
         api.Event.LevelFinalize += RegisterContainers;
     }
 
-    private void RegisterContainers() => RegisterContainerTypes(api.World.Blocks.OfType<BlockLiquidContainerBase>().Select(b => b.GetType()));
+    private void RegisterContainers()
+    {
+        RegisterContainerTypes(api.World.Blocks.OfType<BlockLiquidContainerBase>().Select(b => b.GetType()));
+        foreach (var type in api.World.Blocks.OfType<BlockBed>().Select(b => b.GetType()).Distinct())
+        {
+            if (type.FullName is not ("ModularBeds.BlockModularBed" or "ModularBeds.BlockDoubleBed")) continue;
+            var method = AccessTools.DeclaredMethod(type, nameof(Block.GetPlacedBlockInfo),
+                [typeof(IWorldAccessor), typeof(BlockPos), typeof(IPlayer)]);
+            if (method is null || !infoMethods.Add(method)) continue;
+            try { harmony.Patch(method, postfix: new HarmonyMethod(typeof(NativeWaterInfoHud), nameof(TopperInfoPostfix))); }
+            catch (Exception ex) { api.Logger.Debug("[vsslssmod] Skipped topper info patch for {0}: {1}", type.FullName, ex.Message); }
+        }
+    }
 
     private void RegisterContainerTypes(IEnumerable<Type> types)
     {
@@ -104,7 +117,7 @@ internal sealed class NativeWaterInfoHud : IDisposable
             var method = AccessTools.Method(type, nameof(Block.GetPlacedBlockInfo),
                 [typeof(IWorldAccessor), typeof(BlockPos), typeof(IPlayer)]);
             if (method is null || method.IsAbstract || method.ContainsGenericParameters || method.GetMethodBody() is null
-                || !containerInfoMethods.Add(method)) continue;
+                || !infoMethods.Add(method)) continue;
             try
             {
                 harmony.Patch(method, postfix: new HarmonyMethod(typeof(NativeWaterInfoHud), nameof(ContainerInfoPostfix)));
@@ -366,18 +379,56 @@ internal sealed class NativeWaterInfoHud : IDisposable
         }
     }
 
-    private static void BedInfoPostfix(BlockBed __instance, IWorldAccessor world, ref string __result)
+    private static bool ManagedBed(Seraph.Network.ServerSnapshot? snapshot) =>
+        snapshot?.BedRest is { SleepAdmission: not (int)SleepAdmission.Vanilla };
+
+    private static void BedInfoPostfix(BlockBed __instance, IWorldAccessor world, BlockPos pos, ref string __result)
     {
-        __result = __result.TrimEnd() + "\n" + BedRecovery(__instance);
+        var snapshot = active?.bedSnapshot();
+        var modular = ModularBedComfort.IsModular(__instance);
+        if (modular && ManagedBed(snapshot))
+        {
+            var efficiency = __instance.Attributes?["sleepEfficiency"].AsFloat(.5f) ?? .5f;
+            var duration = Lang.Get("Lets you sleep for up to {0} hours", Math.Round(efficiency * world.Calendar.HoursPerDay / 2f, 2));
+            if (__result.EndsWith(duration, StringComparison.Ordinal)) __result = __result[..^duration.Length];
+        }
+        var seat = modular ? ModularBedComfort.Seat(__instance, world, pos) : null;
+        var recovery = BedRestText.DescribeSurface(BedRestProperties.Surface(__instance, seat), snapshot);
+        __result = string.IsNullOrWhiteSpace(__result) ? recovery : __result.TrimEnd() + "\n" + recovery;
     }
 
-    private static void BedHeldInfoPostfix(BlockBed __instance, IWorldAccessor world, System.Text.StringBuilder dsc)
+    private static void BedHeldInfoPostfix(BlockBed __instance, ItemSlot inSlot, IWorldAccessor world, System.Text.StringBuilder dsc)
     {
-        TooltipText.AppendItem(dsc, BedRecovery(__instance));
+        var snapshot = active?.bedSnapshot();
+        if (ModularBedComfort.IsModular(__instance) && ManagedBed(snapshot) && inSlot.Itemstack?.Collectible.Attributes is { } attributes)
+        {
+            var hours = attributes["sleepEfficiency"].AsDouble() * world.Calendar.HoursPerDay / 2d;
+            var duration = Lang.Get("Lets you sleep for {0} hours a day", hours.ToString("#.#"));
+            var text = dsc.ToString().TrimEnd();
+            if (text.EndsWith(duration, StringComparison.Ordinal)) dsc.Length = text.Length - duration.Length;
+        }
+        TooltipText.AppendItem(dsc, BedRestText.DescribeSurface(BedRestProperties.Surface(__instance, held: inSlot.Itemstack), snapshot));
     }
 
-    private static string BedRecovery(Block bed)
-        => BedRestText.Describe(bed, active?.bedSnapshot());
+    // Modular Beds 0.7 appends these lines after the native tooltip has returned.
+    // Keep material names and all assembly/removal instructions.
+    private static void TopperInfoPostfix(ref string __result)
+    {
+        if (!ManagedBed(active?.bedSnapshot())) return;
+        __result = StripTopperDuration(__result);
+    }
+
+    private static string StripTopperDuration(string text)
+    {
+        var start = text.IndexOf("\nHide Topper: +", StringComparison.Ordinal);
+        if (start < 0) start = text.IndexOf("\nQuilted Linen Topper: +", StringComparison.Ordinal);
+        if (start < 0) return text;
+        var suffix = text.IndexOf(": +", start, StringComparison.Ordinal);
+        var end = text.IndexOf('\n', suffix);
+        if (end < 0) end = text.Length;
+        return text.AsSpan(suffix, end - suffix).EndsWith(" hours", StringComparison.Ordinal)
+            ? text.Remove(suffix, end - suffix) : text;
+    }
 
     private static void ContainerInfoPostfix(Block __instance, IWorldAccessor world, BlockPos pos, ref string __result)
     {

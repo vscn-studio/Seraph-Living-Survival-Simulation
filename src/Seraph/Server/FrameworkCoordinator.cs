@@ -115,7 +115,7 @@ internal sealed partial class ServerCoordinator
         Trace(session, "wound-cue:" + kind);
     }
 
-    private FrameworkResult AdvanceFramework(Session session, BodyState body, StepInputs inputs, double dt, out int insectBites, FrameworkState? previous = null, double? paidActivityEnergyJ = null)
+    private FrameworkResult AdvanceFramework(Session session, BodyState body, EnvironmentSample boundary, StepInputs inputs, double dt, out int insectBites, FrameworkState? previous = null, double? paidActivityEnergyJ = null)
     {
         insectBites = 0;
         var entity = session.Player.Entity;
@@ -142,9 +142,9 @@ internal sealed partial class ServerCoordinator
         if (settings.Config.EnableClinicalEffects)
             exposed = DiseaseExposure.AdvanceWounds(frameworkKernel, exposed, dt,
                 settings.Config.WoundInfectionHazardPerSecond, ongoingExposure);
-        exposed = ColdExposure.Advance(frameworkKernel, exposed, body, session.Profile, session.Environment!, dt);
+        exposed = ColdExposure.Advance(frameworkKernel, exposed, body, session.Profile, boundary, dt);
         exposed = BloodCirculation.AddWaste(exposed, body, session.Profile, 0);
-        var frame = frameworkKernel.Advance(exposed, body, session.Profile, session.Environment!, context, dt);
+        var frame = frameworkKernel.Advance(exposed, body, session.Profile, boundary, context, dt);
         return !frame.Accepted ? frame : frameworkKernel.ProgressDiseases(frame.State, DiseaseDefinitions, dt, ongoingExposure,
             inputs.IsSleeping && settings.Config.EnableClinicalEffects ? inputs.SleepQuality : 0);
     }

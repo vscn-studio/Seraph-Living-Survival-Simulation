@@ -404,6 +404,10 @@ public sealed class BedRestSnapshot
     [ProtoMember(5)] public int SleepFactors { get; set; }
     [ProtoMember(6)] public int SleepAdmission { get; set; }
     [ProtoMember(7)] public bool ClinicalBenefits { get; set; }
+    [ProtoMember(8)] public double FeelsLikeC { get; set; }
+    [ProtoMember(9)] public double AirExchange { get; set; }
+    [ProtoMember(10)] public double EnvironmentBase { get; set; }
+    [ProtoMember(11)] public double BodyFactor { get; set; }
 }
 
 [ProtoContract]

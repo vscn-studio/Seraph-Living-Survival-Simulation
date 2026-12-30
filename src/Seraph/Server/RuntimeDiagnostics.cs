@@ -103,7 +103,7 @@ internal sealed class RuntimeDiagnostics : IDisposable
             new("smoke-dose-integration", active && config.EnableClinicalEffects, 0, active && config.EnableClinicalEffects && MeasuredSmokeAdapter.AnyReady,
                 "Real Smoke eye-cylinder plume sample gates smoke and gas exposure; absent/failed sample pauses new gas dose; native asphyxia remains external"),
             new("bed-rest-settlement", active, 0, active,
-                "Seraph sleep admission, native bed and ground sleep votes, calendar settlement; Comfy Beds exact-package gameplay acceptance untested")
+                "Seraph sleep admission, native bed and ground sleep votes, Modular Beds comfort and insulation, calendar settlement")
         ];
     }
 
@@ -157,7 +157,7 @@ internal sealed class RuntimeDiagnostics : IDisposable
                 "server-side validation of mild mining slowdown", "smoke and coupled gas exposure use relative Real Smoke units in dimension 0 only; gas species are not exposed by the Real Smoke API",
                 "weathered-world visual inspection and multiplayer interaction have not been tested",
                 "smoke-dose balance and external smoke interactions require gameplay acceptance; soap can clean all open wounds",
-                "Comfy Beds exact-package sleep gameplay acceptance", "full modpack sleep/smoke/riding/OpenGL acceptance" }
+                "Comfy Beds and Modular Beds multiplayer sleep gameplay acceptance", "full modpack sleep/smoke/riding/OpenGL acceptance" }
         }, new JsonSerializerOptions { WriteIndented = true }));
     }
 

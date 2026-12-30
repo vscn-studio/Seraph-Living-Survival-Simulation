@@ -1,4 +1,5 @@
 using Seraph.Core.Framework;
+using Seraph.Core.Simulation;
 using Seraph.Core.State;
 using Seraph.World;
 using Vintagestory.API.Config;
@@ -107,9 +108,12 @@ internal sealed partial class ServerCoordinator
             }
     }
 
-    private static double SleepingSurface(Session s) => s.GroundSleeping
-        ? s.GroundComfort > 0 ? s.GroundComfort : s.GroundSleepSurface
-        : BedRestProperties.Quality((s.Player.Entity.MountedOn as BlockEntityBed)?.Block);
+    private static SleepSurface SleepingSurface(Session s)
+    {
+        if (s.GroundSleeping) return new(s.GroundComfort > 0 ? s.GroundComfort : s.GroundSleepSurface);
+        var seat = s.Player.Entity.MountedOn as BlockEntityBed;
+        return BedRestProperties.Surface(seat?.Block, seat);
+    }
 
     private SleepConditions SleepAt(Session s, FrameworkState frame, BodyState body, bool sleeping = false) =>
         BedRestProperties.Evaluate(s.Environment, s.SleepLight,
@@ -185,7 +189,7 @@ internal sealed partial class ServerCoordinator
                 else entity.TryUnmount(); // ObserveNativeSleep reports the storm on dismount.
                 return;
             }
-            if (status == SleepAdmission.Ready) ReportSleep(s, conditions, surface);
+            if (status == SleepAdmission.Ready) ReportSleep(s, conditions.WithBedding(surface), surface.Quality);
             s.SleepTimeline.Observe(api.World.Calendar.TotalHours, true, surface);
             NotifySleepDanger(s, s.State, s.Framework);
             return;

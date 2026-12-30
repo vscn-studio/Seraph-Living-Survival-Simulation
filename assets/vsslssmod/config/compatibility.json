@@ -1555,6 +1555,27 @@
     "Evidence": "Archive metadata/content description plus Seraph source inspection; gameplay acceptance remains per exact version."
   },
   {
+    "File": "ModularBeds_0.7.0.zip",
+    "ModId": "modularbeds",
+    "Version": "0.7.0",
+    "Name": "Modular Beds",
+    "Description": "Buildable simple, slatted and sturdy beds with material attributes, portable feather and spring mattresses, optional blankets, natural hide and quilted linen toppers, and fur pillows.",
+    "Sha256": "c2a87ca8311319f015b6afaaa02a9c9d9c8a2deaa178129aeed1d656f9eb6ded",
+    "Policy": "native-clock-and-lifecycle-delegated",
+    "Status": "untested",
+    "Scope": "target",
+    "IntegrationDomains": "sleep-time-storage",
+    "SeraphHandling": "Read the occupied lane, fitted topper and cover material. Apply comfort, insulation, evaporation resistance and covered-region cold protection during the recorded sleep interval.",
+    "CapabilityOwner": "Modular Beds owns assembly, item storage and seats. Seraph applies sleep recovery and shared acceleration limits.",
+    "Acceptance": "Check both lanes during multiplayer sleep, bedding changes, interruption, wake and reload. Compare the preview against recovery in cold and hot rooms.",
+    "Dependencies": {
+      "game": "1.22.7",
+      "survival": "1.22.7",
+      "attributerenderinglibrary": "3.2.0"
+    },
+    "Evidence": "Automated checks load both archives and exercise the bed states, native seat and calendar settlement. Full modpack gameplay testing remains open."
+  },
+  {
     "File": "Mount Logout Guard-1.0.0.zip",
     "ModId": "mountlogoutguard",
     "Version": "1.0.0",

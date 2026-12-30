@@ -33,7 +33,7 @@ public sealed class CapabilityRegistry
             reason: "one bounded nonpersistent physiological source; mounted movement excluded; other stat sources retained");
         Add(Capability.Manipulation, Find("combatoverhaul", "combat overhaul", "combatrealism"), config.EnableInjuryActionEffects,
             "injury capability at native mining/melee/bow execution; conservative delegation to combat overhauls");
-        Add(Capability.Sleep, Find("comfybeds", "comfybed"), reason: "native bed mounting and multiplayer eligibility retained; Seraph calendar adapter coordinates pressure recovery and sleep acceleration");
+        Add(Capability.Sleep, Find("comfybeds", "comfybed") ?? Find("modularbeds"), reason: "Native beds retain mounting and multiplayer eligibility. Seraph applies bedding to sleep quality and heat exchange during calendar settlement.");
         Add(Capability.SmokeExposure, Find("realsmoke"), reason: "external smoke simulation retained; verified Real Smoke relative concentration may feed SLSS acute real-time dose; external asphyxia retained");
         Add(Capability.OxygenDamage, Find("realsmoke"), reason: "native/external suffocation only; oxygen ratio is not SpO2");
         Add(Capability.BleedingDamage, own: config.EnableClinicalEffects, reason: "player wound-volume ledger with native bandages; BloodTrail particles are optional; external player loss hooks are suppressed only while Seraph owns bleeding, animals retain external behavior");
