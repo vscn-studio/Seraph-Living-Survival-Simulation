@@ -24,8 +24,8 @@ public sealed record ModelOptions
     // All excretory fluid is accounted for with feces in the gameplay abstraction.
     public double FecalWaterLossLPerSecond { get; init; } = 1.7e-5;
     public double MinimumFecalWaterLossLPerSecond { get; init; } = 3e-6;
-    // About 0.75 L per game hour at the configured heat-error ceiling.
-    public double MaximumSweatLPerSecond { get; init; } = 0.00020833333333333334;
+    // Peak secretion on dry skin with adequate water (1.2 L per game hour).
+    public double MaximumSweatLPerSecond { get; init; } = 1.2 / 3600;
     public double MaximumShiveringPowerW { get; init; } = 300;
     public double ExternalWorkFraction { get; init; } = 0.20;
 

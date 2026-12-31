@@ -11,6 +11,7 @@ public sealed class SimulationKernel
 {
     private const double LatentHeatJPerKg = 2.4e6;
     private const double StefanBoltzmann = 5.670374419e-8;
+    private const double StillAirConvection = 4;
     // BP settles food while asleep at one quarter of the awake rate.
     private const double SleepDigestionEfficiency = .25;
     private readonly BodyProfile profile;
@@ -29,13 +30,17 @@ public sealed class SimulationKernel
 
     public string? ValidateState(BodyState state) => state.Validate(profile);
 
+    // Natural and forced convection share a boundary layer. Combine their coefficients
+    // in quadrature so a light breeze does not add a second full convection term.
+    private static double AirTransferCoefficient(double speedMps, double stillAir)
+        => Math.Sqrt(stillAir * stillAir + 8 * 8 * speedMps);
+
     /// <summary>Read-only heat-boundary estimate, using the same solver as settlement.</summary>
     public double? DryHeatPowerW(double skinC, EnvironmentSample environment)
     {
         if (!double.IsFinite(skinC) || skinC is < -80 or > 100 || environment is null || environment.Validate() is not null)
             return null;
-        var hc = 4 + 8 * Math.Sqrt(environment.WindSpeedMps);
-        return TryDryHeat(skinC, environment, hc, out var watts) ? watts : null;
+        return TryDryHeat(skinC, environment, out var watts) ? watts : null;
     }
 
     /// <summary>Bounded equivalent temperature for display, based on dry and contact heat exchange.</summary>
@@ -48,7 +53,7 @@ public sealed class SimulationKernel
         var target = dry.Value + environment.ContactConductanceWPerK * (skin - environment.ContactTemperatureC);
         // DryHeatPowerW validated the sample. Only the two temperatures vary
         // during the search, both within the validated range [-80, 100].
-        double? At(double temperature) => TryDryHeat(skin, environment.ClothingInsulationClo, 4,
+        double? At(double temperature) => TryDryHeat(skin, environment.ClothingInsulationClo, StillAirConvection,
             temperature, temperature, 0, 0, out var watts) ? watts : null;
         var hottestBoundary = Math.Max(environment.AirTemperatureC, environment.RadiantTemperatureC);
         if (environment.ContactConductanceWPerK > 0)
@@ -201,9 +206,9 @@ public sealed class SimulationKernel
             plasmaWater += Math.Clamp(requestedFlow * dt, -plasmaWater, nonVascularWater);
         }
 
-        var coreError = old.CoreTemperatureC - (profile.ReferenceCoreTemperatureC + inputs.FeverTemperatureRiseC);
-        var hotError = ThermalAdaptation.HotDemand(old, profile, inputs.FeverTemperatureRiseC);
-        var coldError = ThermalAdaptation.ColdDemand(old, profile, inputs.FeverTemperatureRiseC);
+        var (coreError, skinDrive, demand) = ThermalAdaptation.Response(old, profile, inputs.FeverTemperatureRiseC);
+        var hotError = Math.Max(0, demand);
+        var coldError = Math.Max(0, -demand);
         var hydrationFactor = Hydration.PerformanceFactor(Hydration.Stage(ReserveDisplay.HydrationCapacityG
             + (bodyWater - profile.ReferenceBodyWaterL) * 1000));
         var requestedShiveringPower = Math.Min(options.MaximumShiveringPowerW, 150 * coldError) * inputs.EnergyDemandMultiplier;
@@ -246,8 +251,7 @@ public sealed class SimulationKernel
         ledger.UnmetMetabolicEnergyJ += Math.Max(0, requestedPower * dt - actualEnergyJ);
         ledger.ResourceLimited |= actualEnergyJ + 1e-9 < requestedEnergyKJ * 1000;
 
-        var hc = 4 + 8 * Math.Sqrt(environment.WindSpeedMps);
-        if (!TryDryHeat(old.SkinTemperatureC, environment, hc, out var dryHeatW)) return null;
+        if (!TryDryHeat(old.SkinTemperatureC, environment, out var dryHeatW)) return null;
         var vaporAir = environment.RelativeHumidity * SaturationPressurePa(environment.AirTemperatureC);
         ledger.VaporPressureOutsideFitDomain |= OutsideVaporFitDomain(environment.AirTemperatureC)
             || OutsideVaporFitDomain(old.SkinTemperatureC);
@@ -265,8 +269,12 @@ public sealed class SimulationKernel
             respiratoryWaterRequested = ventilationM3PerSecond * Math.Max(0, exhaleVaporDensity - ambientVaporDensity) * dt;
             ledger.VaporPressureOutsideFitDomain |= OutsideVaporFitDomain(exhaleTemperatureC);
         }
+        // Use retained water (75 g/m² for full wetting) to model the gradual
+        // suppression of peak secretion on wet skin. Humidity alone cannot wet skin.
+        var wetness = Math.Clamp(old.SkinFilmWaterKg / (profile.SurfaceAreaM2 * .075), 0, 1);
+        var sweatLimit = options.MaximumSweatLPerSecond * (1 - .35 * wetness);
         var sweatRequested = options.EnableSweating
-            ? Math.Min(options.MaximumSweatLPerSecond, 1e-4 * hotError * (1 + .15 * inputs.HeatAdaptation)) * hydrationFactor * dt : 0;
+            ? Math.Min(sweatLimit, 1e-4 * hotError * (1 + .15 * inputs.HeatAdaptation)) * hydrationFactor * dt : 0;
         var insensibleRequested = options.EnableInsensibleWaterLoss ? options.InsensibleWaterLossLPerSecond * dt : 0;
         var fecalWaterRequested = options.EnableFecalWaterLoss
             ? Math.Max(options.MinimumFecalWaterLossLPerSecond, options.FecalWaterLossLPerSecond * hydrationFactor) * dt : 0;
@@ -315,8 +323,13 @@ public sealed class SimulationKernel
         var evaporated = 0.0;
         if (options.EnableEvaporation)
         {
-            var airResistance = 1 / (0.0165 * hc);
-            var totalEvaporativeResistance = airResistance + environment.ClothingEvaporativeResistanceM2PaPerW;
+            // Use a wet-surface baseline of 6 W/(m² K) for the Lewis relation. Body
+            // motion contributes up to 1 m/s of air renewal, with diminishing benefit in wind.
+            var motion = Math.Clamp(Math.Min(inputs.ActivityPowerW, actualActivityPower) / 400, 0, 1);
+            var vaporTransfer = AirTransferCoefficient(environment.WindSpeedMps + motion, 6);
+            var airResistance = 1 / (0.0165 * vaporTransfer);
+            var totalEvaporativeResistance = airResistance
+                + environment.ClothingEvaporativeResistanceM2PaPerW * (1 - .5 * motion);
             var maximumEvaporationW = profile.SurfaceAreaM2 * (1 - environment.WaterImmersionFraction)
                 * Math.Max(0, SaturationPressurePa(old.SkinTemperatureC) - vaporAir) / totalEvaporativeResistance;
             evaporated = Math.Min(film, maximumEvaporationW * dt / LatentHeatJPerKg);
@@ -327,10 +340,10 @@ public sealed class SimulationKernel
         ledger.EvaporatedWaterKg += evaporated;
 
         var bloodVolumeAfterLoss = plasmaWater / profile.PlasmaWaterFraction + rbc;
-        var skinError = old.SkinTemperatureC - profile.ReferenceSkinTemperatureC;
-        // Peripheral cold must not trap heat in an already overheated core.
-        var skinVascularDrive = skinError < 0 ? skinError * ThermalAdaptation.ColdSkinWeight(coreError) : skinError;
-        var neutralConductance = Math.Clamp(15 + 20 * coreError + 1.5 * skinVascularDrive, 5, 50);
+        // At a 4 K gradient, working muscles can require about 500 W of heat transport.
+        // Recruit additional skin blood flow once the core is clearly above its target.
+        var vasodilation = 50 * Math.Max(0, coreError - .5);
+        var neutralConductance = Math.Clamp(15 + 20 * coreError + 1.5 * skinDrive + vasodilation, 5, 125);
         // Scale continuously with circulating blood. The former 2*ratio-1
         // disabled all active core/skin transfer below half the reference blood.
         var perfusion = Math.Clamp(bloodVolumeAfterLoss / profile.ReferenceBloodVolumeL, 0, 1);
@@ -399,8 +412,9 @@ public sealed class SimulationKernel
         };
     }
 
-    private bool TryDryHeat(double skinC, EnvironmentSample environment, double hc, out double dryHeatW)
-        => TryDryHeat(skinC, environment.ClothingInsulationClo, hc, environment.AirTemperatureC,
+    private bool TryDryHeat(double skinC, EnvironmentSample environment, out double dryHeatW)
+        => TryDryHeat(skinC, environment.ClothingInsulationClo,
+            AirTransferCoefficient(environment.WindSpeedMps, StillAirConvection), environment.AirTemperatureC,
             environment.RadiantTemperatureC, environment.AbsorbedSolarPowerW, environment.WaterImmersionFraction, out dryHeatW);
 
     private bool TryDryHeat(double skinC, double clothingClo, double hc, double airC, double radiantC,

@@ -10,19 +10,24 @@ internal static class WarmWeatherChecks
     {
         var profile = BodyProfile.Default;
         var kernel = new SimulationKernel(profile);
+        var config = new SeraphServerConfig();
         var sunny = new EnvironmentSample { AirTemperatureC = 27, RadiantTemperatureC = 27,
             ClothingInsulationClo = 0, ClothingEvaporativeResistanceM2PaPerW = 1,
-            RelativeHumidity = .65, AbsorbedSolarPowerW = new SeraphServerConfig().SolarPowerWAtFullExposure };
+            RelativeHumidity = .65, AbsorbedSolarPowerW = config.SolarPowerWAtFullExposure };
         var frame = new FrameworkState();
 
-        (BodyState Body, double Peak, bool HeatStress) Simulate(BodyState body, EnvironmentSample environment, double power)
+        (BodyState Body, double Peak, bool HeatStress) Simulate(BodyState body, EnvironmentSample environment,
+            double power, int hours = 4)
         {
             var peak = body.CoreTemperatureC;
             var stressed = false;
-            for (var t = 0; t < 4 * 3600; t += 8)
+            for (var t = 0; t < hours * 3600; t += 8)
             {
                 var step = kernel.Advance(body, environment, new() { ActivityPowerW = power }, 8);
                 if (!step.Accepted) throw new Exception(step.Error);
+                if (Math.Abs(step.Diagnostics.HeatBalanceResidualJ) > 1e-6
+                    || Math.Abs(step.Diagnostics.TotalWaterBalanceResidualL) > 1e-9)
+                    throw new Exception("Warm-weather heat or water balance failed.");
                 body = step.State;
                 peak = Math.Max(peak, body.CoreTemperatureC);
                 stressed |= ClinicalEffects.HeatStress(frame, body, profile);
@@ -38,6 +43,17 @@ internal static class WarmWeatherChecks
         Console.WriteLine($"Four game hours at 27 C in full sun: idle peak {idle.Peak:F2} C, {idleLoss:F2} L lost; walking peak {walk.Peak:F2} C, {walkLoss:F2} L lost.");
         if (idle.HeatStress || walk.HeatStress || idle.Peak > 38 || walk.Peak > 38.5 || idleLoss > 1 || walkLoss > 2)
             throw new Exception("Ordinary warm-weather activity caused excessive heating or water loss.");
+        var dressed = sunny with { ClothingInsulationClo = .6, ClothingEvaporativeResistanceM2PaPerW = 15 };
+        var dressedWalk = Simulate(initial, dressed, Exertion.MovementPowerW(ExertionKind.Walking));
+        var jog = Simulate(initial, dressed, Exertion.MovementPowerW(ExertionKind.Jogging), 1);
+        var mining = Simulate(initial, EnvironmentSample.Neutral, Exertion.PowerW(ExertionKind.Mining), 1);
+        var lowWaterWalk = Simulate(initial with { BodyWaterL = profile.ReferenceBodyWaterL - 7.3 },
+            EnvironmentSample.Neutral, Exertion.MovementPowerW(ExertionKind.Walking), 1);
+        Console.WriteLine($"0.6 clo, still air: 27 C full sun walking (4 h) {dressedWalk.Peak:F2} C, jogging (1 h) {jog.Peak:F2} C; "
+            + $"20 C mining (1 h) {mining.Peak:F2} C, low-water walk (1 h) {lowWaterWalk.Peak:F2} C.");
+        if (dressedWalk.Peak > 38.5 || initial.BodyWaterL - dressedWalk.Body.BodyWaterL > 2
+            || jog.Peak > 39 || mining.Peak > 39 || lowWaterWalk.HeatStress)
+            throw new Exception("Clothed exercise in mild weather caused excessive heating, water loss or a spurious warning.");
         var recovered = Simulate(initial with { CoreTemperatureC = 39.8, SkinTemperatureC = 37,
             BodyWaterL = profile.ReferenceBodyWaterL - 7.3 }, sunny with { AbsorbedSolarPowerW = 0 }, 0);
         if (ClinicalEffects.HeatStress(frame, recovered.Body, profile))
@@ -45,6 +61,33 @@ internal static class WarmWeatherChecks
         var hot = Simulate(initial, sunny with { AirTemperatureC = 40, RadiantTemperatureC = 40,
             RelativeHumidity = .90 }, Exertion.PowerW(ExertionKind.Mining));
         if (!hot.HeatStress) throw new Exception("Humid heat and sustained heavy work lost their heat risk.");
+
+        // Full midday exposure wearing only a standard hat. The old wind response and
+        // sweat ceiling pushed walking over the danger threshold even in a light breeze.
+        var hat = new EnvironmentSample { AirTemperatureC = 50, RadiantTemperatureC = 50,
+            AbsorbedSolarPowerW = config.SolarPowerWAtFullExposure * (1 - config.HeadgearDefaultShadeFraction),
+            ClothingInsulationClo = .1, ClothingEvaporativeResistanceM2PaPerW = 2.5,
+            RelativeHumidity = HumidityModel.RelativeHumidity(.5, 0, 20, 50) };
+        var walking = Exertion.MovementPowerW(ExertionKind.Walking);
+        var calm = Simulate(initial, hat, walking);
+        foreach (var speed in new[] { .1, .5, 1d })
+        {
+            var breeze = Simulate(initial, hat with { WindSpeedMps = speed }, walking);
+            if (breeze.HeatStress || breeze.Peak > calm.Peak + .5 || initial.BodyWaterL - breeze.Body.BodyWaterL > 4)
+                throw new Exception($"Excessive hot-wind load at {speed} m/s: {breeze.Peak:F2} C.");
+        }
+        var humidHat = hat with { RelativeHumidity = .30 };
+        var resting = Simulate(initial, humidHat, 0);
+        var active = Simulate(initial, humidHat, walking);
+        if (resting.HeatStress || active.HeatStress || resting.Peak >= active.Peak || active.Peak <= calm.Peak)
+            throw new Exception("Humidity or movement reversed the resting and walking heat loads.");
+        var muggy = Simulate(initial, hat with { RelativeHumidity = .40 }, walking, 2);
+        var thirsty = Simulate(initial with { BodyWaterL = profile.ReferenceBodyWaterL - 7.3 },
+            hat with { WindSpeedMps = 1 }, walking, 1);
+        if (!muggy.HeatStress || !thirsty.HeatStress)
+            throw new Exception("Severe humidity or dehydration lost its heat risk.");
+        Console.WriteLine($"50 C with hat: dry walking {calm.Peak:F2} C, 30% RH standing {resting.Peak:F2} C, walking {active.Peak:F2} C.");
+
         var hotDayHumidity = HumidityModel.RelativeHumidity(.5, 0, 20, 54.3);
         var hotDryDay = Simulate(initial, sunny with { AirTemperatureC = 54.3, RadiantTemperatureC = 54.3,
             RelativeHumidity = hotDayHumidity, ClothingInsulationClo = .6,

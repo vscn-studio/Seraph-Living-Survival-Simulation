@@ -143,6 +143,9 @@ internal static class GroundDrinkChecks
         Require(((TextCommandResult)Call("CommitWater", session, Source(80), .25d)!).Status == EnumCommandStatus.Success
             && Get<FrameworkState>("Framework").Complaints.Any(c => c.Id == "hot-stomach") && remaining == .75,
             "Hot drink was blocked or failed to create committed stomach injury.");
+        var hot = Get<FrameworkState>("Framework");
+        Require(hot.Vitals.Integrity.SequenceEqual(prior.Vitals.Integrity) && Treatments.Pain(hot) > 0,
+            "Committed hot drink changed regional HP or failed to cause stomach pain.");
         milliseconds += 5000;
         Require(((TextCommandResult)Call("CommitWater", session, Source(-20), .25d)!).Status == EnumCommandStatus.Success,
             "The new -20 C drinking boundary was rejected.");

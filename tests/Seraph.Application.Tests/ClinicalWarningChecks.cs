@@ -61,8 +61,8 @@ internal static class ClinicalWarningChecks
         Require(ClinicalWarningPolicy.Evaluate(disease, body, p).All(w => w.Key != "malaria"));
         disease = disease with { Diseases = [disease.Diseases[0] with { Phase = DiseasePhase.Symptomatic }] };
         Require(ClinicalWarningPolicy.Evaluate(disease, body, p).Any(w => w.Key == "malaria"));
-        foreach (var (reserve, temp, expected) in new[] { (8000d, 38d, false), (800d, 38d, false),
-            (799d, 37.5, true), (799d, 37.499, false), (8000d, 39.5, true) })
+        foreach (var (reserve, temp, expected) in new[] { (8000d, 39d, false), (800d, 38.5, false),
+            (799d, 37.5, false), (799d, 38.499, false), (799d, 38.5, true), (8000d, 39.5, true) })
         {
             var warm = body with { BodyWaterL = p.ReferenceBodyWaterL - (8000 - reserve) / 1000, CoreTemperatureC = temp };
             Require(ClinicalWarningPolicy.Evaluate(f, warm, p).Any(w => w.Key == "heat-illness") == expected);

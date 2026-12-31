@@ -56,8 +56,8 @@ internal static class CharacterMetricChecks
                 "Bowel warning conflated the 10% manual minimum with the 80% warning, or omitted the load detail.");
         }
         Set("Interactions", new InteractionState());
-        foreach (var (reserve, temp, expected) in new[] { (8000d, 38d, false), (800d, 38d, false),
-            (799d, 37.5, true), (799d, 37.499, false), (8000d, 39.5, true) })
+        foreach (var (reserve, temp, expected) in new[] { (8000d, 39d, false), (800d, 38.5, false),
+            (799d, 37.5, false), (799d, 38.499, false), (799d, 38.5, true), (8000d, 39.5, true) })
         {
             var warm = body with { BodyWaterL = BodyProfile.Default.ReferenceBodyWaterL - (8000 - reserve) / 1000,
                 CoreTemperatureC = temp };

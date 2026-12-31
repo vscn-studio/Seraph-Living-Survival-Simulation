@@ -30,7 +30,6 @@ public static class DrinkingTemperature
             if (!injured) return state;
         }
         var severity = Math.Clamp((hot ? (temperatureC - 60) / 40 : (coldResistanceC - temperatureC) / 30) * litres / .25, .05, .8);
-        if (!state.Downed.Active) state = state with { Vitals = state.Vitals.Change(-severity * (hot ? 3 : 1)) };
         var id = hot ? "hot-stomach" : "cold-stomach";
         return Treatments.Complain(state, id, "drinking-water", now, hot ? 12 * 3600 : 4 * 3600,
             Math.Max(severity, Treatments.ComplaintSeverity(state, id)));

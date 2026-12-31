@@ -15,8 +15,10 @@ public static class ClinicalEffects
         // subtracting a large body-water baseline cannot round the exact boundary below 800.
         var lowWater = body.BodyWaterL < profile.ReferenceBodyWaterL
             - (ReserveDisplay.HydrationCapacityG - 800) / 1000;
+        // Allow ordinary exertional warming even with a low reserve. Fever shifts only
+        // the early warning, never the absolute danger threshold.
         return body.CoreTemperatureC >= 39.5
-            || lowWater && body.CoreTemperatureC >= 37.5 + DiseaseSyndromes.FeverSetpointC(state) - 37;
+            || lowWater && body.CoreTemperatureC >= DiseaseSyndromes.FeverSetpointC(state) + 1.5;
     }
 
     public static ClinicalEffect[] Evaluate(FrameworkState state, BodyState body, BodyProfile profile)

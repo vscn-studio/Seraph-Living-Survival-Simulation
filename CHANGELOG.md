@@ -1,6 +1,22 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.44 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.45 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.45 — 2026-12-31
+
+**中文**
+
+- 修复过冷或过热的饮水使全身六个部位同时受损的问题。水温造成的损伤只限胃部，伴随疼痛和消化减慢。
+- 修正走路、跑步和劳动时汗液蒸发不足、核心向皮肤传热过慢的问题。寒战和出汗现在共用同一套温度判断，避免同时触发。
+- 减轻高温下微风带来的过度升温，改善静止和走动时的蒸发散热。出汗上限从每游戏小时 0.75 L 提高至 1.2 L，缺水和皮肤积汗会降低上限。
+- 可用水低于 800 mL 时，热应激预警从 37.5°C 调到 38.5°C。发热会提高这条预警线，核心体温达到 39.5°C 时一律警告。
+
+**English**
+
+- Fixed damage to all six body regions from drinking very hot or cold water. Temperature injuries from drinking affect only the stomach, causing pain and slowing digestion.
+- Improved sweat evaporation during movement and work, and increased heat transfer to the skin as the core warms. Shivering and sweating now use a shared temperature signal to prevent simultaneous activation.
+- Reduced excessive heating in light, hot winds and balanced evaporative cooling at rest and during movement. Raised peak sweat output from 0.75 to 1.2 L per game hour. Dehydration and sweat buildup lower the limit.
+- Raised the early heat warning from 37.5°C to 38.5°C when available water falls below 800 mL. Fever raises this threshold. A core temperature of 39.5°C always triggers a warning.
 
 ## 1.0.44 — 2026-12-31
 

@@ -17,16 +17,24 @@ internal static class WaterTemperatureChecks
         var coldHits = 0;
         for (int i = 0; i < 2000; i++)
         {
-            var cold = DrinkingTemperature.Drink(FrameworkState.Create("cold-drink-" + i), -20, -5, .25, 0);
-            if (cold.Complaints.Any(c => c.Id == "cold-stomach")) coldHits++;
+            var before = FrameworkState.Create("cold-drink-" + i);
+            var cold = DrinkingTemperature.Drink(before, -20, -5, .25, 0);
+            if (!cold.Complaints.Any(c => c.Id == "cold-stomach")) continue;
+            coldHits++;
+            Check(cold.Vitals.Integrity.SequenceEqual(before.Vitals.Integrity) && cold.Wounds.Length == 0
+                && Treatments.Pain(cold) > 0, "Cold drinking should only injure the stomach and cause pain.");
         }
         Check(coldHits is > 30 and < 130, "Cold water risk is not low and probabilistic.");
         var hot = DrinkingTemperature.Drink(original, 80, -5, .25, 0);
-        Check(hot.Vitals.Health < original.Vitals.Health && hot.Wounds.Length == 0
+        Check(hot.Vitals.Integrity.SequenceEqual(original.Vitals.Integrity) && hot.Wounds.Length == 0
             && DrinkingTemperature.StomachInjury(hot) > 0 && Treatments.Pain(hot) > 0
             && BodyFunctionResolver.Digestion(hot, BodyState.Create()) < 1, "Hot drinking did not injure the stomach or fabricated a skin wound.");
         var kernel = new FrameworkKernel();
         var scald = WaterScalding.Advance(kernel, original, 0, 80, .2, 8);
+        var repeated = DrinkingTemperature.Drink(DrinkingTemperature.Drink(scald, 80, -5, .25, 0), 100, -5, .25, 5);
+        Check(repeated.Vitals.Integrity.SequenceEqual(scald.Vitals.Integrity) && repeated.Wounds.SequenceEqual(scald.Wounds)
+            && DrinkingTemperature.StomachInjury(repeated) > DrinkingTemperature.StomachInjury(hot),
+            "Repeated hot drinks changed existing burns or failed to update the stomach injury.");
         Check(scald.Wounds.Length == 2 && scald.Wounds.All(w => w.Kind == WoundKind.Burn && w.Region.EndsWith("leg") && w.ResidualHeat > 0)
             && scald.Validate() is null, "Shallow hot water did not confine burns to the immersed legs.");
         var restored = JsonSerializer.Deserialize<FrameworkState>(JsonSerializer.Serialize(scald))!;

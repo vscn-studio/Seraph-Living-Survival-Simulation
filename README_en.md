@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.44** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.45** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
@@ -10,7 +10,7 @@ Build with the adjacent Immersive Maps API project or set MapsApiProject or Maps
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.44.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.44.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.45.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.45.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -48,7 +48,7 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Body fat and activity** Each kg of fat above 30 kg lowers the movement cap by 2 percentage points, down to 60%. Walking, running, climbing and working take more energy as the load rises. Fat covers the extra cost.
 - **Hydration and water quality** Boil fresh water early on and use a linen-lined diversion pot for wash water. A filter directly above an open bucket or barrel treats 160 L per set of media. A hand pump can supply either pot. Dropped buckets and hand-filled vessels both retain local water quality. Clean fresh water from a three-layer filter qualifies for disinfection at 85°C when the vessel tooltip shows that target. Boil other fresh water and distil salty water.
 - **Fitness and rest** — Stamina, work fatigue, muscle training, sleep, nutritional benefits, and fatigue recovery. Adrenaline gradually restores stamina at 1–10% per second, up to 100%. The yellow reserve is spent first and fades within 10 seconds after adrenaline ends.
-- **Temperature and environment** — Sun exposure and shade, clothing, wind and rain, heat exchange in water, hypothermia, and frostbite. Frostbite risk accumulates on exposed body parts only when the ambient temperature is below 0°C. Core-temperature tooltips show recent heat production and environmental conditions.
+- **Temperature and environment** Wind and movement help sweat evaporate. Thick clothing and high humidity slow cooling. When the air is hotter than your skin, wind also brings in heat. Sweat output can reach 1.2 L per game hour with dry skin and adequate hydration. Sweat buildup and dehydration lower the limit. Heat warnings start at a core temperature of 39.5°C. With less than 800 mL of available water, the warning starts at 38.5°C. Fever raises this early threshold up to 39.5°C. Hover over core temperature to see recent heat sources and environmental conditions. Frostbite risk accumulates on exposed body parts only below 0°C ambient temperature.
 - **Injuries and first aid** — Wounds, bleeding, bandages, pressure to stop bleeding, immunity, and disease. In combat, ordinary clothing can absorb up to 10% of remaining physical damage based on coverage and condition. Successful dodges notify both players.
 - **Tracking and bait** — Carriers leave a trace every ten seconds. Wind speed, direction, barriers, mass, quantity, decay and temperature affect reach. Packs share targets and search after losing scent. Curious animals sniff carriers from a distance and wait for people to move away from food. Wild pigs generally avoid people. They can defend nearby piglets or respond when hurt or cornered. A defending pig may strike again if you stay close. Back away to let the herd disengage. Animals compete for loose meat. Armed Primitive Survival snares and deadfalls with meat show trap labels. BloodTrail bleeding and Downed decals add blood scent. Cleaning a decal clears its scent.
 - **Feeding and rescue** — Wild sheep, gazelles, piglets and pandas avoid carcasses and fires. Wolf and hyena pups stay out of pack hunts. When a pack has a den and pups, its leader can carry small carcasses back in its jaws and drag heavier ones along the ground. If a steep ledge or obstacle blocks the way, the wolf releases the carcass and waits before trying again. Pups must reach the carcass and eat a portion to gain satiety. Full or tired wolves, bears and hyenas are less likely to give chase but may still pounce on nearby prey. A predator reaching carrion first consumes one real raw-meat portion nearby when available. Appetite returns over time. Animals eat one portion at a time and larger animals need more portions. With Downed, one nearby adult predator may approach a fallen player, sniff, growl and watch briefly. A nearby rescuer or moving the player interrupts the inspection. Inspection deals no damage and takes no items. With Dead installed, scavengers can feed on a fallen player's body in stages. The last bite leaves skeletal remains and drops the player's belongings nearby.
@@ -62,7 +62,7 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Status interface** — Press C and hover over a reading to see highlighted values, causes and practical guidance. Hover over Mobility to see which condition limits speed, how glycogen and other factors affect it, and which bonuses other mods provide. Scroll through illnesses and wounds in Immunity. Hover over an illness or symptom to trace its source. Food poisoning lists the infections involved and the food or water linked to each one. The English and Chinese in-game handbook covers gameplay tutorials, the food chain and all panel metrics.
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.
 
-The standard temperature range for drinking and bathing is -20 to 50°C. Cold drinks may cause stomach injury, water above 60°C causes heat injury, and burns should be cooled promptly with water between -5 and 26°C.
+The standard temperature range for drinking and bathing is -20 to 50°C. Very cold drinks may injure the stomach, and drinking water above 60°C scalds it. These injuries affect only the stomach, causing pain and slowing digestion. Cool skin burns from hot water promptly with water between -5 and 26°C.
 
 ## Wildlife and the food chain
 

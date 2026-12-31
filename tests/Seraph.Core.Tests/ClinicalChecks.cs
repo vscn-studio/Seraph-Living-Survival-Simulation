@@ -221,24 +221,24 @@ internal static class ClinicalChecks
     {
         var state = FrameworkState.Create("heat-stress");
         foreach (var reserve in new[] { 0d, 799d, 800d, 801d, 8000d })
-        foreach (var temperature in new[] { 37.499, 37.5, 38d, 39.499, 39.5 })
+        foreach (var temperature in new[] { 37.5, 38d, 38.499, 38.5, 39.499, 39.5 })
         {
             var body = Body with { BodyWaterL = Profile.ReferenceBodyWaterL - (8000 - reserve) / 1000,
                 CoreTemperatureC = temperature };
-            var expected = temperature >= 39.5 || reserve < 800 && temperature >= 37.5;
+            var expected = temperature >= 39.5 || reserve < 800 && temperature >= 38.5;
             Require(ClinicalEffects.HeatStress(state, body, Profile) == expected,
                 $"Heat stress disagrees at {reserve} mL, {temperature} C.");
             Require(ClinicalEffects.Evaluate(state, body, Profile).Any(e => e.Id == "heat-illness") == expected);
         }
-        var fever = state with { Diseases = [new() { Pathogen = "qfever", Phase = DiseasePhase.Symptomatic, Burden = .5 }] };
-        var threshold = 37.5 + DiseaseSyndromes.FeverSetpointC(fever) - 37;
+        var fever = state with { Diseases = [new() { Pathogen = "qfever", Phase = DiseasePhase.Symptomatic, Burden = .25 }] };
+        const double threshold = 39; // 38.5 C plus 0.5 C fever rise.
         var hotDry = Body with { BodyWaterL = Profile.ReferenceBodyWaterL - 7.3, CoreTemperatureC = threshold - .001 };
         Require(!ClinicalEffects.HeatStress(fever, hotDry, Profile));
         Require(ClinicalEffects.HeatStress(fever, hotDry with { CoreTemperatureC = threshold }, Profile));
         Require(ClinicalEffects.HeatStress(fever, Body with { CoreTemperatureC = 39.5 }, Profile));
         Require(!ClinicalEffects.HeatStress(state, hotDry with { BodyWaterL = Profile.ReferenceBodyWaterL }, Profile),
             "Hydration failed to clear an ordinary heat warning.");
-        Require(!ClinicalEffects.HeatStress(state, hotDry with { CoreTemperatureC = 37.49 }, Profile));
+        Require(!ClinicalEffects.HeatStress(state, hotDry with { CoreTemperatureC = 38.49 }, Profile));
         Near(0, ClinicalEffects.DamagePerSecond(state, Body with { CoreTemperatureC = 39.5 }, Profile, true));
         Near(.03, ClinicalEffects.DamagePerSecond(state, Body with { CoreTemperatureC = 41 }, Profile, true));
     }
