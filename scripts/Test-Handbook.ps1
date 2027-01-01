@@ -26,15 +26,31 @@ foreach ($locale in @('en', 'zh-cn')) {
         # The authored subset is XML-compatible and supported by native VTML.
         $xml = [xml]('<root>' + $body.Replace('<br>', '<br/>') + '</root>')
         foreach ($node in $xml.SelectNodes('//*')) {
-            if ($node.Name -notin @('root', 'strong', 'br', 'a')) { throw "Unsupported handbook markup: $($node.Name)" }
+            if ($node.Name -notin @('root', 'strong', 'br', 'a', 'itemstack')) { throw "Unsupported handbook markup: $($node.Name)" }
         }
         $links = @($xml.SelectNodes('//a') | ForEach-Object {
             $href = $_.GetAttribute('href')
             if (-not $href.StartsWith('handbook://')) { throw "Invalid handbook URL: $href" }
             $href.Substring('handbook://'.Length)
         })
+        foreach ($icon in $xml.SelectNodes('//itemstack')) {
+            $kind = $icon.GetAttribute('type')
+            if ($kind -cnotin @('item', 'block')) { throw "Unsupported handbook icon type: $kind" }
+            if ($kind -ceq 'block' -and $icon.InnerText -cmatch '^vsslssmod:timberline-([a-z]+)-north$') {
+                $machines = Get-Content -LiteralPath (Join-Path $workspace 'assets/vsslssmod/blocktypes/timberline.json') -Raw | ConvertFrom-Json
+                if ($Matches[1] -cnotin $machines.variantgroups[0].states) { throw "Unknown timber machine: $($icon.InnerText)" }
+                continue
+            }
+            $links += "$kind-$($icon.InnerText)"
+        }
         foreach ($link in $links) {
             if ($link -cin $codes -or $link -cin $externalPages) { continue }
+            if ($link -cmatch '^(block|item)-vsslssmod:(timberframe|timberpart)-([a-z]+)$') {
+                $asset = Join-Path $workspace "assets/vsslssmod/$($Matches[1])types/$($Matches[2]).json"
+                $definition = Get-Content -LiteralPath $asset -Raw | ConvertFrom-Json
+                if ($definition.code -ceq $Matches[2] -and $Matches[3] -cin $definition.variantgroups[0].states) { continue }
+                throw "Unknown timber assembly variant: $link"
+            }
             if ($link -cmatch '^(block|item)-vsslssmod:([a-z0-9-]+)$') {
                 $asset = Join-Path $workspace "assets/vsslssmod/$($Matches[1])types/$($Matches[2]).json"
                 if ((Get-Content -LiteralPath $asset -Raw | ConvertFrom-Json).code -ceq $Matches[2]) { continue }

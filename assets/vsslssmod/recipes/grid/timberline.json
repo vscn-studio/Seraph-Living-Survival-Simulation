@@ -1,0 +1,274 @@
+[
+  {
+    "ingredientPattern": "BTB,PRP,B_B",
+    "ingredients": {
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-feedrack" }
+  },
+  {
+    "ingredientPattern": "B_B,RCR,BBB",
+    "ingredients": {
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "R": { "type": "item", "code": "game:rope" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-delimber" }
+  },
+  {
+    "ingredientPattern": "BBB,BHB,RBR",
+    "ingredients": {
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-crosscut" }
+  },
+  {
+    "ingredientPattern": "PTP,B_R",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 2,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-rollers" }
+  },
+  {
+    "ingredientPattern": "PRP,BCB",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "R": { "type": "item", "code": "game:rope" },
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 2,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-diverter" }
+  },
+  {
+    "ingredientPattern": "BTB,PRP",
+    "ingredients": {
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 2,
+    "output": { "type": "block", "code": "vsslssmod:timberframe-collector" }
+  },
+  {
+    "ingredientPattern": "_Q_,PAC,_N_",
+    "ingredients": {
+      "Q": { "type": "block", "code": "game:angledgears-s" },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-angle" }
+  },
+  {
+    "ingredientPattern": "ALA,PVN,ALA",
+    "ingredients": {
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "L": { "type": "item", "code": "game:leather-normal-plain" },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "V": { "type": "item", "tags": ["tool-knife"], "isTool": true, "toolDurabilityCost": 1 },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-feedrollers" }
+  },
+  {
+    "ingredientPattern": "PTP,BRB,PRP",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-cradle" }
+  },
+  {
+    "ingredientPattern": "PAP,LVN,PAP",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "L": { "type": "item", "code": "game:leather-normal-plain" },
+      "V": { "type": "item", "tags": ["tool-knife"], "isTool": true, "toolDurabilityCost": 1 },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-rollers" }
+  },
+  {
+    "ingredientPattern": "NAN,RCP,NAN",
+    "ingredients": {
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "R": { "type": "item", "code": "game:rope" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 },
+      "P": { "type": "item", "code": "game:plank-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-griprollers" }
+  },
+  {
+    "ingredientPattern": "GGG,GAH,PGN",
+    "ingredients": {
+      "G": { "type": "block", "code": "game:spurgear-s" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-geartrain" }
+  },
+  {
+    "ingredientPattern": "PNP,GCG,PIP",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "G": { "type": "block", "code": "game:spurgear-s" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 },
+      "I": { "type": "item", "code": "game:metalplate-iron" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-ring" }
+  },
+  {
+    "ingredientPattern": "KIK,KHK",
+    "ingredients": {
+      "K": { "type": "item", "code": "game:knifeblade-iron" },
+      "I": { "type": "item", "code": "game:metalplate-iron" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 2,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-knives" }
+  },
+  {
+    "ingredientPattern": "PGP,GAG,NHN",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "G": { "type": "block", "code": "game:spurgear-s" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-crank" }
+  },
+  {
+    "ingredientPattern": "RGR,PAP,IHI",
+    "ingredients": {
+      "R": { "type": "item", "code": "game:rope" },
+      "G": { "type": "block", "code": "game:spurgear-s" },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "I": { "type": "item", "code": "game:metalplate-iron" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-hoist" }
+  },
+  {
+    "ingredientPattern": "BNB,PTP,NRN",
+    "ingredients": {
+      "B": { "type": "block", "code": "game:supportbeam-*" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "R": { "type": "item", "code": "game:rope" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-sash" }
+  },
+  {
+    "ingredientPattern": "NIN,_S_,_H_",
+    "ingredients": {
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "I": { "type": "item", "code": "game:metalplate-iron" },
+      "S": { "type": "item", "code": "game:sawblade-iron" },
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-blade" }
+  },
+  {
+    "ingredientPattern": "_A_,PGP,NCN",
+    "ingredients": {
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "P": { "type": "item", "code": "game:plank-*" },
+      "G": { "type": "block", "code": "game:spurgear-s" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-index" }
+  },
+  {
+    "ingredientPattern": "PAP,NCN,PAP",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "A": { "type": "block", "code": "game:woodenaxle-ud" },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "C": { "type": "item", "tags": ["tool-chisel"], "isTool": true, "toolDurabilityCost": 1 }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-table" }
+  },
+  {
+    "ingredientPattern": "PTP,PRP,_F_",
+    "ingredients": {
+      "P": { "type": "item", "code": "game:plank-*" },
+      "T": { "type": "item", "tags": ["tool-saw"], "isTool": true, "toolDurabilityCost": 1 },
+      "R": { "type": "item", "code": "game:rope" },
+      "F": { "type": "block", "code": "game:hopper" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-funnel" }
+  },
+  {
+    "ingredientPattern": "_H_,NIN,_P_",
+    "ingredients": {
+      "H": { "type": "item", "tags": ["tool-hammer"], "isTool": true, "toolDurabilityCost": 1 },
+      "N": { "type": "item", "code": "game:metalnailsandstrips-*" },
+      "I": { "type": "item", "code": "game:metalplate-iron" },
+      "P": { "type": "item", "code": "game:plank-*" }
+    },
+    "width": 3,
+    "height": 3,
+    "output": { "type": "item", "code": "vsslssmod:timberpart-gate" }
+  }
+]

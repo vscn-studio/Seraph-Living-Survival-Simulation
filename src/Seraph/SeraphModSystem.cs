@@ -14,6 +14,7 @@ public sealed partial class SeraphModSystem : ModSystem
     private ICoreAPI? coreApi;
     private World.NativeWaterTransfer? waterTransfer;
     private World.CottageWaterCompatibility? cottageWater;
+    private World.TimberMillCompatibility? timberMills;
     private World.RecipeMetadataCompatibility? recipeMetadata;
     private World.NativeWaterHeating? waterHeating;
     private World.NativeWaterDistillation? waterDistillation;
@@ -58,6 +59,10 @@ public sealed partial class SeraphModSystem : ModSystem
         api.RegisterEntityBehaviorClass("vsslssmodclosedeyerest", typeof(ClosedEyeRestBehavior));
         api.RegisterBlockEntityBehaviorClass("vsslssmodsaltresidue", typeof(World.SaltResidueBehavior));
         api.RegisterBlockClass("vsslssmodwellhead", typeof(World.BlockWellHead));
+        api.RegisterBlockClass("vsslssmodtimberline", typeof(World.BlockTimberLine));
+        api.RegisterBlockClass("vsslssmodtimberframe", typeof(World.BlockTimberFrame));
+        api.RegisterBlockEntityClass("vsslssmodtimberline", typeof(World.BlockEntityTimberLine));
+        api.RegisterBlockEntityBehaviorClass("vsslssmodtimberdrive", typeof(World.TimberDrive));
         api.RegisterBlockEntityClass("vsslssmodchimney", typeof(World.BlockEntityChimney));
         api.RegisterBlockClass("vsslssmodchimney", typeof(World.BlockChimney));
         api.RegisterBlockClass("vsslssmodchimneypart", typeof(World.BlockChimneyPart));
@@ -95,6 +100,7 @@ public sealed partial class SeraphModSystem : ModSystem
         BleedingVisualBridge.AttachParticles(api);
         waterTransfer?.RegisterBlocks();
         cottageWater ??= new World.CottageWaterCompatibility(api);
+        if (api.Side == EnumAppSide.Server) timberMills ??= new World.TimberMillCompatibility(api);
         if (api.Side == EnumAppSide.Client)
             foreach (var collectible in api.World.Items.Cast<CollectibleObject>().Concat(api.World.Blocks))
             {
@@ -181,6 +187,7 @@ public sealed partial class SeraphModSystem : ModSystem
         server?.Dispose();
         waterTransfer?.Dispose();
         cottageWater?.Dispose();
+        timberMills?.Dispose();
         recipeMetadata?.Dispose();
         waterHeating?.Dispose();
         waterDistillation?.Dispose();

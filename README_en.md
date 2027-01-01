@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.45** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.46** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
@@ -10,7 +10,7 @@ Build with the adjacent Immersive Maps API project or set MapsApiProject or Maps
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.45.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.45.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.46.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.46.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -63,6 +63,22 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 - **Animal meat yields** — Base meat yield for vanilla animals is calculated by weight and animal group. Body condition and drop modifiers affect the final amount. Animals that drop raw meat yield at least one piece on the first harvest.
 
 The standard temperature range for drinking and bathing is -20 to 50°C. Very cold drinks may injure the stomach, and drinking water above 60°C scalds it. These injuries affect only the stomach, causing pain and slowing digestion. Cool skin burns from hot water promptly with water between -5 and 26°C.
+
+## Automated timber processing
+
+Press H and open Automated timber processing. Click a frame or part to see its crafting grid. With RKN Generic Crafting, hold an ingredient and press left Alt + right-click on a flat surface. Place the materials as shown, facing the same way throughout. Leave the tool cell empty. Hold the saw, chisel, hammer or knife shown in the recipe and hold right-click to craft.
+
+Place the frame and right-click it with one of each part. Aim at the frame to see what is missing. After fitting all parts, hold nails and strips in your main hand and a hammer in your off hand. Right-click once per joint group. The feed rack takes 2 sets, the delimber 3, the crosscut saw 4, and each conveyor, diverter or hopper 1. Each click consumes one set of nails and strips. Changing cutters preserves the fastenings.
+
+Install the compound gears, cutter ring and knives in order. Fit the saw hoist before the bow and blade. Once the machine is empty, Ctrl + empty-hand right-click removes the cutter. Breaking the machine returns the frame and installed parts.
+
+Line up a trunk feed rack, powered delimber and powered crosscut saw with their floor centres three blocks apart. Connect a vertical axle beneath each machine to a windmill, water wheel or animal drive. The feed rack draws trunks from a Logging Expanded storage rack touching the rear. The delimber sends sticks sideways and the saw cuts one log at a time.
+
+Follow the wood on the rollers. Branches disappear after limbing, and the tail on the saw bed shortens with each cut. Aim at a stopped machine to check the input, output, side output and remaining logs and branches. Press H and search for “timber” for illustrated assembly steps, gearing, machine ports and watermill troubleshooting.
+
+Leather belts turn the feed and conveyor rollers. On the delimber and crosscut saw, a 12-tooth gear drives an 8-tooth pinion through an idler. The working shaft runs at 1.5 times the input speed and draws more torque. Cutting scatters wood chips. A working speed above 2.00 produces smoke and occasional sparks at the bearing. Gear down upstream to slow it.
+
+Extend the line with powered rollers and diverters. Right-click a diverter empty-handed to select rotating or fixed outlets. Collection hoppers receive products directly from Immersive Woodworking sawmills, debarkers and choppers. They discharge forward first, then down into storage. Ctrl + empty-hand right-click retrieves a stack. The in-game handbook covers machine footprints and port positions under Automated timber processing.
 
 ## Wildlife and the food chain
 

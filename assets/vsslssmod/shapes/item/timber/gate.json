@@ -1,0 +1,164 @@
+{
+	"editor": {
+		"backDropShape": "",
+		"collapsedPaths": "",
+		"allAngles": false,
+		"entityTextureMode": false,
+		"singleTexture": false,
+		"vsFormatConverted": false
+	},
+	"textureWidth": 16,
+	"textureHeight": 16,
+	"textureSizes": {
+		"oak": [16, 16],
+		"rust": [16, 16],
+		"end": [16, 16],
+		"boards": [16, 16],
+		"iron": [16, 16],
+		"pin": [16, 16]
+	},
+	"textures": {
+		"oak": "game:block/wood/plainoak",
+		"rust": "game:block/metal/tarnished/iron-sheet1",
+		"end": "game:block/wood/treetrunk/oak",
+		"boards": "game:block/wood/planks/oak1",
+		"iron": "game:block/metal/plate/iron",
+		"pin": "game:block/metal/ingot/iron"
+	},
+	"elements": [
+		{
+			"name": "gate",
+			"from": [8, 0, 8],
+			"to": [8, 0, 8],
+			"rotationOrigin": [8, 0, 8],
+			"children": [
+				{
+					"name": "Guide_0",
+					"from": [-5.125, 6.0625, -6],
+					"to": [-4.125, 7.4375, 6],
+					"rotationOrigin": [-4.625, 6.75, 0],
+					"faces": {
+						"north": {"texture": "#end", "uv": [7.5, 7, 8.5, 8.38]},
+						"east": {"texture": "#oak", "uv": [0, 2.5, 12, 3.88]},
+						"south": {"texture": "#end", "uv": [7.5, 7, 8.5, 8.38]},
+						"west": {"texture": "#oak", "uv": [0, 2.5, 12, 3.88]},
+						"up": {"texture": "#oak", "uv": [1, 8, 13, 9], "rotation": 90},
+						"down": {"texture": "#oak", "uv": [1, 8, 13, 9], "rotation": 270}
+					},
+					"rotationX": -23
+				},
+				{
+					"name": "Hinge_1",
+					"from": [-5.25, 6.375, -0.8125],
+					"to": [-4, 11.625, 0.8125],
+					"faces": {
+						"north": {"texture": "#rust", "uv": [14.5, 6, 15.75, 11.25]},
+						"east": {"texture": "#rust", "uv": [3.5, 6, 5.13, 11.25]},
+						"south": {"texture": "#rust", "uv": [14.5, 6, 15.75, 11.25]},
+						"west": {"texture": "#rust", "uv": [3.5, 6, 5.13, 11.25]},
+						"up": {"texture": "#rust", "uv": [9, 11.5, 10.25, 13.13]},
+						"down": {"texture": "#rust", "uv": [9, 11.5, 10.25, 13.13], "rotation": 180}
+					}
+				},
+				{
+					"name": "Guide_3",
+					"from": [4.125, 6.0625, -6],
+					"to": [5.125, 7.4375, 6],
+					"rotationOrigin": [4.625, 6.75, 0],
+					"faces": {
+						"north": {"texture": "#end", "uv": [7.5, 7, 8.5, 8.38]},
+						"east": {"texture": "#oak", "uv": [1.5, 13, 13.5, 14.38]},
+						"south": {"texture": "#end", "uv": [7.5, 7, 8.5, 8.38]},
+						"west": {"texture": "#oak", "uv": [1.5, 13, 13.5, 14.38]},
+						"up": {"texture": "#oak", "uv": [2.5, 3, 14.5, 4], "rotation": 90},
+						"down": {"texture": "#oak", "uv": [2.5, 3, 14.5, 4], "rotation": 270}
+					},
+					"rotationX": -23
+				},
+				{
+					"name": "Hinge_4",
+					"from": [4, 6.375, -0.8125],
+					"to": [5.25, 11.625, 0.8125],
+					"faces": {
+						"north": {"texture": "#rust", "uv": [10, 5.5, 11.25, 10.75]},
+						"east": {"texture": "#rust", "uv": [14, 5.5, 15.63, 10.75]},
+						"south": {"texture": "#rust", "uv": [10, 5.5, 11.25, 10.75]},
+						"west": {"texture": "#rust", "uv": [14, 5.5, 15.63, 10.75]},
+						"up": {"texture": "#rust", "uv": [4.5, 7.5, 5.75, 9.13]},
+						"down": {"texture": "#rust", "uv": [4.5, 7.5, 5.75, 9.13], "rotation": 180}
+					}
+				},
+				{
+					"name": "Chute_6",
+					"from": [-4.25, 6.375, -6.04],
+					"to": [4.25, 7.125, 6.04],
+					"rotationOrigin": [0, 6.75, 0],
+					"faces": {
+						"north": {"texture": "#boards", "uv": [0, 8.5, 8.5, 9.25]},
+						"east": {"texture": "#boards", "uv": [2.96, 8.5, 15.04, 9.25]},
+						"south": {"texture": "#boards", "uv": [0, 8.5, 8.5, 9.25]},
+						"west": {"texture": "#boards", "uv": [2.96, 8.5, 15.04, 9.25]},
+						"up": {"texture": "#boards", "uv": [3.92, 7.5, 16, 16], "rotation": 90},
+						"down": {"texture": "#boards", "uv": [3.92, 7.5, 16, 16], "rotation": 270}
+					},
+					"rotationX": -23
+				},
+				{
+					"name": "Axle_7",
+					"from": [-6.125, 10.375, -0.375],
+					"to": [6.125, 11.125, 0.375],
+					"faces": {
+						"north": {"texture": "#pin", "uv": [3.5, 7, 15.75, 7.75]},
+						"east": {"texture": "#pin", "uv": [9, 11.5, 9.75, 12.25]},
+						"south": {"texture": "#pin", "uv": [3.5, 7, 15.75, 7.75]},
+						"west": {"texture": "#pin", "uv": [9, 11.5, 9.75, 12.25]},
+						"up": {"texture": "#pin", "uv": [2, 1.5, 14.25, 2.25]},
+						"down": {"texture": "#pin", "uv": [2, 1.5, 14.25, 2.25], "rotation": 180}
+					}
+				},
+				{
+					"name": "Trap_8",
+					"from": [-4, 6.8125, -0.875],
+					"to": [4, 10.9375, -0.125],
+					"rotationOrigin": [0, 8.875, -0.5],
+					"faces": {
+						"north": {"texture": "#iron", "uv": [5, 5.5, 13, 9.63]},
+						"east": {"texture": "#iron", "uv": [12.5, 6.5, 13.25, 10.63]},
+						"south": {"texture": "#iron", "uv": [5, 5.5, 13, 9.63]},
+						"west": {"texture": "#iron", "uv": [12.5, 6.5, 13.25, 10.63]},
+						"up": {"texture": "#iron", "uv": [8, 5, 16, 5.75]},
+						"down": {"texture": "#iron", "uv": [8, 5, 16, 5.75], "rotation": 180}
+					},
+					"rotationX": 14
+				},
+				{
+					"name": "Rivet_9",
+					"from": [-3.25, 9.75, -1.125],
+					"to": [-2.75, 10.25, 0.375],
+					"faces": {
+						"north": {"texture": "#pin", "uv": [10.5, 13, 11, 13.5]},
+						"east": {"texture": "#pin", "uv": [1.5, 2, 3, 2.5]},
+						"south": {"texture": "#pin", "uv": [10.5, 13, 11, 13.5]},
+						"west": {"texture": "#pin", "uv": [1.5, 2, 3, 2.5]},
+						"up": {"texture": "#pin", "uv": [5, 9.5, 5.5, 11]},
+						"down": {"texture": "#pin", "uv": [5, 9.5, 5.5, 11], "rotation": 180}
+					}
+				},
+				{
+					"name": "Rivet_10",
+					"from": [2.75, 9.75, -1.125],
+					"to": [3.25, 10.25, 0.375],
+					"faces": {
+						"north": {"texture": "#pin", "uv": [14, 0.5, 14.5, 1]},
+						"east": {"texture": "#pin", "uv": [5, 5.5, 6.5, 6]},
+						"south": {"texture": "#pin", "uv": [14, 0.5, 14.5, 1]},
+						"west": {"texture": "#pin", "uv": [5, 5.5, 6.5, 6]},
+						"up": {"texture": "#pin", "uv": [8.5, 13, 9, 14.5]},
+						"down": {"texture": "#pin", "uv": [8.5, 13, 9, 14.5], "rotation": 180}
+					}
+				}
+			]
+		}
+	],
+	"animations": []
+}

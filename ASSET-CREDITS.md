@@ -12,6 +12,9 @@ Project code and project-created assets are copyright HansJack, except where sta
 
 ## Models
 
+- The six timber machine assemblies and sixteen component item models are original Blockbench geometry. The models reference Anego Studios' Vintage Story 1.22.8 textures for plain oak, debarked oak, end grain, generic and oak planks, iron plate, iron ingot, tarnished iron sheet, steel sheet, leather and rope. The game's wooden axles and angled gears, Logging Expanded and Immersive Woodworking provided visual and mechanical references.
+- Timber in transit uses the installed game's and mods' item and block meshes at runtime, including Logging Expanded's branched and limbed trunk variants and Immersive Woodworking products.
+
 - The charcoal odor absorber references the installed Vintage Story linen sack shape and both of its original textures. These assets remain the property of Anego Studios.
 
 - Hand pump Blockbench model geometry, construction stages and component item shapes are by KitamuraEri (喜多村樱璃Eri). The handle and piston animation is by HansJack. The in-game materials reference Vintage Story textures from the installed game.

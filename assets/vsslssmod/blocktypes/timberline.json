@@ -1,0 +1,89 @@
+{
+  "code": "timberline",
+  "class": "vsslssmodtimberline",
+  "entityClass": "vsslssmodtimberline",
+  "variantgroups": [
+    { "code": "kind", "states": ["feedrack", "delimber", "crosscut", "rollers", "diverter", "collector"] },
+    { "code": "side", "loadFromProperties": "game:abstract/horizontalorientation" }
+  ],
+  "behaviorsByType": {
+    "timberline-feedrack-*": [
+      { "name": "HorizontalOrientable", "properties": { "handleDrop": false } },
+      { "name": "Multiblock", "propertiesByType": {
+        "*-east": { "offsetHitboxes": true, "sizex": 3, "sizey": 2, "sizez": 1, "cposition": { "x": 1, "y": 0, "z": 0 } },
+        "*-west": { "offsetHitboxes": true, "sizex": 3, "sizey": 2, "sizez": 1, "cposition": { "x": 1, "y": 0, "z": 0 } },
+        "*": { "offsetHitboxes": true, "sizex": 1, "sizey": 2, "sizez": 3, "cposition": { "x": 0, "y": 0, "z": 1 } }
+      } }
+    ],
+    "timberline-delimber-*": [
+      { "name": "HorizontalOrientable", "properties": { "handleDrop": false } },
+      { "name": "Multiblock", "properties": { "offsetHitboxes": true, "sizex": 3, "sizey": 2, "sizez": 3, "cposition": { "x": 1, "y": 0, "z": 1 } } }
+    ],
+    "timberline-crosscut-*": [
+      { "name": "HorizontalOrientable", "properties": { "handleDrop": false } },
+      { "name": "Multiblock", "properties": { "offsetHitboxes": true, "sizex": 3, "sizey": 3, "sizez": 3, "cposition": { "x": 1, "y": 0, "z": 1 } } }
+    ],
+    "*": [ { "name": "HorizontalOrientable", "properties": { "handleDrop": false } } ]
+  },
+  "entityBehaviorsByType": {
+    "timberline-collector-*": [],
+    "*": [ { "name": "vsslssmodtimberdrive" } ]
+  },
+  "attributes": {
+    "handbook": {
+      "groupBy": ["timberline-{kind}-*"],
+      "extraSections": [ { "title": "vsslssmod:timber-assembly-title", "text": "vsslssmod:timber-parts-{kind}" } ]
+    },
+    "mapColorCode": "settlement"
+  },
+  "creativeinventory": {},
+  "shapeByType": {
+    "*-north": { "base": "vsslssmod:block/timber/{kind}" },
+    "*-east": { "base": "vsslssmod:block/timber/{kind}", "rotateY": 270 },
+    "*-south": { "base": "vsslssmod:block/timber/{kind}", "rotateY": 180 },
+    "*-west": { "base": "vsslssmod:block/timber/{kind}", "rotateY": 90 }
+  },
+  "textures": {
+    "oak": { "base": "game:block/wood/plainoak" },
+    "heart": { "base": "game:block/wood/debarked/oak" },
+    "rope": { "base": "game:item/resource/rope" },
+    "hide": { "base": "game:block/leather/aged1" },
+    "rust": { "base": "game:block/metal/tarnished/iron-sheet1" },
+    "end": { "base": "game:block/wood/treetrunk/oak" },
+    "wood": { "base": "game:block/wood/planks/generic" },
+    "iron": { "base": "game:block/metal/plate/iron" },
+    "pin": { "base": "game:block/metal/ingot/iron" },
+    "steel": { "base": "game:block/metal/sheet-plain/steel1" },
+    "boards": { "base": "game:block/wood/planks/oak1" }
+  },
+  "blockmaterial": "Wood",
+  "drawtype": "json",
+  "faceCullMode": "NeverCull",
+  "sideSolid": { "all": false },
+  "sideOpaque": { "all": false },
+  "lightAbsorption": 0,
+  "resistance": 4,
+  "maxStackSize": 4,
+  "drops": [ { "type": "block", "code": "vsslssmod:timberframe-{kind}", "quantity": { "avg": 1 } } ],
+  "guiTransformByType": {
+    "*-crosscut-*": { "rotation": { "x": -23, "y": 47 }, "origin": { "x": 0.5, "y": 1.3, "z": 0.5 }, "scale": 0.36 },
+    "*-delimber-*": { "rotation": { "x": -20, "y": 144 }, "origin": { "x": 0.5, "y": 1, "z": 0.5 }, "scale": 0.39 },
+    "*-feedrack-*": { "rotation": { "x": -25, "y": 56 }, "origin": { "x": 0.5, "y": 0.75, "z": 0.5 }, "scale": 0.5 },
+    "*": { "rotation": { "x": -29, "y": 145 }, "scale": 1.05 }
+  },
+  "heldTpIdleAnimation": "holdbothhandslarge",
+  "fpHandTransformByType": {
+    "*-crosscut-*": { "translation": { "x": -0.93, "y": -1.05, "z": -0.7 }, "rotation": { "x": 9, "y": 54, "z": -54 }, "origin": { "x": 0.5, "y": 1.4, "z": 0.5 }, "scale": 0.143 },
+    "*-delimber-*": { "translation": { "x": -0.92, "y": -0.94, "z": -0.68 }, "rotation": { "x": 16, "y": 57, "z": -54 }, "origin": { "x": 0.5, "y": 0.94, "z": 0.5 }, "scale": 0.15 },
+    "*-feedrack-*": { "translation": { "x": -0.9, "y": -0.82, "z": -0.66 }, "rotation": { "x": 11, "y": 71, "z": -59 }, "origin": { "x": 0.5, "y": 0.63, "z": 0.5 }, "scale": 0.18 },
+    "*": { "translation": { "x": -0.93, "y": -0.86, "z": -0.61 }, "rotation": { "x": 12, "y": 57, "z": -61 }, "scale": 0.32 }
+  },
+  "tpHandTransformByType": {
+    "*-crosscut-*": { "translation": { "x": -1.24, "y": -1.1, "z": -0.73 }, "rotation": { "x": 6, "y": 95, "z": -140 }, "origin": { "x": 0.5, "y": 1.4, "z": 0.5 }, "scale": 0.16 },
+    "*-delimber-*": { "translation": { "x": -1.17, "y": -0.93, "z": -0.66 }, "rotation": { "x": 8, "y": 94, "z": -140 }, "origin": { "x": 0.5, "y": 0.94, "z": 0.5 }, "scale": 0.17 },
+    "*-feedrack-*": { "translation": { "x": -1.14, "y": -0.87, "z": -0.64 }, "rotation": { "x": 5, "y": 94, "z": -144 }, "origin": { "x": 0.5, "y": 0.63, "z": 0.5 }, "scale": 0.19 },
+    "*": { "translation": { "x": -1.13, "y": -0.9, "z": -0.61 }, "rotation": { "x": 3, "y": 93, "z": -146 }, "scale": 0.35 }
+  },
+  "groundTransform": { "scale": 1.4 },
+  "sounds": { "hit": "game:block/planks", "break": "game:block/planks", "place": "game:block/planks", "walk": "game:walk/wood" }
+}
