@@ -37,6 +37,7 @@
     "mapColorCode": "settlement"
   },
   "creativeinventory": {},
+  "shapeInventory": { "base": "vsslssmod:block/timber/{kind}" },
   "shapeByType": {
     "*-north": { "base": "vsslssmod:block/timber/{kind}" },
     "*-east": { "base": "vsslssmod:block/timber/{kind}", "rotateY": 270 },
@@ -66,24 +67,39 @@
   "maxStackSize": 4,
   "drops": [ { "type": "block", "code": "vsslssmod:timberframe-{kind}", "quantity": { "avg": 1 } } ],
   "guiTransformByType": {
-    "*-crosscut-*": { "rotation": { "x": -23, "y": 47 }, "origin": { "x": 0.5, "y": 1.3, "z": 0.5 }, "scale": 0.36 },
-    "*-delimber-*": { "rotation": { "x": -20, "y": 144 }, "origin": { "x": 0.5, "y": 1, "z": 0.5 }, "scale": 0.39 },
-    "*-feedrack-*": { "rotation": { "x": -25, "y": 56 }, "origin": { "x": 0.5, "y": 0.75, "z": 0.5 }, "scale": 0.5 },
-    "*": { "rotation": { "x": -29, "y": 145 }, "scale": 1.05 }
+    "*-feedrack-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.47, "z": 0 }, "rotation": { "x": -27, "y": 57, "z": 0 }, "origin": { "x": 0.496, "y": 0.655, "z": 0.503 }, "scale": 0.509 },
+    "*-delimber-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.38, "z": 0 }, "rotation": { "x": -24, "y": 146, "z": 0 }, "origin": { "x": 0.391, "y": 0.533, "z": 0.338 }, "scale": 0.4 },
+    "*-crosscut-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.85, "z": 0 }, "rotation": { "x": -22, "y": 38, "z": 0 }, "origin": { "x": 0.332, "y": 1.182, "z": 0.715 }, "scale": 0.393 },
+    "*-rollers-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.29, "z": 0 }, "rotation": { "x": -29, "y": 145, "z": 0 }, "origin": { "x": 0.492, "y": 0.404, "z": 0.489 }, "scale": 1.112 },
+    "*-diverter-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.25, "z": 0 }, "rotation": { "x": -31, "y": 145, "z": 0 }, "origin": { "x": 0.496, "y": 0.347, "z": 0.494 }, "scale": 1.152 },
+    "*-collector-*": { "rotate": false, "translation": { "x": -0.35, "y": -0.32, "z": 0 }, "rotation": { "x": -29, "y": 145, "z": 0 }, "origin": { "x": 0.5, "y": 0.445, "z": 0.5 }, "scale": 1.093 }
   },
   "heldTpIdleAnimation": "holdbothhandslarge",
+  "heldRightReadyAnimation": "heldblockready",
+  "heldTpUseAnimation": "twohandplaceblock",
   "fpHandTransformByType": {
-    "*-crosscut-*": { "translation": { "x": -0.93, "y": -1.05, "z": -0.7 }, "rotation": { "x": 9, "y": 54, "z": -54 }, "origin": { "x": 0.5, "y": 1.4, "z": 0.5 }, "scale": 0.143 },
-    "*-delimber-*": { "translation": { "x": -0.92, "y": -0.94, "z": -0.68 }, "rotation": { "x": 16, "y": 57, "z": -54 }, "origin": { "x": 0.5, "y": 0.94, "z": 0.5 }, "scale": 0.15 },
-    "*-feedrack-*": { "translation": { "x": -0.9, "y": -0.82, "z": -0.66 }, "rotation": { "x": 11, "y": 71, "z": -59 }, "origin": { "x": 0.5, "y": 0.63, "z": 0.5 }, "scale": 0.18 },
-    "*": { "translation": { "x": -0.93, "y": -0.86, "z": -0.61 }, "rotation": { "x": 12, "y": 57, "z": -61 }, "scale": 0.32 }
+    "*-feedrack-*": { "translation": { "x": -3.445, "y": -3.397, "z": -2.336 }, "rotation": { "x": 18.9, "y": -171.8, "z": 99.1 }, "scale": 0.152 },
+    "*-delimber-*": { "translation": { "x": -3.072, "y": -3.548, "z": -2.502 }, "rotation": { "x": 110.2, "y": -171.0, "z": 81.7 }, "scale": 0.147 },
+    "*-crosscut-*": { "translation": { "x": -3.061, "y": -3.987, "z": -2.947 }, "rotation": { "x": 110.2, "y": -171.0, "z": 81.7 }, "scale": 0.126 },
+    "*-rollers-*": { "translation": { "x": -1.639, "y": -1.583, "z": -1.015 }, "rotation": { "x": 110.2, "y": -171.0, "z": 81.7 }, "scale": 0.357 },
+    "*-diverter-*": { "translation": { "x": -1.668, "y": -1.589, "z": -1.013 }, "rotation": { "x": 110.2, "y": -171.0, "z": 81.7 }, "scale": 0.357 },
+    "*-collector-*": { "translation": { "x": -1.666, "y": -1.595, "z": -1.019 }, "rotation": { "x": 110.2, "y": -171.0, "z": 81.7 }, "scale": 0.355 }
   },
   "tpHandTransformByType": {
-    "*-crosscut-*": { "translation": { "x": -1.24, "y": -1.1, "z": -0.73 }, "rotation": { "x": 6, "y": 95, "z": -140 }, "origin": { "x": 0.5, "y": 1.4, "z": 0.5 }, "scale": 0.16 },
-    "*-delimber-*": { "translation": { "x": -1.17, "y": -0.93, "z": -0.66 }, "rotation": { "x": 8, "y": 94, "z": -140 }, "origin": { "x": 0.5, "y": 0.94, "z": 0.5 }, "scale": 0.17 },
-    "*-feedrack-*": { "translation": { "x": -1.14, "y": -0.87, "z": -0.64 }, "rotation": { "x": 5, "y": 94, "z": -144 }, "origin": { "x": 0.5, "y": 0.63, "z": 0.5 }, "scale": 0.19 },
-    "*": { "translation": { "x": -1.13, "y": -0.9, "z": -0.61 }, "rotation": { "x": 3, "y": 93, "z": -146 }, "scale": 0.35 }
+    "*-feedrack-*": { "translation": { "x": -2.875, "y": -2.759, "z": -1.848 }, "rotation": { "x": 11.8, "y": -169.7, "z": 76.7 }, "scale": 0.175 },
+    "*-delimber-*": { "translation": { "x": -2.55, "y": -3.081, "z": -2.039 }, "rotation": { "x": 99.4, "y": 166.9, "z": 79.4 }, "scale": 0.169 },
+    "*-crosscut-*": { "translation": { "x": -2.441, "y": -3.646, "z": -2.487 }, "rotation": { "x": 99.4, "y": 166.9, "z": 79.4 }, "scale": 0.145 },
+    "*-rollers-*": { "translation": { "x": -1.436, "y": -1.244, "z": -0.763 }, "rotation": { "x": 99.4, "y": 166.9, "z": 79.4 }, "scale": 0.41 },
+    "*-diverter-*": { "translation": { "x": -1.465, "y": -1.238, "z": -0.757 }, "rotation": { "x": 99.4, "y": 166.9, "z": 79.4 }, "scale": 0.41 },
+    "*-collector-*": { "translation": { "x": -1.461, "y": -1.246, "z": -0.763 }, "rotation": { "x": 99.4, "y": 166.9, "z": 79.4 }, "scale": 0.408 }
   },
-  "groundTransform": { "scale": 1.4 },
+  "groundTransformByType": {
+    "*-feedrack-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.5, "y": 0, "z": 0.5 }, "scale": 0.85 },
+    "*-delimber-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.4811, "y": 0, "z": 0.5 }, "scale": 0.84 },
+    "*-crosscut-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.4785, "y": -0.0039, "z": 0.5 }, "scale": 0.89 },
+    "*-rollers-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.5, "y": 0, "z": 0.5 }, "scale": 2.1 },
+    "*-diverter-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.5, "y": 0, "z": 0.5 }, "scale": 2.1 },
+    "*-collector-*": { "rotation": { "x": 0, "y": 0, "z": 0 }, "origin": { "x": 0.5, "y": 0, "z": 0.5 }, "scale": 2.16 }
+  },
   "sounds": { "hit": "game:block/planks", "break": "game:block/planks", "place": "game:block/planks", "walk": "game:walk/wood" }
 }
