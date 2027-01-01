@@ -1,6 +1,28 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.45 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.46 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.46 — 2027-01-02
+
+**中文**
+
+- 新增树干进料架、动力去枝机、动力截木锯、原木输送辊道、原木分流器和木工收料斗。进料架可从 Logging Expanded 的树干储物架自动取料，去枝机从侧面送出木棍，截木锯逐根截出原木。
+- 分流器可轮流送料或固定出口，轮送时会跳过堵塞的支路。收料斗可直接接收 Immersive Woodworking 锯木机、剥皮机和劈柴机的产物，优先送入前方容器，再尝试下方容器。
+- 新增 16 种装配件。放下机架，按提示逐件安装，再用主手的金属钉子和垫片配合副手锤子钉牢。清空设备后，按住 Ctrl 空手右键可卸下去枝刀组或锯条。
+- 风车、水轮或畜力可通过竖轴驱动设备。去枝机和截木锯的工作轴转速为输入的 1.5 倍。加工时刀口飞出木屑，工作轴转速超过 2.00 时轴承冒烟，偶尔迸出火星。
+- 树干和原木在辊面上可见。去枝后枝杈消失，锯床余料随每次截切缩短。停机或堵料时，瞄准机架可查看进料、出料、侧料及剩余原木和树枝数。
+- 按 H 搜索「木工自动化」可查阅五页图文手册，涵盖投料、装配、动力传动、机位与料口布置、水力试车和排障。点击机架或配件名称可查看配方。
+- 校正木工机架、整机和配件在手中、物品栏及落地时的位置和大小。修复火堆灰烬和肥皂粉使用原版粉末模型时的贴图错误。
+
+**English**
+
+- Added a trunk feed rack, powered delimber, powered crosscut saw, log roller conveyor, log diverter and timber collection hopper. The feed rack pulls trunks from Logging Expanded storage racks. The delimber sends sticks out to the side, and the saw cuts one log at a time.
+- Diverters can cycle through outlets or use a fixed outlet. Cycling skips blocked routes. Hoppers collect products directly from Immersive Woodworking sawmills, debarkers and choppers, filling a container in front first and then one below.
+- Added 16 machine parts. Place a frame, fit the parts shown in the tooltip, then fasten the joints with nails and strips in your main hand and a hammer in your off hand. Empty the machine and Ctrl + right-click with an empty hand to remove the delimber knives or saw blade.
+- Connect wind, water or animal power through vertical shafts. The delimber and crosscut saw run their working shafts at 1.5 times the input speed. Cutting scatters wood chips. Above a working shaft speed of 2.00, the bearings emit smoke and occasional sparks.
+- Follow trunks and logs along the rollers. Branches disappear after delimbing, and the timber on the saw bed shortens with each cut. Aim at a stopped or blocked machine to check its input, output, side output and remaining logs and branches.
+- Press H and search for “Automated timber processing” for five illustrated pages covering feeding, assembly, gearing, machine layout, ports, watermill testing and troubleshooting. Click a frame or part name to open its recipe.
+- Corrected the position and size of timber frames, assembled machines and parts in hand, in inventory and on the ground. Fixed the textures for fire ash and soap powder on the vanilla powder model.
 
 ## 1.0.45 — 2026-12-31
 
