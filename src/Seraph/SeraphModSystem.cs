@@ -102,13 +102,38 @@ public sealed partial class SeraphModSystem : ModSystem
         cottageWater ??= new World.CottageWaterCompatibility(api);
         if (api.Side == EnumAppSide.Server) timberMills ??= new World.TimberMillCompatibility(api);
         if (api.Side == EnumAppSide.Client)
-            foreach (var collectible in api.World.Items.Cast<CollectibleObject>().Concat(api.World.Blocks))
+        {
+            // Cannot narrow attachment at AssetsFinalize: server-synced foods.json,
+            // StartServerSide RegisterFoodV1, per-stack CraftedFoodNutrition, and
+            // virtual GetNutritionProperties overrides can apply to any collectible.
+            AttachFoodInfo(api.World.Items);
+            AttachFoodInfo(api.World.Blocks);
+        }
+    }
+
+    private static void AttachFoodInfo<T>(IList<T> collectibles) where T : CollectibleObject
+    {
+        for (var i = 0; i < collectibles.Count; i++)
+        {
+            var collectible = collectibles[i];
+            if (collectible?.Code is null) continue;
+            var behaviors = collectible.CollectibleBehaviors;
+            if (behaviors is null || behaviors.Length == 0)
             {
-                if (collectible?.Code is null) continue;
-                var behaviors = collectible.CollectibleBehaviors ?? [];
-                if (!behaviors.Any(b => b is FoodInfoBehavior))
-                    collectible.CollectibleBehaviors = [.. behaviors, new FoodInfoBehavior(collectible)];
+                collectible.CollectibleBehaviors = [new FoodInfoBehavior(collectible)];
+                continue;
             }
+            var hasBehavior = false;
+            for (var j = 0; j < behaviors.Length; j++)
+            {
+                if (behaviors[j] is FoodInfoBehavior) { hasBehavior = true; break; }
+            }
+            if (hasBehavior) continue;
+            var next = new CollectibleBehavior[behaviors.Length + 1];
+            Array.Copy(behaviors, next, behaviors.Length);
+            next[behaviors.Length] = new FoodInfoBehavior(collectible);
+            collectible.CollectibleBehaviors = next;
+        }
     }
 
     internal void DrinkFromContainer(IServerPlayer player, ItemSlot slot, Vintagestory.GameContent.BlockLiquidContainerBase container) =>

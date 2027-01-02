@@ -10,11 +10,84 @@ using Vintagestory.GameContent;
 namespace Seraph.Client;
 
 /// <summary>Read-only projection of the server catalog using the same portion calculator as intake.</summary>
-internal sealed class FoodInfoBehavior : CollectibleBehavior
+internal sealed class FoodInfoBehavior(CollectibleObject collectible) : CollectibleBehavior(collectible)
 {
-    private readonly CollectibleObject collectible;
+    private sealed class CatalogCodeIndex
+    {
+        internal readonly FoodCatalog Catalog;
+        internal readonly FoodProfile[] Foods;
+        private readonly HashSet<(string Domain, string Path)> exactCodes = [];
+        private readonly Dictionary<string, string[]> wildcardPrefixesByDomain = new(StringComparer.Ordinal);
+        private readonly string[] fallbackWildcards;
 
-    public FoodInfoBehavior(CollectibleObject collectible) : base(collectible) => this.collectible = collectible;
+        internal CatalogCodeIndex(FoodCatalog catalog, FoodProfile[] foods)
+        {
+            Catalog = catalog;
+            Foods = foods;
+            Dictionary<string, List<string>>? wildcards = null;
+            List<string>? fallback = null;
+            foreach (var profile in foods)
+            foreach (var pattern in profile.Codes)
+            {
+                var colon = pattern.IndexOf(':');
+                if (!pattern.EndsWith('*'))
+                {
+                    if (colon >= 0) exactCodes.Add((pattern[..colon], pattern[(colon + 1)..]));
+                    continue;
+                }
+                if (colon >= 0)
+                {
+                    var domain = pattern[..colon];
+                    var prefix = pattern[(colon + 1)..^1];
+                    wildcards ??= new(StringComparer.Ordinal);
+                    if (!wildcards.TryGetValue(domain, out var list)) wildcards[domain] = list = [];
+                    list.Add(prefix);
+                }
+                else
+                {
+                    fallback ??= [];
+                    fallback.Add(pattern[..^1]);
+                }
+            }
+            if (wildcards is not null)
+                foreach (var (domain, list) in wildcards)
+                    wildcardPrefixesByDomain[domain] = [.. list];
+            fallbackWildcards = fallback is null ? [] : [.. fallback];
+        }
+
+        internal bool Matches(AssetLocation code)
+        {
+            if (exactCodes.Contains((code.Domain, code.Path))) return true;
+            if (wildcardPrefixesByDomain.TryGetValue(code.Domain, out var prefixes))
+            {
+                for (var i = 0; i < prefixes.Length; i++)
+                    if (code.Path.StartsWith(prefixes[i], StringComparison.Ordinal)) return true;
+            }
+            if (fallbackWildcards.Length > 0)
+            {
+                var full = code.ToString();
+                for (var i = 0; i < fallbackWildcards.Length; i++)
+                    if (full.StartsWith(fallbackWildcards[i], StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+    }
+
+    private static CatalogCodeIndex? catalogIndex;
+
+    private static bool HasCatalogProfile(FoodCatalog catalog, ItemStack stack)
+    {
+        if (stack.Attributes.Count > 0 && CraftedFoodNutrition.Read(stack) is not null) return true;
+        var code = stack.Collectible?.Code;
+        if (code is null) return false;
+        var index = catalogIndex;
+        if (index is null || !ReferenceEquals(index.Catalog, catalog) || !ReferenceEquals(index.Foods, catalog.Foods))
+        {
+            index = new CatalogCodeIndex(catalog, catalog.Foods);
+            catalogIndex = index;
+        }
+        return index.Matches(code);
+    }
 
     public override void GetHeldItemInfo(ItemSlot inSlot, StringBuilder dsc, IWorldAccessor world, bool withDebugInfo)
     {
@@ -24,10 +97,14 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         if (!TooltipText.IsMainThread || world.Api is not ICoreClientAPI api || inSlot.Itemstack is not { } stack) return;
         try
         {
-            var salt = stack.Attributes.GetDouble(World.SaltResidueBehavior.Key);
-            if (salt > 0) dsc.AppendLine(LocalizedText.Get("vsslssmod:salt-residue", salt.ToString("0.##"), (int)(salt / 20)));
-            AppendWaterInfo(api, world, dsc, stack);
-            AppendFoodInfo(api, world, inSlot, dsc, stack);
+            if (stack.Attributes.Count > 0)
+            {
+                var salt = stack.Attributes.GetDouble(World.SaltResidueBehavior.Key);
+                if (salt > 0) dsc.AppendLine(LocalizedText.Get("vsslssmod:salt-residue", salt.ToString("0.##"), (int)(salt / 20)));
+            }
+            var isWater = World.WaterQuality.IsWater(stack);
+            AppendWaterInfo(api, world, dsc, stack, isWater);
+            AppendFoodInfo(api, world, inSlot, dsc, stack, isWater);
         }
         catch (Exception ex)
         {
@@ -37,11 +114,16 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         }
     }
 
-    private static void AppendWaterInfo(ICoreClientAPI api, IWorldAccessor world, StringBuilder dsc, ItemStack stack)
+    private static void AppendWaterInfo(ICoreClientAPI api, IWorldAccessor world, StringBuilder dsc, ItemStack stack, bool isWater)
     {
-        ItemStack? liquid = World.WaterQuality.IsWater(stack) ? stack
-            : stack.Block is BlockLiquidContainerBase container ? container.GetContent(stack) : null;
-        if (!World.WaterQuality.IsWater(liquid)) return;
+        ItemStack? liquid;
+        if (isWater) liquid = stack;
+        else if (stack.Block is BlockLiquidContainerBase container)
+        {
+            liquid = container.GetContent(stack);
+            if (!World.WaterQuality.IsWater(liquid)) return;
+        }
+        else return;
 
         var pos = api.World.Player?.Entity?.Pos?.AsBlockPos;
         var ambient = pos is null ? 15 : World.WaterQuality.Ambient(world, pos);
@@ -52,10 +134,10 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
         TooltipText.AppendItem(dsc, string.Join("\n", lines));
     }
 
-    private void AppendFoodInfo(ICoreClientAPI api, IWorldAccessor world, ItemSlot inSlot, StringBuilder dsc, ItemStack stack)
+    private void AppendFoodInfo(ICoreClientAPI api, IWorldAccessor world, ItemSlot inSlot, StringBuilder dsc, ItemStack stack, bool isWater)
     {
-        var bridge = api.ModLoader.GetModSystem<SeraphModSystem>().ClientBridge;
-        var catalog = bridge?.Foods;
+        var catalog = api.ModLoader.GetModSystem<SeraphModSystem>().ClientBridge?.Foods;
+        if (catalog is null) return;
         var playerEntity = api.World.Player?.Entity;
         FoodDose? dose = null;
         var basis = "food-basis-item";
@@ -65,11 +147,8 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
             var contents = meal.GetNonEmptyContents(world, stack);
             if (!float.IsFinite(servings) || servings <= 0 || contents.Length == 0) return;
             basis = "food-basis-meal";
-            if (catalog is not null)
-            {
-                dose = new();
-                dose.Add(catalog.MealComposition(world, stack, contents, world.Api.GetCookingRecipe(stack.Attributes.GetString("recipeCode")) is null), Math.Min(1, servings));
-            }
+            dose = new();
+            dose.Add(catalog.MealComposition(world, stack, contents, world.Api.GetCookingRecipe(stack.Attributes.GetString("recipeCode")) is null), Math.Min(1, servings));
         }
         else if (stack.Block is BlockLiquidContainerBase container)
         {
@@ -77,19 +156,19 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
             if (liquid is null || World.WaterQuality.IsWater(liquid)) return;
             var props = BlockLiquidContainerBase.GetContainableProps(liquid);
             if (props is null || !float.IsFinite(props.ItemsPerLitre) || props.ItemsPerLitre <= 0
-                || liquid.Collectible.GetNutritionProperties(world, liquid, playerEntity) is null && catalog?.Find(liquid) is null) return;
+                || liquid.Collectible.GetNutritionProperties(world, liquid, playerEntity) is null && !HasCatalogProfile(catalog, liquid)) return;
             basis = "food-basis-sip";
-            dose = catalog?.Composition(liquid, Math.Min(liquid.StackSize / (double)props.ItemsPerLitre,
+            dose = catalog.Composition(liquid, Math.Min(liquid.StackSize / (double)props.ItemsPerLitre,
                 Math.Max(1 / props.ItemsPerLitre, container.DrinkPortionSize)), true, world, playerEntity);
         }
         else
         {
-            if (World.WaterQuality.IsWater(stack) || catalog?.Find(stack) is null
-                && collectible.GetNutritionProperties(world, stack, playerEntity) is null) return;
-            dose = catalog?.Composition(stack, 1, collectible.MatterState == EnumMatterState.Liquid, world, playerEntity);
-            if (collectible.MatterState == EnumMatterState.Liquid) basis = "food-basis-litre";
+            if (isWater || !HasCatalogProfile(catalog, stack)
+                && collObj.GetNutritionProperties(world, stack, playerEntity) is null) return;
+            dose = catalog.Composition(stack, 1, collObj.MatterState == EnumMatterState.Liquid, world, playerEntity);
+            if (collObj.MatterState == EnumMatterState.Liquid) basis = "food-basis-litre";
         }
-        if (catalog is null || dose is null || !dose.Mapped) return;
+        if (dose is null || !dose.Mapped) return;
         var nutrientValues = dose.Nutrients;
         var nutrientKnown = dose.Known;
         var nutrientDefinitions = Nutrients.All;
