@@ -67,7 +67,8 @@ try
         var index = Array.IndexOf(args, "--herbal-medicinals");
         HerbalMedicinalsChecks.Run(args[index + 1], args[index + 2]); return 0;
     }
-    if (args.Contains("--food")) { FoodChecks.Run(mod); TroughFoodChecks.Run(gamePath); SleepNutritionChecks.Run(mod); MedicineUseChecks.Run(); return 0; }
+    if (args.Contains("--food-tooltips")) { FoodTooltipChecks.Run(gamePath); return 0; }
+    if (args.Contains("--food")) { FoodChecks.Run(mod); FoodTooltipChecks.Run(gamePath); TroughFoodChecks.Run(gamePath); SleepNutritionChecks.Run(mod); MedicineUseChecks.Run(); return 0; }
     if (args.Contains("--flow-sampling")) { BedRestChecks.Run(samplingOnly: true); return 0; }
     if (args.Contains("--labor")) { LocalizedTextChecks.Run(mod); NativeLaborExecutionChecks.Run(mod); return 0; }
     if (args.Contains("--potters-wheel")) {
@@ -246,6 +247,7 @@ try
     ChimneyChecks.Run();
     DebugValueChecks.Run();
     FoodChecks.Run(mod);
+    FoodTooltipChecks.Run(gamePath);
     WaterHeatingGameChecks.Run();
     ClothingChecks.Run();
     WaterImmersionChecks.Run();
