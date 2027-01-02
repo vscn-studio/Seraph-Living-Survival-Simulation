@@ -169,19 +169,35 @@ internal static class NutritionHandbookChecks
         icons = new IconUtil(api);
         var bridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
         var type = typeof(SeraphClientBridge).Assembly.GetType("Seraph.Client.NutritionHandbookDialog", true)!;
-        using var dialog = (GuiDialog)Activator.CreateInstance(type, All, null, [api, bridge], null)!;
-        Require(dialog.DrawOrder < 0.2, "The native handbook must render above the nutrition handbook.");
-        dialog.TryOpen();
+        GuiDialog dialog = null!;
+        IList entries = null!;
         var obsolete = new Item { Code = new("primitivesurvival:fishfillet-raw"), CreativeInventoryTabs = [] };
         Require(!NutritionHandbookDialog.PreviewStacks(obsolete, api).Any(), "Hidden foods must stay excluded.");
-        var entries = (IList)type.GetField("entries", All)!.GetValue(dialog)!;
+        var loading = type.GetField("loading", All)!;
         var catalog = System.Text.Json.JsonSerializer.Deserialize<FoodCatalog>(
             File.ReadAllText("assets/vsslssmod/config/foods.json"))!;
         typeof(SeraphClientBridge).GetProperty("Foods", All)!.SetValue(bridge, catalog);
+        using (var cancelled = new NutritionHandbookDialog(api, bridge))
+        {
+            cancelled.TryOpen();
+            cancelled.TryClose();
+            Require(loading.GetValue(cancelled) == null && cancelled.SingleComposer is null,
+                "Closing during loading retained a registry iterator or GUI textures.");
+        }
         foreach (var locale in new[] { "en", "zh-cn" })
         {
             Lang.ChangeLanguage(locale);
-            type.GetMethod("BuildEntries", All)!.Invoke(dialog, [bridge]);
+            dialog?.TryClose();
+            dialog?.Dispose();
+            dialog = new NutritionHandbookDialog(api, bridge);
+            Require(dialog.DrawOrder < 0.2, "The native handbook must render above the nutrition handbook.");
+            dialog.TryOpen();
+            entries = (IList)type.GetField("entries", All)!.GetValue(dialog)!;
+            Require(entries.Count == 0 && loading.GetValue(dialog) != null, "Opening the dialog enumerated the registry synchronously.");
+            dialog.SingleComposer.GetTextInput("nutrition-search").SetValue("game:dough-spelt");
+            for (var frame = 0; frame < 100 && loading.GetValue(dialog) != null; frame++) Call("ContinueLoading");
+            Require(loading.GetValue(dialog) == null && Count() == 0, "Search entered while loading was lost.");
+            dialog.SingleComposer.GetTextInput("nutrition-search").SetValue("");
             Require(entries.Count == 10, "Expected four ingredient samples and six baked pies. " + string.Join(" ", diagnostics));
             Call("Filter");
             Require(Count() == 9 && dialog.SingleComposer.GetToggleButton("nutrition-edible").On,
@@ -342,7 +358,10 @@ internal static class NutritionHandbookChecks
             var before = uploads;
             scrollbar.CurrentYPosition = 26; scrollbar.TriggerChanged();
             Require(uploads == before, "Sub-row scrolling recreated text textures.");
-            scrollbar.CurrentYPosition = 3000; scrollbar.TriggerChanged();
+            var rowHeight = (double)type.GetField("rowHeight", All)!.GetValue(dialog)!;
+            scrollbar.CurrentYPosition = (float)(rowHeight * scale + 1); scrollbar.TriggerChanged();
+            Require(uploads > before && uploads - before <= 2, "Scrolling one row rebuilt text for overlapping foods.");
+            scrollbar.CurrentYPosition = (float)((30 * rowHeight + 20) * scale); scrollbar.TriggerChanged();
             Require(composer.GetDynamicText("food-name-0").GetText() != "Food 0", "Scrolling does not update rows.");
             var elements = (IDictionary)typeof(GuiComposer).GetField("interactiveElements", All)!.GetValue(composer)!;
             var previews = elements.Values.OfType<GuiElement>().Where(e => e.GetType().Name == "NutritionItemSlot").ToArray();
@@ -372,6 +391,7 @@ internal static class NutritionHandbookChecks
         }
         dialog.OnGuiClosed();
         Require(dialog.SingleComposer is null, "Closing the handbook retains GUI textures.");
+        dialog.Dispose();
         Console.WriteLine("PASS native Cairo nutrition window in 2 languages x 3 scales x 3 viewport sizes: edible toggle, ingredient/meal/drink classification, title-bar buttons, tabs, search, filters, scrolling and disposal (mock GPU)");
     }
 }

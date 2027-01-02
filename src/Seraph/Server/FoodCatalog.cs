@@ -103,13 +103,21 @@ public sealed class FoodCatalog
         var code = stack.Collectible.Code.ToString();
         // A concrete code always wins over a family fallback. Longer prefixes win among
         // fallbacks, so e.g. fruit-pineapple is not swallowed by fruit-*.
-        return Foods.Select((profile, index) => new { profile, index, score = profile.Codes
-                .Where(pattern => Matches(code, pattern))
-                .Select(pattern => pattern.EndsWith('*') ? pattern.Length - 1 : 10000 + pattern.Length)
-                .DefaultIfEmpty(-1).Max() })
-            .Where(x => x.score >= 0)
-            .OrderByDescending(x => x.score).ThenBy(x => x.index)
-            .Select(x => x.profile).FirstOrDefault();
+        FoodProfile? fallback = null;
+        var longest = 0;
+        foreach (var profile in Foods)
+        foreach (var pattern in profile.Codes)
+        {
+            if (!pattern.EndsWith('*'))
+            {
+                if (code == pattern) return profile;
+                continue;
+            }
+            if (pattern.Length <= longest || !Matches(code, pattern)) continue;
+            longest = pattern.Length;
+            fallback = profile;
+        }
+        return fallback;
     }
     internal FoodDose Composition(ItemStack stack, double quantity, bool litres = false,
         IWorldAccessor? world = null, Entity? entity = null, bool inMeal = false, bool cooked = false, bool multi = false)
@@ -401,7 +409,7 @@ public sealed class FoodCatalog
     private static bool Matches(string code, string pattern)
     {
         // Precise profiles win; the separate native food-group fallback covers other domains.
-        return pattern.EndsWith('*') ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : code == pattern;
+        return pattern.EndsWith('*') ? code.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : code == pattern;
     }
 }
 

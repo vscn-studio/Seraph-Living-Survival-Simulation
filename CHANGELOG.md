@@ -1,6 +1,18 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.46 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.47 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.47 — 2027-01-02
+
+**中文**
+
+- 营养手册分帧加载，加载时可搜索。打开和调整窗口时只排版列表可见区域，滚动时复用已有文字纹理。
+- 校正手册中的维生素 A 补给量，补充前期和后期的钙来源，以及屠宰、刮皮后的炼脂方法。
+
+**English**
+
+- The nutrition handbook accepts searches while it loads over multiple frames. Opening and resizing lay out only the viewport. Scrolling reuses text textures for foods that stay in view.
+- Corrected vitamin A amounts in the handbook and added calcium sources for early and late play, plus instructions for rendering fat after butchering and hide scraping.
 
 ## 1.0.46 — 2027-01-02
 
