@@ -1,4 +1,10 @@
 {
+  "item-oilportion-sunflower": "Sunflower oil",
+  "item-oilportion-peanut": "Peanut oil",
+  "item-oilportion-soybean": "Soybean oil",
+  "incontainer-item-oilportion-sunflower": "Sunflower oil",
+  "incontainer-item-oilportion-peanut": "Peanut oil",
+  "incontainer-item-oilportion-soybean": "Soybean oil",
   "item-jamhoneyportion": "Honey",
   "maplayer-vsslssmodpollution": "Water and air quality",
   "tabname-vsslssmod": "Seraph: Survival Simulation",

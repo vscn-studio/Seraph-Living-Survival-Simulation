@@ -1,6 +1,6 @@
 # Seraph A Living Survival Simulation
 
-**Seraph: A Living Survival Simulation 1.0.46** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
+**Seraph: A Living Survival Simulation 1.0.47** for Vintage Story **1.22.x**. Install the main mod on both the client and server. The optional debug mod is client-side and requires VSImGui 1.2.7.
 
 [简体中文](README.md) · [Changelog](CHANGELOG.md) · [Test modpack](MODPACK.md) · [API documentation](API.md)
 
@@ -10,7 +10,7 @@ Build with the adjacent Immersive Maps API project or set MapsApiProject or Maps
 
 ## Installation
 
-Install the main package `vsslssmod-1.0.46.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.46.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
+Install the main package `vsslssmod-1.0.47.zip` in the `Mods` directory on the client and server. The optional `vsslssmoddebug-1.0.47.zip` package requires VSImGui 1.2.7. Keep the server and all clients on the same mod version.
 
 Seraph runs on its own and does not require other gameplay mods. Its only required dependency is Vintage Story 1.22.x. VSImGui is required only by the optional debug package, not by the main mod.
 
@@ -41,7 +41,13 @@ See the [compatibility catalogue](assets/vsslssmod/config/compatibility.json) fo
 ## Features
 
 - **Nutrition and digestion** Hover over the stomach icon to see the mass of each colored layer. The large intestine icon shows bowel load. The panel also tracks calories, six nutrient reserves and electrolytes. Use the searchable food handbook to compare foods. When glycogen is sufficient, some post-meal energy is converted to fat, producing up to 25 W of additional body heat in total.
-- **Vitamin A** use is about 3.33 points per game day. Food restores twice as much below 20 points. The bonus tapers off by 40. With Butchering installed, use clean offal in pies, blood sausage or black pudding to replenish vitamin A.
+- **Nutrition handbook** Search by name or item code while the creative inventory grid loads. With Pinyin Search enabled, search Chinese names by full pinyin, initials or a mix of pinyin and Chinese characters. Hover to inspect nutrition and left-click to open a recipe. Select a nutrient on the left and use By content, By name and Edible in the title bar.
+- **Vitamin A** use is about 3.33 points per game day. A fresh carrot supplies about 1.89 points and a portion of pumpkin 1.83. Food restores twice as much below 20 points. The bonus tapers off by 40. With Butchering installed, use clean offal in pies, blood sausage or black pudding to replenish vitamin A.
+- **Calcium** use is 10 points per game day. A full reserve lasts 10 days. Each 1000 mg of calcium supplies 10 points. Start with cabbage and flax grain, then add soybeans to cooked meals. Later, 500 mL of milk and two individually eaten cheddar slices supply about 10.17 points.
+- **Simmered fish bones** Cook the bones from a filleted fish with 1 L of water for 350 mg of calcium. Each serving has a 1% chance of a small bone lodging in the esophagus. The pain fades over two game hours.
+- **Vegetable oil** Press sunflower seeds, peanuts or soybeans for 20, 40 or 10 mL per portion respectively. Each portion also yields one oilseed cake for small or large troughs. Press eight portions of olives for 10 mL of olive oil. Cook three portions of flax flour with 1 L of water for 50 mL of linseed oil. With Cottage Industry, mill olives or flax grain before pressing. Rustic Cookery counts each bowl’s share of oil toward nutrition.
+- **Rendering fat** Larger animals yield more fat based on species and weight. To render meat, fill two pot slots with 1 L of water each and the other two with one portion of raw red meat or bushmeat each. Butchering also supports two raw prime cuts. Stack two cooked batches in one crafting slot for one lump of rendered fat and three portions of edible cracklings.
+- **Vegetable oil soap** Boil down 0.5 L of SLSS lye in a cooking pot to obtain dry soap alkali. Seal one portion with 120 mL of any one of the five oils above in a barrel for 12 game hours to make one bar of soap.
 - **Food processing** Cooking tracks the portions of each ingredient. Water loss changes the weight and concentration of nutrients. With Long-term Food, press eight portions of chopped corn for 10 mL of oil. One serving of chips uses 20 mL of corn oil or one piece of rendered fat.
 - **Specialty foods** Perfectly baked, fully filled pies with a top crust and cooked or salted pemmican restore 5% more vitamin and mineral reserves. Cheddar and mushroom pâté bars give 8% more. Blue cheese and Rustic Cookery braises thickened with roux give 10% more. Only the final dish earns a bonus. Calories stay the same.
 - **Food safety** Drop intact fruit, vegetables, grains and legumes into water for a few seconds to rinse them. Cloudy water works more slowly and polluted water can contaminate the harvest. Fully bake pies and Rustic Cookery roasts, and finish cooking braises and egg dishes to clear pathogens from the ingredients. Toppings added afterwards can introduce contamination.

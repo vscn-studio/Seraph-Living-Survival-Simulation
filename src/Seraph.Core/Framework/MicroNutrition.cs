@@ -11,6 +11,7 @@ public static class MicroNutrition
     public static double DailyPointsFor(string id) => id switch
     {
         "a" => 100d / 30,
+        "calcium" => 10,
         "c" or "bcomplex" => 100d / 7,
         _ => DailyPoints
     };

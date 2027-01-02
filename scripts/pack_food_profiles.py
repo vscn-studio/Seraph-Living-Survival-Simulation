@@ -390,8 +390,65 @@ def extend_pack(foods, add, clone, find, dehydrate, composite, data):
             alias(f'game:fishchunk-{shape}-{size}-cooked','game:fish-cooked',size/4,
                   basis=f'Cooked cod fillet 180 g at size 4; game fish chunk size {size}/4, same edible density')
 
+    add_oil_profiles(foods)
+    add_cracklings(foods)
+    add_fish_bone(foods)
+
     # B-complex must not disappear when any one of its four components is absent.
     # Every ingredient now has all fields, and composites retain all nine.
     for p in foods:
         macro=p['Per100G']
         p['EnergyKJPer100G']=macro.get('carbohydrate',0)*17+macro.get('protein',0)*17+macro.get('fat',0)*37
+
+
+def add_oil_profiles(foods):
+    olive = next(p for p in foods if 'expandedfoods:foodoilportion-olive' in p['Codes'])
+    olive['Codes'].append('game:oilportion-olive')
+    seeds = copy.deepcopy(next(p for p in foods if 'pemmican:foodoilportion-corn' in p['Codes']))
+    seeds['Codes'] = ['game:oilportion-' + crop for crop in ('flax', 'sunflower', 'peanut', 'soybean')]
+    seeds['Coverage'] = 'substitution'
+    seeds['PortionG'] = 9.1
+    seeds['PortionBasis'] = 'Seed oil using corn oil composition. 100 units/L at 0.91 g/mL, split by actual volume in the dish.'
+    foods.append(seeds)
+
+
+def add_cracklings(foods):
+    def profile(code):
+        return next(p for p in foods if code in p['Codes'])
+
+    meat = profile('game:redmeat-cooked')
+    lump = profile('game:fat-rendered')
+    lump_fat = lump['PortionG'] * lump['Per100G']['fat'] / 100
+    # The pot accepts two cuts and the straining recipe combines two batches.
+    # Limit separation to whole lumps within 80% of available fat. All cuts
+    # share the same cooked composition, including Butchering prime cuts.
+    for code in ('game:redmeat-cooked', 'game:bushmeat-cooked', 'butchering:primemeat-cooked'):
+        cut = profile(code)
+        fat = 4 * cut['PortionG'] * cut['Per100G']['fat'] / 100
+        if int(.8 * fat / lump_fat) != 1 or cut['Per100G'] != meat['Per100G']:
+            raise ValueError('Review rendered fat yield for ' + code)
+    batch = 4 * meat['PortionG']
+    dry = batch * (1 - meat['WaterGPer100G'] / 100) - lump_fat
+    mass = dry / .8  # 20% final moisture
+    result = copy.deepcopy(meat)
+    result.update(Codes=['vsslssmod:cracklings'], Coverage='recipe', PortionG=mass / 3,
+                  PortionBasis='Four cooked cuts less one rendered lump, dried to 20% moisture, split three ways',
+                  Ingredients=['game:redmeat-raw'] * 4, WaterGPer100G=20)
+    for field in ('SodiumMgPer100G', 'PotassiumMgPer100G'):
+        result[field] *= batch / mass
+    for field in ('Per100G', 'MicroPer100G'):
+        result[field] = {k: v * batch / mass for k, v in meat[field].items()}
+    result['Per100G']['fat'] -= lump_fat * 100 / mass
+    foods.append(result)
+
+
+def add_fish_bone(foods):
+    # Explicit game portion for the separate skeleton left after filleting.
+    # Keep the fillet's composition independent of this calcium source.
+    bone = copy.deepcopy(next(p for p in foods if 'game:fish-cooked' in p['Codes']))
+    bone.update(Codes=['vsslssmod:softfishbone'], Coverage='substitution', PortionG=20,
+                Source='USDA SR Legacy NDB 15016 for residual cooked cod. Seraph skeleton model supplies calcium and moisture.',
+                Ingredients=['game:bone-fish'], PortionBasis='20 g softened skeleton including 350 mg calcium',
+                WaterGPer100G=68)
+    bone['MicroPer100G']['calciumMg'] = 1750
+    foods.append(bone)

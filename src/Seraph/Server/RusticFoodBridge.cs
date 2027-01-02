@@ -105,7 +105,7 @@ internal static class RusticFoodBridge
         {
             if (stack is null || count == 0) continue;
             if (index >= 64 || !float.IsFinite(count) || count < 0) throw new InvalidDataException("Invalid serving ingredients.");
-            var entry = new TreeAttribute(); entry.SetItemstack("Stack", stack.Clone()); entry.SetDouble("Quantity", count / portions);
+            var entry = new TreeAttribute(); entry.SetItemstack("Stack", stack.Clone()); entry.SetDouble("Quantity", (double)count / portions);
             section[(index++).ToString()] = entry;
         }
         section.SetInt("Count", index); Root(bowl)[key] = section;

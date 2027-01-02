@@ -36,8 +36,16 @@ internal static class HandbookChecks
             }
             return null;
         });
+        // VTML resolves itemstack tags while laying out the page. Test-Handbook.ps1 checks the asset codes.
+        var world = RoutingProxy.Make(typeof(IClientWorldAccessor), (m, args) => m.Name switch {
+            "GetBlock" => new Block { Code = (AssetLocation)args![0]!, BlockId = 1 },
+            "GetItem" => new Item { Code = (AssetLocation)args![0]!, ItemId = 1 },
+            _ => throw new Exception(m.Name)
+        });
+        var registry = RoutingProxy.Make(typeof(IClassRegistryAPI), (_, _) => null);
         var client = (ICoreClientAPI)RoutingProxy.Make(typeof(ICoreClientAPI), (m, _) => m.Name switch {
-            "get_Logger" => logger, "get_Gui" => gui, _ => throw new Exception(m.Name)
+            "get_Logger" => logger, "get_Gui" => gui, "get_World" => world,
+            "get_ClassRegistry" => registry, _ => throw new Exception(m.Name)
         });
         var layouts = 0;
         var previews = 0;

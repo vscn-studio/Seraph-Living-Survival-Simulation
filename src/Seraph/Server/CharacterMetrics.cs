@@ -275,7 +275,7 @@ internal sealed partial class ServerCoordinator
             Metric("healingrate", text: healing, detail: care),
             .. effects
                 .Where(e => e.Id is "fever" or "food-poisoning" or "dysentery" or "sepsis" or "insect-carrier" or "renal-hyperactivity" or "smoke-inhalation"
-                    or "water-scald" or "cold-stomach" or "hot-stomach")
+                    or "water-scald" or "cold-stomach" or "hot-stomach" or "fishbone")
                 .Select(e => Metric("syndrome-" + e.Id, text: L(s.Player, "syndrome-row", L(s.Player, "effect-" + e.Id), e.Severity * 100),
                     detail: !details ? "" : DescribeSyndrome(s, frame, e.Id))),
             .. wounds.OrderByDescending(w => w.EventSequence).Select(w => Metric("wound-" + w.EventSequence,

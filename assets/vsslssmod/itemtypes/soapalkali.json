@@ -1,0 +1,12 @@
+{
+  "code": "soapalkali",
+  "shape": { "base": "game:item/food/flour" },
+  "texture": { "base": "game:item/resource/crushed/borax" },
+  "attributes": { "inContainerTexture": { "base": "game:item/resource/crushed/borax" } },
+  "creativeinventory": { "general": ["*"], "items": ["*"], "vsslssmod": ["*"] },
+  "maxstacksize": 64,
+  "guiTransform": {
+    "rotation": { "x": 150, "y": 12, "z": 0 },
+    "origin": { "x": 0.52, "y": 0.09, "z": 0.49 }, "scale": 2.54
+  }
+}

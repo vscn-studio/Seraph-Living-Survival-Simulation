@@ -129,6 +129,8 @@ internal sealed class FoodInfoBehavior : CollectibleBehavior
             section.AppendLine(L("food-risk-enteric", N(dose.EntericHazard * 100)));
         if (dose.PlantPoison > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
             section.AppendLine(L("food-risk-plant-poison", N(dose.PlantPoison * 100)));
+        if (dose.FishBonePortions > 0)
+            section.AppendLine(L("food-risk-fishbone", N(dose.FishBoneRisk * 100)));
         if (dose.Spoilage > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)
             section.AppendLine(L("food-spoilage", N(dose.Spoilage * 100)));
         if (dose.AlcoholG > Seraph.Core.Framework.PathogenLoads.StorageEpsilon)

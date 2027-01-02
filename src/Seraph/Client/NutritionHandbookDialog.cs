@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Diagnostics;
 using Seraph.Core.Framework;
 using Seraph.Server;
 using Vintagestory.API.Client;
@@ -11,26 +11,50 @@ namespace Seraph.Client;
 /// <summary>Client catalogue using the same server-supplied portions as food consumption.</summary>
 internal sealed class NutritionHandbookDialog : GuiDialog
 {
-    private sealed record Entry(DummySlot Slot, string Name, KeyValuePair<string, string>[] Details, double Water, double Energy, double[] Nutrients, bool[] Known, bool Edible);
+    private delegate bool PinyinContains(ReadOnlySpan<char> text, ReadOnlySpan<char> search);
+
+    internal sealed record Entry(ItemStack Stack, string Name, string Basis, FoodDose Dose, bool Edible)
+    {
+        public string Code { get; } = Stack.Collectible.Code.ToString();
+    }
     private static readonly string[] Categories = ["all", "water", "carbohydrate", "protein", "fat", "fiber", "electrolytes", "calcium", "iron", "zinc", "a", "c", "bcomplex"];
     private readonly ICoreClientAPI api;
+    private PinyinContains? pinyin;
     private readonly List<Entry> entries = [];
+    private IEnumerator<bool>? loading;
     private double guiScale;
     private int frameWidth, frameHeight;
     private string search = "", category = "all";
     private bool sortByContent;
     private bool edibleOnly = true;
     private GuiElementToggleButton? pressedSort;
-    private double scroll, rowHeight;
-    private int rowCount, renderedStart = -1;
-    private ElementBounds? content, clip;
-    private Entry[] displayed = [];
+    private NutritionItemGrid? grid;
 
     internal NutritionHandbookDialog(ICoreClientAPI api, SeraphClientBridge bridge) : base(api)
     {
         this.api = api;
-        BuildEntries(bridge);
+        pinyin = BindPinyin(api);
+        if (bridge.Foods is { } foods && api.World.Player?.Entity is { } player)
+            loading = BuildEntries(foods, player);
         Compose();
+    }
+
+    // Reuse the optional client mod's configured matcher and query cache. Binding once
+    // avoids reflection and full item-description generation while typing.
+    private static PinyinContains? BindPinyin(ICoreClientAPI api)
+    {
+        try
+        {
+            var system = api.ModLoader.GetModSystem("PinyinSearch.PinyinSearchModSystem");
+            var matcher = system?.GetType().GetProperty("Matcher")?.GetValue(null);
+            return matcher?.GetType().GetMethod("Contains", [typeof(ReadOnlySpan<char>), typeof(ReadOnlySpan<char>)])
+                ?.CreateDelegate<PinyinContains>(matcher);
+        }
+        catch (Exception ex)
+        {
+            api.Logger.Warning("[vsslssmod] Pinyin Search unavailable: {0}", ex.GetBaseException().Message);
+            return null;
+        }
     }
 
     public override string ToggleKeyCombinationCode => null!;
@@ -38,44 +62,82 @@ internal sealed class NutritionHandbookDialog : GuiDialog
     public override bool UnregisterOnClose => true;
     // Keep this below the native handbook (0.2) so recipe pages remain on top.
     public override double DrawOrder => 0.15;
-    public override void OnGuiClosed() { pressedSort = null; base.OnGuiClosed(); ClearComposers(); }
-
-    private void BuildEntries(SeraphClientBridge bridge)
+    public override void OnGuiClosed()
     {
-        if (bridge.Foods is not { } foods || api.World.Player?.Entity is not { } player) return;
+        loading?.Dispose();
+        loading = null;
+        entries.Clear();
+        grid = null;
+        pressedSort = null;
+        base.OnGuiClosed();
+        ClearComposers();
+    }
+
+    // Mod stack providers and player knowledge must run on the game thread. Yield between
+    // previews, including empty collectibles, so a large registry can span many frames.
+    private void ContinueLoading()
+    {
+        if (loading is null) return;
+        var start = Stopwatch.GetTimestamp();
+        while (loading.MoveNext())
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 2) return;
+        loading.Dispose();
+        loading = null;
+        Filter();
+    }
+
+    private IEnumerable<ItemStack> SafePreviews(AssetLocation code, IEnumerable<ItemStack> previews)
+    {
+        using var iterator = previews.GetEnumerator();
+        while (true)
+        {
+            try { if (!iterator.MoveNext()) yield break; }
+            catch (Exception ex)
+            {
+                api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", code, ex.Message);
+                yield break;
+            }
+            yield return iterator.Current;
+        }
+    }
+
+    private IEnumerator<bool> BuildEntries(FoodCatalog foods, EntityPlayer player)
+    {
         var seen = new HashSet<(AssetLocation Code, string Attributes)>();
         var crusts = new List<ItemStack>();
         var fillings = new List<ItemStack>();
         foreach (var collectible in api.World.Items.Cast<CollectibleObject>().Concat(api.World.Blocks))
         {
-            if (collectible.Code is null) continue;
-            try
+            yield return true;
+            if (collectible?.Code is null) continue;
+            foreach (var stack in SafePreviews(collectible.Code, PreviewStacks(collectible, api)))
             {
-                foreach (var stack in PreviewStacks(collectible, api))
+                yield return true;
+                try
                 {
-                    if (!seen.Add((stack.Collectible.Code, stack.Attributes.ToJsonToken()))
+                    if (!seen.Add((stack.Collectible.Code, stack.Attributes.Count == 0 ? "" : stack.Attributes.ToJsonToken()))
                         || !FoodKnowledgeCompatibility.IsKnownToPlayer(player, stack)) continue;
                     AddEntry(stack);
                     var part = stack.ItemAttributes?["inPieProperties"].AsObject<InPieProperties>();
                     if (part?.PartType == EnumPiePartType.Crust) crusts.Add(stack);
                     if (part?.PartType == EnumPiePartType.Filling) fillings.Add(stack);
                 }
+                catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", collectible.Code, ex.Message); }
             }
-            catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", collectible.Code, ex.Message); }
         }
         if (api.World.GetBlock(new AssetLocation("game:pie-perfect")) is BlockPie bakedPie && crusts.Count > 0)
         {
             foreach (var filling in fillings)
             {
-                try
+                foreach (var pie in SafePreviews(filling.Collectible.Code, PiePreviews(api, bakedPie, crusts, filling)))
                 {
-                    foreach (var pie in PiePreviews(api, bakedPie, crusts, filling))
-                        if (FoodKnowledgeCompatibility.IsKnownToPlayer(player, pie)) AddEntry(pie);
+                    yield return true;
+                    if (FoodKnowledgeCompatibility.IsKnownToPlayer(player, pie)) AddEntry(pie);
                 }
-                catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped pie filling {0}: {1}", filling.Collectible.Code, ex.Message); }
             }
         }
-        entries.Sort((a, b) => StringComparer.CurrentCultureIgnoreCase.Compare(a.Name, b.Name));
+        var byName = StringComparer.CurrentCultureIgnoreCase;
+        entries.Sort((a, b) => byName.Compare(a.Name, b.Name));
 
         void AddEntry(ItemStack stack)
         {
@@ -83,18 +145,6 @@ internal sealed class NutritionHandbookDialog : GuiDialog
             {
                 var (dose, basis) = PreviewNutrition(foods, api.World, player, stack);
                 if (!dose.Mapped) return;
-                var values = new List<KeyValuePair<string, string>>
-                {
-                    new("", Lang.Get("vsslssmod:" + basis)),
-                    new("water", Lang.Get("vsslssmod:food-water-only", N(dose.WaterL * 1000))),
-                    new("energy", Lang.Get("vsslssmod:food-energy-only", N(dose.EnergyKJ / 4.184)))
-                };
-                for (var i = 0; i < Nutrients.All.Length; i++)
-                    if (Nutrients.All[i].Id is not ("d" or "k") && dose.Known[i] && dose.Nutrients[i] > 0)
-                        values.Add(new(Nutrients.All[i].Id, Lang.Get("vsslssmod:nutrient-short-" + Nutrients.All[i].Id) + " " + N(dose.Nutrients[i]) + " " + Nutrients.All[i].Unit));
-                var inventory = new DummyInventory(api);
-                inventory.OnAcquireTransitionSpeed += (_, _, _) => 0;
-                var slot = new DummySlot(stack, inventory); inventory[0] = slot;
                 var name = stack.GetName();
                 if (stack.Block is BlockPie pie && pie.GetContents(api.World, stack) is { Length: 6 } contents && contents[0] is { } crust)
                 {
@@ -103,8 +153,7 @@ internal sealed class NutritionHandbookDialog : GuiDialog
                     name += " · " + crust.GetName() + " · " + Lang.Get(contents[5] is null
                         ? "vsslssmod:nutrition-pie-open" : "vsslssmod:nutrition-pie-covered");
                 }
-                entries.Add(new(slot, name, values.ToArray(), dose.WaterL, dose.EnergyKJ,
-                    (double[])dose.Nutrients.Clone(), (bool[])dose.Known.Clone(), IsEdible(slot, api.World, player)));
+                entries.Add(new(stack, name, basis, dose, IsEdible(stack, api.World, player)));
             }
             catch (Exception ex) { api.Logger.Debug("[vsslssmod] Nutrition handbook skipped {0}: {1}", stack.Collectible.Code, ex.Message); }
         }
@@ -115,12 +164,21 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         pressedSort = null;
         guiScale = Math.Max(.25, RuntimeEnv.GUIScale);
         frameWidth = api.Render.FrameWidth; frameHeight = api.Render.FrameHeight;
-        var height = Math.Clamp(frameHeight / guiScale - 32, 300, 660);
+        var padding = GuiStyle.ElementToDialogPadding;
+        var gap = GuiElementItemSlotGridBase.unscaledSlotPadding;
+        var pitch = GuiElementPassiveItemSlot.unscaledSlotSize + gap;
+        // Fit the creative inventory's 15 by 9 grid, reducing it by whole slots on small screens.
+        var top = padding + 70;
+        var frame = top + padding + gap + 6;
+        var visibleRows = Math.Clamp((int)((frameHeight / guiScale - 32 - frame) / pitch), 4, 9);
+        var height = frame + visibleRows * pitch;
         var tabHeight = Math.Min(25, (height - 58 - (Categories.Length - 1) * 2) / Categories.Length);
         var tabFont = CairoFont.WhiteDetailText().WithFontSize((float)Math.Min(14, tabHeight - 3));
         var tabs = Categories.Select(id => new GuiTab { Name = Lang.Get("vsslssmod:nutrition-category-" + id) }).ToArray();
         var tabWidth = Math.Ceiling(tabs.Max(tab => tabFont.GetTextExtents(tab.Name).Width) / guiScale) + 14;
-        var width = Math.Clamp(frameWidth / guiScale - 32, 420, 920) - tabWidth;
+        var margins = 2 * padding + 31 + gap + 12;
+        var columns = Math.Clamp((int)((frameWidth / guiScale - 32 - tabWidth - margins) / pitch), 6, 15);
+        var width = columns * pitch + margins;
         var sortFont = CairoFont.WhiteDetailText();
         var sortWidth = Math.Max(64, Math.Ceiling(new[] { "nutrition-sort-content", "nutrition-sort-name", "nutrition-edible" }.Max(key =>
             sortFont.GetTextExtents(Lang.Get("vsslssmod:" + key)).Width) / guiScale) + 14);
@@ -129,31 +187,21 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         titleFont.UnscaledFontsize *= Math.Min(1, Math.Max(1, width - 82 - 3 * sortWidth - 28) * guiScale
             / Math.Max(1, titleFont.GetTextExtents(title).Width));
         var controlsRight = width - 82;
-        const double top = 82;
-        var visibleHeight = height - top - 42;
-        const double listX = 16;
-        var listWidth = width - listX - 48;
-        var textWidth = listWidth - 62;
-        var font = CairoFont.WhiteSmallText();
-        double TextHeight(string text) => api.Gui.Text.GetMultilineTextHeight(font, text, textWidth * guiScale) / guiScale;
-        var nameHeight = Math.Max(24, entries.Select(e => TextHeight(e.Name)).DefaultIfEmpty(24).Max());
-        double SummaryHeight(Entry entry)
-        {
-            using var measure = new GuiElementRichtext(api, SummaryComponents(entry, font, measure: true),
-                ElementBounds.Fixed(0, 0, textWidth, 1).WithEmptyParent());
-            measure.CalcHeightAndPositions();
-            return measure.TotalHeight / guiScale + 4;
-        }
-        var nutritionHeight = Math.Max(44, entries.Select(SummaryHeight).DefaultIfEmpty(44).Max());
-        rowHeight = Math.Max(66, nameHeight + nutritionHeight + 16);
-        rowCount = (int)Math.Ceiling(visibleHeight / rowHeight) + 1;
+        var searchWidth = Math.Min(250, (width - 2 * padding - 31) * .6);
+        var viewport = ElementStdBounds.SlotGrid(EnumDialogArea.None, padding + 6, top + 3, columns, visibleRows)
+            .FixedGrow(gap, gap);
+        var inset = ElementBounds.Fixed(padding, top, viewport.fixedWidth + 12, viewport.fixedHeight + 6);
+        grid = new NutritionItemGrid(api, columns, visibleRows, OpenRecipe);
         // Include the external tabs when centering the complete window on screen.
-        var root = ElementStdBounds.AutosizedMainDialog.WithFixedSize(width, height)
+        var root = ElementBounds.Fixed(0, 0, width, height).WithAlignment(EnumDialogArea.CenterMiddle)
             .WithFixedAlignmentOffset(tabWidth / 2, 0);
         var composer = api.Gui.CreateCompo("vsslssmod-nutrition-handbook", root)
             .AddShadedDialogBG(ElementBounds.Fill)
             .AddDialogTitleBar(title, () => TryClose(), titleFont)
-            .AddTextInput(ElementBounds.Fixed(16, 42, width - 32, 30), value => { search = value.Trim(); Filter(); }, CairoFont.TextInput(), "nutrition-search");
+            .AddTextInput(ElementBounds.Fixed(padding, 45, searchWidth, 30), value => { search = value.Trim(); Filter(); },
+                CairoFont.TextInput(), "nutrition-search")
+            .AddDynamicText("", CairoFont.WhiteSmallText().WithOrientation(EnumTextOrientation.Right),
+                ElementBounds.Fixed(padding + searchWidth + 8, 52, inset.fixedWidth - searchWidth - 8, 26), "nutrition-count");
         composer.AddToggleButton(Lang.Get("vsslssmod:nutrition-sort-content"), sortFont, _ => Sort(true),
                 ElementBounds.Fixed(controlsRight - 3 * sortWidth - 8, 4, sortWidth, 22), "nutrition-sort-content")
             .AddToggleButton(Lang.Get("vsslssmod:nutrition-sort-name"), sortFont.Clone(), _ => Sort(false),
@@ -163,54 +211,60 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         composer.AddInteractiveElement(new CategoryTabs(api, tabs, tabFont,
             ElementBounds.Fixed(-tabWidth, 42, tabWidth, height - 58), tabHeight,
             (index, _) => { category = Categories[index]; Filter(); }), "nutrition-categories");
-        clip = ElementBounds.Fixed(listX, top, listWidth, visibleHeight);
-        content = ElementBounds.Fixed(0, 0, listWidth, visibleHeight);
-        composer.BeginClip(clip).BeginChildElements(content);
-        for (var i = 0; i < rowCount; i++)
-        {
-            var rowIndex = i;
-            composer.AddInteractiveElement(new NutritionItemSlot(api, ElementBounds.Fixed(2, i * rowHeight + 5, 48, 48),
-                () => EntryAtRow(rowIndex)?.Slot, OpenRecipe), "food-slot-" + i);
-            composer.AddDynamicText("", font, ElementBounds.Fixed(60, i * rowHeight + 3, textWidth, nameHeight), "food-name-" + i);
-            composer.AddRichtext(Array.Empty<RichTextComponentBase>(), ElementBounds.Fixed(60, i * rowHeight + nameHeight + 7, textWidth, nutritionHeight), "food-nutrients-" + i);
-        }
-        composer.EndChildElements().EndClip()
-            .AddVerticalScrollbar(value => { scroll = value / guiScale; RefreshRows(); },
-                ElementBounds.Fixed(listX + listWidth + 6, top, 14, visibleHeight), "nutrition-scroll")
-            .AddDynamicText("", font, ElementBounds.Fixed(listX, height - 35, listWidth, 25), "nutrition-count");
+        composer.AddInset(inset, 3)
+            .BeginClip(viewport)
+            .AddInteractiveElement(grid, "nutrition-grid")
+            .EndClip()
+            .AddVerticalScrollbar(grid.ScrollTo, ElementStdBounds.VerticalScrollbar(inset), "nutrition-scroll");
         SingleComposer = composer.Compose();
-        SingleComposer.GetTextInput("nutrition-search").SetPlaceHolderText(Lang.Get("vsslssmod:nutrition-handbook-search"));
-        SingleComposer.GetTextInput("nutrition-search").SetValue(search);
-        Filter();
+        SingleComposer.GetTextInput("nutrition-search").SetPlaceHolderText(Lang.Get(pinyin is null
+            ? "vsslssmod:nutrition-handbook-search" : "vsslssmod:nutrition-handbook-search-pinyin"));
+        // Restoring text fires the native change handler, which also filters the grid.
+        if (search.Length > 0) SingleComposer.GetTextInput("nutrition-search").SetValue(search);
+        else Filter();
     }
 
     private void Filter()
     {
-        if (SingleComposer is null || clip is null) return;
+        if (SingleComposer is null || grid is null) return;
         SingleComposer.GetToggleButton("nutrition-sort-content").SetValue(sortByContent);
         SingleComposer.GetToggleButton("nutrition-sort-name").SetValue(!sortByContent);
         SingleComposer.GetToggleButton("nutrition-edible").SetValue(edibleOnly);
-        var index = Array.FindIndex(Nutrients.All, n => n.Id == category);
+        SingleComposer.GetVerticalTab("nutrition-categories").SetValue(Array.IndexOf(Categories, category), false);
+        if (loading is not null)
+        {
+            SingleComposer.GetDynamicText("nutrition-count").SetNewText(Lang.Get("vsslssmod:nutrition-loading"));
+            return;
+        }
+        var index = Nutrients.IndexOf(category);
         var pieSearch = search.Replace("派", "馅饼", StringComparison.Ordinal);
+        // ZeroPinyin uses a 64-bit query mask with one bit reserved for acceptance.
+        var phonetic = pinyin is not null && search.Length is > 0 and < 64 ? search.ToLowerInvariant() : "";
         var matches = entries.Where(entry =>
             (!edibleOnly || entry.Edible)
+            && (category == "all" || category == "water" && entry.Dose.WaterL > 0
+                || index >= 0 && entry.Dose.Known[index] && entry.Dose.Nutrients[index] > 0)
             && (search.Length == 0 || entry.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                || pieSearch != search && entry.Slot.Itemstack!.Block is BlockPie && entry.Name.Contains(pieSearch, StringComparison.CurrentCultureIgnoreCase)
-                || entry.Slot.Itemstack!.Collectible.Code.ToString().Contains(search, StringComparison.OrdinalIgnoreCase))
-            && (category == "all" || category == "water" && entry.Water > 0
-                || index >= 0 && entry.Known[index] && entry.Nutrients[index] > 0));
-        displayed = (sortByContent
-            ? matches.OrderByDescending(entry => category == "water" ? entry.Water
-                : index >= 0 ? entry.Nutrients[index] : entry.Energy).ThenBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
-            : matches.OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)).ToArray();
-        scroll = 0; renderedStart = -1;
-        SingleComposer.GetVerticalTab("nutrition-categories").SetValue(Array.IndexOf(Categories, category), false);
+                || pieSearch != search && entry.Stack.Block is BlockPie && entry.Name.Contains(pieSearch, StringComparison.CurrentCultureIgnoreCase)
+                || entry.Code.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || phonetic.Length > 0 && MatchesPinyin(entry.Name, phonetic)));
+        var displayed = (sortByContent
+            ? matches.OrderByDescending(entry => category == "water" ? entry.Dose.WaterL
+                : index >= 0 ? entry.Dose.Nutrients[index] : entry.Dose.EnergyKJ)
+            : matches).ToArray();
         SingleComposer.GetDynamicText("nutrition-count").SetNewText(Lang.Get("vsslssmod:nutrition-count", displayed.Length));
-        var scrollbar = SingleComposer.GetScrollbar("nutrition-scroll");
-        scrollbar.CurrentYPosition = 0;
-        // SetHeights invokes the scroll callback. Never set scrollbar heights from RefreshRows.
-        scrollbar.SetHeights((float)(clip.fixedHeight * guiScale), (float)(Math.Max(clip.fixedHeight, displayed.Length * rowHeight) * guiScale));
-        RefreshRows();
+        grid.SetEntries(displayed, category, SingleComposer.GetScrollbar("nutrition-scroll"));
+    }
+
+    private bool MatchesPinyin(string name, string query)
+    {
+        try { return pinyin?.Invoke(name, query) == true; }
+        catch (Exception ex)
+        {
+            pinyin = null;
+            api.Logger.Warning("[vsslssmod] Pinyin Search failed: {0}", ex.GetBaseException().Message);
+            return false;
+        }
     }
 
     private void Sort(bool byContent) { sortByContent = byContent; Filter(); }
@@ -242,32 +296,14 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         base.OnMouseUp(args);
     }
 
-    private void RefreshRows()
-    {
-        if (SingleComposer is null || clip is null || content is null) return;
-        scroll = Math.Clamp(scroll, 0, Math.Max(0, displayed.Length * rowHeight - clip.fixedHeight));
-        var start = (int)(scroll / rowHeight);
-        content.fixedY = -(scroll - start * rowHeight);
-        content.CalcWorldBounds();
-        // Only a viewport of rows owns text textures; sub-row scrolling just moves their bounds.
-        if (renderedStart == start) return;
-        renderedStart = start;
-        for (var i = 0; i < rowCount; i++)
-        {
-            var entry = EntryAtRow(i);
-            SingleComposer.GetDynamicText("food-name-" + i).SetNewText(entry?.Name ?? "");
-            SingleComposer.GetRichtext("food-nutrients-" + i).SetNewText(entry is null ? [] : SummaryComponents(entry, CairoFont.WhiteSmallText()));
-        }
-    }
-
     // Null/empty means excluded from the native handbook (including obsolete mod items).
     internal static IEnumerable<ItemStack> PreviewStacks(CollectibleObject collectible, ICoreClientAPI api)
-        => (collectible.GetHandBookStacks(api) ?? [])
-            .Select(stack => stack.Clone());
-
-    internal static bool IsEdible(ItemSlot slot, IWorldAccessor world, EntityPlayer player)
     {
-        if (slot.Itemstack is not { } stack) return false;
+        foreach (var stack in collectible.GetHandBookStacks(api) ?? []) yield return stack.Clone();
+    }
+
+    internal static bool IsEdible(ItemStack stack, IWorldAccessor world, EntityPlayer player)
+    {
         if (stack.Block is BlockMeal meal)
         {
             var servings = FoodCatalog.MealServings(meal, world, stack);
@@ -349,24 +385,6 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         }
     }
 
-    private RichTextComponentBase[] SummaryComponents(Entry entry, CairoFont font, bool measure = false)
-    {
-        var result = new List<RichTextComponentBase>();
-        foreach (var detail in entry.Details)
-        {
-            if (result.Count > 0) result.Add(new RichTextComponent(api, " · ", font));
-            var valueFont = font;
-            if (measure || detail.Key == category)
-            {
-                valueFont = font.Clone();
-                valueFont.FontWeight = Cairo.FontWeight.Bold;
-                valueFont.Color = [1, .25, .25, 1];
-            }
-            result.Add(new RichTextComponent(api, detail.Value, valueFont));
-        }
-        return result.ToArray();
-    }
-
     private void OpenRecipe(ItemStack stack)
     {
         if (api.LinkProtocols?.TryGetValue("handbook", out var open) != true || open is null) return;
@@ -380,21 +398,19 @@ internal sealed class NutritionHandbookDialog : GuiDialog
         }, "vsslssmod-nutrition-recipe");
     }
 
-    private Entry? EntryAtRow(int row)
-    {
-        var index = (int)(scroll / rowHeight) + row;
-        return index >= 0 && index < displayed.Length ? displayed[index] : null;
-    }
-
     public override void OnRenderGUI(float deltaTime)
     {
         if (!IsOpened()) return;
         if (frameWidth != api.Render.FrameWidth || frameHeight != api.Render.FrameHeight || Math.Abs(guiScale - RuntimeEnv.GUIScale) > .001)
-        { ClearComposers(); Compose(); }
+        {
+            var first = grid?.FirstIndex ?? 0;
+            ClearComposers();
+            Compose();
+            if (first > 0) grid?.RevealRow(first, SingleComposer.GetScrollbar("nutrition-scroll"));
+        }
+        ContinueLoading();
         base.OnRenderGUI(deltaTime);
     }
-
-    private static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     private sealed class CategoryTabs : GuiElementVerticalTabs
     {

@@ -1,0 +1,59 @@
+[
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/variantgroups/0/states/-", "value": "sunflower" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/variantgroups/0/states/-", "value": "peanut" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/variantgroups/0/states/-", "value": "soybean" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/textureByType/*-sunflower", "value": { "base": "game:block/food/pie/fill-cheddar", "alpha": 155 } },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/textureByType/*-peanut", "value": { "base": "game:block/food/pie/fill-pumpkin", "alpha": 175 } },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "add", "path": "/textureByType/*-soybean", "value": { "base": "game:block/food/pie/fill-potato", "alpha": 145 } },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "move", "fromPath": "/textureByType/*", "path": "/vsslssDefaultOilTexture" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "move", "fromPath": "/vsslssDefaultOilTexture", "path": "/textureByType/*" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "copy", "fromPath": "/textureByType/*-sunflower", "path": "/attributes/waterTightContainerProps/textureByType/*-sunflower" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "copy", "fromPath": "/textureByType/*-peanut", "path": "/attributes/waterTightContainerProps/textureByType/*-peanut" },
+  { "file": "game:itemtypes/liquid/oilportion.json", "op": "copy", "fromPath": "/textureByType/*-soybean", "path": "/attributes/waterTightContainerProps/textureByType/*-soybean" },
+  {
+    "file": "game:itemtypes/liquid/oilportion.json", "op": "move",
+    "fromPath": "/attributes/waterTightContainerProps/textureByType/*", "path": "/vsslssDefaultOilTexture"
+  },
+  {
+    "file": "game:itemtypes/liquid/oilportion.json", "op": "move",
+    "fromPath": "/vsslssDefaultOilTexture", "path": "/attributes/waterTightContainerProps/textureByType/*"
+  },
+  {
+    "file": "game:blocktypes/wood/trough-small.json",
+    "op": "add",
+    "path": "/attributes/contentConfig/-",
+    "value": {
+      "code": "oilcake",
+      "content": { "type": "item", "code": "vsslssmod:oilcake" },
+      "quantityPerFillLevel": 1,
+      "maxFillLevels": 8,
+      "shapesPerFillLevel": [
+        "game:block/wood/trough/small/grainfill1", "game:block/wood/trough/small/grainfill1",
+        "game:block/wood/trough/small/grainfill2", "game:block/wood/trough/small/grainfill2",
+        "game:block/wood/trough/small/grainfill3", "game:block/wood/trough/small/grainfill3",
+        "game:block/wood/trough/small/grainfill4", "game:block/wood/trough/small/grainfill4"
+      ],
+      "textureCode": "contents-flax"
+    }
+  },
+  {
+    "file": "game:blocktypes/wood/trough-large.json",
+    "op": "add",
+    "path": "/attributes/contentConfig/-",
+    "value": {
+      "code": "oilcake",
+      "content": { "type": "item", "code": "vsslssmod:oilcake" },
+      "quantityPerFillLevel": 2,
+      "maxFillLevels": 8,
+      "shapesPerFillLevel": [
+        "game:block/wood/trough/large/grainfill1", "game:block/wood/trough/large/grainfill1",
+        "game:block/wood/trough/large/grainfill2", "game:block/wood/trough/large/grainfill2",
+        "game:block/wood/trough/large/grainfill3", "game:block/wood/trough/large/grainfill3",
+        "game:block/wood/trough/large/grainfill4", "game:block/wood/trough/large/grainfill4"
+      ],
+      "textureCode": "contents-flax"
+    }
+  },
+  { "file": "game:itemtypes/food/vegetable.json", "op": "replace", "path": "/attributesByType/*-olive/juiceableProperties/litresPerItem", "value": 0.00125 },
+  { "file": "game:recipes/cooking/oil.json", "op": "replace", "path": "/4/cooksInto/quantity", "value": 5, "side": "Server" }
+]

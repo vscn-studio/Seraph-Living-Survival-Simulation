@@ -1,4 +1,10 @@
 {
+  "item-oilportion-sunflower": "葵花籽油",
+  "item-oilportion-peanut": "花生油",
+  "item-oilportion-soybean": "大豆油",
+  "incontainer-item-oilportion-sunflower": "葵花籽油",
+  "incontainer-item-oilportion-peanut": "花生油",
+  "incontainer-item-oilportion-soybean": "大豆油",
   "item-jamhoneyportion": "蜂蜜",
   "maplayer-vsslssmodpollution": "水质与空气",
   "tabname-vsslssmod": "炽天使：生存模拟",

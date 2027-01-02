@@ -1,0 +1,17 @@
+[
+  {
+    "dependsOn": [{ "modid": "butchering" }],
+    "file": "butchering:recipes/cooking/fatrender.json",
+    "side": "Server", "op": "replace", "path": "/0/cooksInto/code",
+    "value": "vsslssmod:renderedmeat"
+  },
+  {
+    "dependsOn": [{ "modid": "butchering" }],
+    "file": "butchering:recipes/cooking/fatrender.json",
+    "side": "Server", "op": "replace", "path": "/0/perishableProps",
+    "value": {
+      "type": "Perish", "freshHours": { "avg": 48 }, "transitionHours": { "avg": 24 },
+      "transitionRatio": 1, "transitionedStack": { "type": "item", "code": "game:rot" }
+    }
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "code": "oilmash",
+  "class": "ItemPressedMash",
+  "variantgroups": [{ "code": "crop", "states": ["sunflower", "peanut", "soybean"] }],
+  "attributes": {
+    "juiceableProperties": {
+      "liquidStack": { "type": "item", "code": "game:oilportion-{crop}", "stacksize": 1 },
+      "pressedStack": { "type": "item", "code": "vsslssmod:oilmash-{crop}", "stacksize": 1 },
+      "returnStack": {
+        "type": "item", "code": "vsslssmod:oilcake",
+        "stacksizeByType": { "*-sunflower": 50, "*-peanut": 25, "*-soybean": 100 }
+      }
+    }
+  },
+  "shape": { "base": "game:item/pressedmash" },
+  "texturesByType": {
+    "*-sunflower": { "material": { "base": "game:block/food/grain/sunflower" } },
+    "*-peanut": { "material": { "base": "game:block/food/pie/fill-peanut" } },
+    "*-soybean": { "material": { "base": "game:block/wood/barrel/raw-soybean" } }
+  },
+  "creativeinventory": { "general": ["*"], "items": ["*"] },
+  "maxstacksize": 1,
+  "guiTransform": {
+    "rotation": { "x": 153, "y": -33, "z": 0 },
+    "origin": { "x": 0.5, "y": 0.125, "z": 0.5 }, "scale": 2.15
+  }
+}

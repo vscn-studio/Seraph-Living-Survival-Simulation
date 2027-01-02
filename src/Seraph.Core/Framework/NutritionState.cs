@@ -104,7 +104,7 @@ public sealed record NutritionState
     public long UnmappedPortions { get; init; }
 
     public static NutritionState Starting() => new() {
-        CalibrationVersion = 2,
+        CalibrationVersion = 3,
         IndependentZinc = true,
         Reserve = Nutrients.All.Select(n => n.Id is "carbohydrate" or "protein" or "fat" or "fiber" ? 0 : n.Maximum * .5).ToArray(),
         Known = Enumerable.Repeat(true, Nutrients.All.Length).ToArray()
@@ -132,7 +132,7 @@ public sealed record NutritionState
         return new(known / (double)MicroNutrition.Groups.Length, known == 0 ? 0 : sufficient / known);
     }
 
-    public string? Validate() => Version != 1 || CalibrationVersion is < 1 or > 2 || !BodyProfile.In(StomachWasteG, 0, 5000)
+    public string? Validate() => Version != 1 || CalibrationVersion is < 1 or > 3 || !BodyProfile.In(StomachWasteG, 0, 5000)
         || !BodyProfile.In(BowelProducedG, 0, 1e12)
         || !BodyProfile.In(RepairEnergyKJ, 0, 1e9)
         || !BodyProfile.In(PendingWaterWasteMl, 0, 1e9) || !BodyProfile.In(AbsorbedWaterWasteMl, 0, 1e12)

@@ -1,0 +1,12 @@
+{
+  "ingredientPattern": "M",
+  "width": 1,
+  "height": 1,
+  "ingredients": {
+    "M": {
+      "type": "item", "code": "vsslssmod:renderedmeat", "quantity": 2,
+      "returnedStack": { "type": "item", "code": "game:fat-rendered", "quantity": 1 }
+    }
+  },
+  "output": { "type": "item", "code": "vsslssmod:cracklings", "quantity": 3 }
+}

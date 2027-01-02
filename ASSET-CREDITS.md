@@ -12,6 +12,7 @@ Project code and project-created assets are copyright HansJack, except where sta
 
 ## Models
 
+- Oilseed cake and unstrained rendered meat use original Blockbench geometry and UV layouts. Seed oils, press mash, dry soap alkali, cracklings and simmered fish bones reuse Vintage Story item shapes. All of these items reference textures from the installed game at runtime. The Vintage Story 1.22.8 shapes and textures belong to Anego Studios.
 - The six timber machine assemblies and sixteen component item models are original Blockbench geometry. The models reference Anego Studios' Vintage Story 1.22.8 textures for plain oak, debarked oak, end grain, generic and oak planks, iron plate, iron ingot, tarnished iron sheet, steel sheet, leather and rope. The game's wooden axles and angled gears, Logging Expanded and Immersive Woodworking provided visual and mechanical references.
 - Timber in transit uses the installed game's and mods' item and block meshes at runtime, including Logging Expanded's branched and limbed trunk variants and Immersive Woodworking products.
 

@@ -1,0 +1,47 @@
+[
+  {
+    "code": "plantsoap-sunflower",
+    "sealHours": 12,
+    "ingredients": [
+      { "type": "item", "code": "vsslssmod:soapalkali", "quantity": 1 },
+      { "type": "item", "code": "game:oilportion-sunflower", "litres": 0.12, "consumeLitres": 0.12 }
+    ],
+    "output": { "type": "item", "code": "vsslssmod:soap", "stackSize": 1 }
+  },
+  {
+    "code": "plantsoap-peanut",
+    "sealHours": 12,
+    "ingredients": [
+      { "type": "item", "code": "vsslssmod:soapalkali", "quantity": 1 },
+      { "type": "item", "code": "game:oilportion-peanut", "litres": 0.12, "consumeLitres": 0.12 }
+    ],
+    "output": { "type": "item", "code": "vsslssmod:soap", "stackSize": 1 }
+  },
+  {
+    "code": "plantsoap-soybean",
+    "sealHours": 12,
+    "ingredients": [
+      { "type": "item", "code": "vsslssmod:soapalkali", "quantity": 1 },
+      { "type": "item", "code": "game:oilportion-soybean", "litres": 0.12, "consumeLitres": 0.12 }
+    ],
+    "output": { "type": "item", "code": "vsslssmod:soap", "stackSize": 1 }
+  },
+  {
+    "code": "plantsoap-olive",
+    "sealHours": 12,
+    "ingredients": [
+      { "type": "item", "code": "vsslssmod:soapalkali", "quantity": 1 },
+      { "type": "item", "code": "game:oilportion-olive", "litres": 0.12, "consumeLitres": 0.12 }
+    ],
+    "output": { "type": "item", "code": "vsslssmod:soap", "stackSize": 1 }
+  },
+  {
+    "code": "plantsoap-flax",
+    "sealHours": 12,
+    "ingredients": [
+      { "type": "item", "code": "vsslssmod:soapalkali", "quantity": 1 },
+      { "type": "item", "code": "game:oilportion-flax", "litres": 0.12, "consumeLitres": 0.12 }
+    ],
+    "output": { "type": "item", "code": "vsslssmod:soap", "stackSize": 1 }
+  }
+]

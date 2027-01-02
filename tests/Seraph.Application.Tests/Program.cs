@@ -115,12 +115,27 @@ Check("Legacy electrolyte and vitamin queues migrate to the calibrated scale", (
     var decoded = ShadowSaveCodec.Decode(ShadowSaveCodec.Encode(oldSave), save.WorldId, save.PlayerUid);
     Require(decoded.Success);
     var migrated = decoded.Save!.Framework.Nutrition;
-    Require(migrated.CalibrationVersion == 2
+    Require(migrated.CalibrationVersion == 3
         && Math.Abs(migrated.Get("electrolytes").Reserve - 10.5) < 1e-9
         && Math.Abs(migrated.Get("electrolytes").Pending - 10.5) < 1e-9);
     Require(Math.Abs(migrated.Get("a").Pending - MicroNutrition.DailyPointsFor("a")) < 1e-9
         && Math.Abs(migrated.Get("c").Pending - MicroNutrition.DailyPointsFor("c")) < 1e-9
         && Math.Abs(migrated.Get("bcomplex").Pending - MicroNutrition.DailyPointsFor("bcomplex")) < 1e-9);
+});
+Check("Pending calcium retains its intake fraction across a single conversion", () =>
+{
+    foreach (var version in new[] { 1, 2, 3 })
+    {
+        var diet = NutritionState.Starting() with { CalibrationVersion = version };
+        diet.Pending[Nutrients.IndexOf("calcium")] = version == 3 ? 5 : 11;
+        var saved = save with { Framework = save.Framework with { Nutrition = diet } };
+        for (var i = 0; i < 2; i++)
+        {
+            saved = ShadowSaveCodec.Decode(ShadowSaveCodec.Encode(saved), save.WorldId, save.PlayerUid).Save!;
+            var calcium = saved.Framework.Nutrition.Get("calcium");
+            Require(calcium.Reserve == 50 && calcium.Pending == 5 && calcium.DailyBudget == 10);
+        }
+    }
 });
 Check("Save rejects wrong world or UID", () =>
 {
@@ -215,7 +230,7 @@ Check("Remove stale stomach weight on load without discarding food, drinks or bl
 });
 Check("Nutrition and energy compartments survive save without storing derived buffs", () =>
 {
-    var frame = new FrameworkState { OxygenKnown = true, Nutrition = new() { IndependentZinc = true, CalibrationVersion = 2,
+    var frame = new FrameworkState { OxygenKnown = true, Nutrition = new() { IndependentZinc = true, CalibrationVersion = 3,
         GutMassG = 200, GutFoodWaterG = 150,
         Reserve = Nutrients.All.Select(n => n.DailyBudget * 2).ToArray(),
         Pending = Nutrients.All.Select(n => n.DailyBudget * .2).ToArray(),

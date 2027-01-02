@@ -87,6 +87,7 @@ public static class Treatments
     {
         var pain = Math.Max(WoundPain.Resolve(s.Wounds, w => Relief(s, "pain", w.EventSequence)),
             Math.Max(.35 * s.MuscleSoreness, DrinkingTemperature.StomachInjury(s) * .5));
+        pain = Math.Max(pain, ComplaintSeverity(s, "fishbone") * (1 - Relief(s, "pain")));
         // Negative net relief represents withdrawal ache, including without a wound.
         var relief = s.TreatmentEffectsEnabled ? s.ExternalPainRelief : 0;
         return (relief < 0 ? Math.Min(1, pain - relief) : pain * (1 - relief)) * AdrenalineEffects.Pain(s);

@@ -34,7 +34,12 @@ try
     }
     if (args.Contains("--bleeding")) { BleedingChecks.Run(mod, bandageOnly: true); return 0; }
     if (args.Contains("--food-registry")) { ReleaseFoodChecks.Registry(args[Array.IndexOf(args, "--food-registry") + 1]); return 0; }
-    if (args.Contains("--nutrition-handbook")) { NutritionHandbookChecks.Run(args[Array.IndexOf(args, "--nutrition-handbook") + 1]); return 0; }
+    if (args.Contains("--nutrition-handbook"))
+    {
+        var index = Array.IndexOf(args, "--nutrition-handbook");
+        NutritionHandbookChecks.Run(args[index + 1], args.ElementAtOrDefault(index + 2));
+        return 0;
+    }
     if (args.Contains("--smithing-tooltips")) { SmithingTooltipChecks.Run(args[Array.IndexOf(args, "--smithing-tooltips") + 1]); return 0; }
     if (args.Contains("--dark-adaptation")) { DarkAdaptationChecks.Run(); return 0; }
     if (args.Contains("--panels")) {

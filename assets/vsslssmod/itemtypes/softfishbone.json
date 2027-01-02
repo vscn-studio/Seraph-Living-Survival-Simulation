@@ -1,0 +1,20 @@
+{
+  "code": "softfishbone",
+  "shape": { "base": "game:item/bone-fish" },
+  "textures": { "bonehumanoid": { "base": "game:block/food/dairy/curdswhey" } },
+  "attributes": { "inContainerTexture": { "base": "game:block/food/dairy/curdswhey" } },
+  "creativeinventory": { "general": ["*"], "items": ["*"], "vsslssmod": ["*"] },
+  "maxstacksize": 32,
+  "nutritionProps": { "foodcategory": "Protein", "satiety": 20 },
+  "transitionableProps": [{
+    "type": "Perish",
+    "freshHours": { "avg": 48 },
+    "transitionHours": { "avg": 24 },
+    "transitionedStack": { "type": "item", "code": "game:rot" },
+    "transitionRatio": 1
+  }],
+  "guiTransform": {
+    "rotation": { "x": 124, "y": -24, "z": 0 },
+    "origin": { "x": 0.5, "y": 0.02, "z": 0.5 }, "scale": 3.15
+  }
+}

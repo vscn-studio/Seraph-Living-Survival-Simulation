@@ -205,6 +205,20 @@ internal static class ReleaseFoodChecks
 
         // Exercise retained stack serialization and resolution, including a fractional serving.
         var bridge = mod.GetType("Seraph.Server.RusticFoodBridge",true)!;
+        foreach (var kind in new[] { "olive", "flax", "sunflower", "peanut", "soybean" })
+        {
+            var oil = Stack("game:oilportion-" + kind, 107);
+            oil.StackSize = 25;
+            oil.Item.Attributes = milk.Item.Attributes;
+            var oilBowl = Stack("test:oil-bowl", 108);
+            var oilWorld = (IWorldAccessor)RoutingProxy.Make(typeof(IWorldAccessor), (m, _) => m.Name == "GetItem" ? oil.Item : null);
+            bridge.GetMethod("Fat", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [oilWorld, oilBowl, oil, 6]);
+            var share = new FoodDose();
+            RusticFoodBridge.AddRetained(catalog, oilWorld, oilBowl, share);
+            if (!share.Mapped || share.HasUnmapped) throw new Exception("Missing braising oil: " + kind);
+            Near(share.Nutrients[2] * 6, 227.5);
+            Near(share.EnergyKJ * 6, 227.5 * Seraph.Core.Framework.DietaryMetabolism.FatKJPerG);
+        }
         var meat = Stack("game:redmeat-raw",101); var bowl = Stack("test:bowl",102);
         bridge.GetMethod("Main",BindingFlags.NonPublic|BindingFlags.Static)!.Invoke(null,
             [bowl, new[] { (meat, 6f) }, 6]);

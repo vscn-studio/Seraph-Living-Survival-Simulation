@@ -94,7 +94,7 @@ internal static class FoodChecks
         Require(Nutrient(Dose(Food(EnumFoodCategory.Grain)), "bcomplex") == 0,
             "Incomplete B group treated missing evidence as zero.");
         physical.Density = 1.03;
-        Require(Math.Abs(Nutrient(Dose(liquid, .25, true), "calcium") - 22 * 2.575) < 1e-9,
+        Require(Math.Abs(Nutrient(Dose(liquid, .25, true), "calcium") - 10 * 2.575) < 1e-9,
             "Liquid physical micronutrients lost density/volume conversion.");
         catalog.Foods = [];
         Console.WriteLine("PASS physical micronutrient units, daily curve, fractions, zero/missing, B completeness and release catalog");

@@ -1,0 +1,20 @@
+{
+  "code": "cracklings",
+  "shape": { "base": "game:item/resource/clayraw" },
+  "textures": { "clay": { "base": "game:block/food/pie/fill-bushmeat" } },
+  "attributes": { "inContainerTexture": { "base": "game:block/food/pie/fill-bushmeat" } },
+  "creativeinventory": { "general": ["*"], "items": ["*"], "vsslssmod": ["*"] },
+  "maxstacksize": 32,
+  "nutritionProps": { "foodcategory": "Protein", "satiety": 240 },
+  "transitionableProps": [{
+    "type": "Perish",
+    "freshHours": { "avg": 120 },
+    "transitionHours": { "avg": 24 },
+    "transitionedStack": { "type": "item", "code": "game:rot" },
+    "transitionRatio": 1
+  }],
+  "guiTransform": {
+    "rotation": { "x": 142, "y": -35, "z": 0 },
+    "origin": { "x": 0.48, "y": 0.09, "z": 0.5 }, "scale": 2.2
+  }
+}

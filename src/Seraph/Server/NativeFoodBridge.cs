@@ -21,7 +21,12 @@ internal sealed class NativeFoodBridge : IDisposable
     {
         RusticFoodBridge.Install(harmony);
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityFruitPress), "updateSqueezeRel"),
-            postfix: new(typeof(NativeFoodBridge), nameof(CompressCorn)));
+            postfix: new(typeof(NativeFoodBridge), nameof(CompressOil)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityFruitPress), "onTick100msServer"),
+            postfix: new(typeof(NativeFoodBridge), nameof(FinishOilTransfer)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlockEntityFruitPress), "convertDryMash"),
+            prefix: new(typeof(NativeFoodBridge), nameof(CountOilcakes)),
+            postfix: new(typeof(NativeFoodBridge), nameof(RestoreOilcakes)));
         harmony.Patch(AccessTools.Method(typeof(EntityBehaviorHarvestable), nameof(EntityBehaviorHarvestable.GenerateDrops)),
             transpiler: new(typeof(NativeFoodBridge), nameof(HarvestRolls)));
         // Butchering replaces hook contents directly, bypassing native preservation.
@@ -62,15 +67,52 @@ internal sealed class NativeFoodBridge : IDisposable
             postfix: new(typeof(NativeFoodBridge), nameof(Baked)));
     }
 
-    // The press derives mash height from liquid yield. A full batch of corn
-    // kernels yields only a few cL, so its native piston would never touch it.
+    // Vanilla truncates litres * returnStack (e.g. 0.29 * 100 becomes 28).
+    // Only correct completed seed batches, after the press itself has emitted cake.
+    private static void CountOilcakes(BlockEntityFruitPress __instance, out int __state)
+    {
+        __state = 0;
+        if (__instance.MashSlot.Itemstack is not { Collectible.Code.Domain: "vsslssmod" } mash
+            || !mash.Collectible.Code.Path.StartsWith("oilmash-", StringComparison.Ordinal)) return;
+        var units = mash.ItemAttributes["juiceableProperties"]["returnStack"]["stacksize"].AsInt();
+        __state = (int)Math.Round(mash.Attributes.GetDouble("juiceableLitresTransfered") * units);
+    }
+
+    private static void RestoreOilcakes(BlockEntityFruitPress __instance, int __state)
+    {
+        if (__state > 0 && __instance.MashSlot.Itemstack is { Collectible.Code.Domain: "vsslssmod",
+            Collectible.Code.Path: "oilcake" } cake && cake.StackSize == __state - 1)
+            cake.StackSize = __state;
+    }
+
+    private static bool IsOilMash(AssetLocation code) => (code.Domain, code.Path) is
+        ("pemmican", "pressedmash-corn") or ("game", "pressedmash-olive") or ("cottageindustry", "oilcake-flax")
+        or ("vsslssmod", "oilmash-soybean" or "oilmash-sunflower" or "oilmash-peanut");
+
+    // A sub-unit remainder keeps the press marking itself dirty every tick even
+    // after the last 10 mL has entered the bucket. Match vanilla's dry cutoff.
+    private static void FinishOilTransfer(BlockEntityFruitPress __instance, ref double ___squeezedLitresLeft,
+        ref int ___dryStackSize)
+    {
+        if (___squeezedLitresLeft >= .009999 || __instance.MashSlot.Itemstack is not { } mash
+            || !IsOilMash(mash.Collectible.Code) || mash.Attributes.GetDouble("juiceableLitresLeft") >= .009999
+            || mash.Attributes.GetDouble("juiceableLitresTransfered") < .009999) return;
+        ___squeezedLitresLeft = 0;
+        mash.Attributes.SetDouble("juiceableLitresLeft", 0);
+        // Vanilla rolls dry solids per litre. Preserve a cake for small milled
+        // batches that lack a separate returnStack and would round down to zero.
+        if (mash.Collectible.Code.Domain is "game" or "cottageindustry")
+            ___dryStackSize = Math.Max(1, ___dryStackSize);
+    }
+
+    // The press derives mash height from liquid yield. Small oil batches give
+    // only a few cL, so the native piston would never touch them.
     // At full travel allow contact without increasing the recorded oil volume.
-    private static void CompressCorn(BlockEntityFruitPress __instance, RunningAnimation? anim,
+    private static void CompressOil(BlockEntityFruitPress __instance, RunningAnimation? anim,
         double ___screwPercent, ref double ___pressSqueezeRel)
     {
         if (anim is null || ___screwPercent != 0 || ___pressSqueezeRel < 1
-            || __instance.MashSlot.Itemstack is not { Collectible.Code.Domain: "pemmican",
-                Collectible.Code.Path: "pressedmash-corn" } mash
+            || __instance.MashSlot.Itemstack is not { } mash || !IsOilMash(mash.Collectible.Code)
             || mash.Attributes.GetDouble("juiceableLitresLeft") < .009999) return;
         ___pressSqueezeRel = Math.Min(.5, mash.Attributes.GetDouble("squeezeRel", 1));
         mash.Attributes.SetDouble("squeezeRel", ___pressSqueezeRel);

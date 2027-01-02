@@ -1,0 +1,15 @@
+{
+  "code": "oilcake",
+  "attributes": { "foodTags": ["fruitmash"] },
+  "shape": { "base": "vsslssmod:item/oilcake" },
+  "textures": {
+    "meal": { "base": "game:block/food/grain/rye" },
+    "rim": { "base": "game:block/food/pie/sunflower3" }
+  },
+  "creativeinventory": { "general": ["*"], "items": ["*"], "vsslssmod": ["*"] },
+  "maxstacksize": 1000,
+  "guiTransform": {
+    "rotation": { "x": 146, "y": -22, "z": 0 },
+    "origin": { "x": 0.5, "y": 0.05, "z": 0.5 }, "scale": 2.25
+  }
+}

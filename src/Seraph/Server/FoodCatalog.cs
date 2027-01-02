@@ -103,13 +103,21 @@ public sealed class FoodCatalog
         var code = stack.Collectible.Code.ToString();
         // A concrete code always wins over a family fallback. Longer prefixes win among
         // fallbacks, so e.g. fruit-pineapple is not swallowed by fruit-*.
-        return Foods.Select((profile, index) => new { profile, index, score = profile.Codes
-                .Where(pattern => Matches(code, pattern))
-                .Select(pattern => pattern.EndsWith('*') ? pattern.Length - 1 : 10000 + pattern.Length)
-                .DefaultIfEmpty(-1).Max() })
-            .Where(x => x.score >= 0)
-            .OrderByDescending(x => x.score).ThenBy(x => x.index)
-            .Select(x => x.profile).FirstOrDefault();
+        FoodProfile? fallback = null;
+        var longest = 0;
+        foreach (var profile in Foods)
+        foreach (var pattern in profile.Codes)
+        {
+            if (!pattern.EndsWith('*'))
+            {
+                if (code == pattern) return profile;
+                continue;
+            }
+            if (pattern.Length <= longest || !Matches(code, pattern)) continue;
+            longest = pattern.Length;
+            fallback = profile;
+        }
+        return fallback;
     }
     internal FoodDose Composition(ItemStack stack, double quantity, bool litres = false,
         IWorldAccessor? world = null, Entity? entity = null, bool inMeal = false, bool cooked = false, bool multi = false)
@@ -127,6 +135,7 @@ public sealed class FoodCatalog
         }
         if (Excluded(dose.Code)) return dose;
         quantity = EdibleQuantity(stack, quantity);
+        if (dose.Code == "vsslssmod:softfishbone") dose.FishBonePortions = quantity;
         var native = stack.Collectible.GetNutritionProperties(world!, stack, entity!);
         var liquid = BlockLiquidContainerBase.GetContainableProps(stack);
         dose.PathogenDose = PathogenLoads.Scale(World.PathogenMetadata.Read(stack),
@@ -401,7 +410,7 @@ public sealed class FoodCatalog
     private static bool Matches(string code, string pattern)
     {
         // Precise profiles win; the separate native food-group fallback covers other domains.
-        return pattern.EndsWith('*') ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : code == pattern;
+        return pattern.EndsWith('*') ? code.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : code == pattern;
     }
 }
 
@@ -417,6 +426,22 @@ internal sealed class FoodDose
     public double Spoilage;
     public IReadOnlyDictionary<string, double> PathogenDose = PathogenLoads.Empty;
     public double PlantPoison;
+    internal double FishBonePortions;
+    // Fractional servings multiply survival probabilities, so splitting a portion
+    // cannot increase the risk or avoid a roll by rounding the dose down.
+    internal double FishBoneRisk => 1 - Math.Pow(.99, FishBonePortions);
+
+    internal FrameworkState SwallowFishBones(FrameworkState frame, double now, out bool lodged)
+    {
+        lodged = false;
+        if (FishBonePortions <= 0) return frame;
+        var random = new DeterministicRandom(frame.RandomState);
+        lodged = random.NextUnit() < FishBoneRisk;
+        frame = frame with { RandomState = random.State };
+        if (!lodged) return frame;
+        frame = Treatments.Complain(frame, "fishbone", "fishbone", now, 2 * 3600, .25);
+        return frame with { Pain = Treatments.Pain(frame) };
+    }
     public double[] Nutrients = new double[Core.Framework.Nutrients.All.Length];
     public bool[] Known = new bool[Core.Framework.Nutrients.All.Length];
     public string Code = "";
@@ -463,6 +488,7 @@ internal sealed class FoodDose
         Spoilage = Math.Max(Spoilage, other.Spoilage);
         PathogenDose = PathogenLoads.Add(PathogenDose, PathogenLoads.Scale(other.PathogenDose, multiplier));
         PlantPoison += other.PlantPoison * multiplier;
+        FishBonePortions += other.FishBonePortions * multiplier;
         for (var i = 0; i < Nutrients.Length; i++) { Nutrients[i] += other.Nutrients[i] * multiplier; Known[i] |= other.Known[i]; }
         Mapped |= other.Mapped;
         HasUnmapped |= other.HasUnmapped;
@@ -582,7 +608,11 @@ internal sealed partial class ServerCoordinator
             frame = vomit.State; s.State = vomit.Body;
             if (vomit.Triggered) TriggerVomit(s);
         }
+        var lodged = false;
+        if (settings.Config.EnableClinicalEffects && actual.FishBonePortions > 0)
+            frame = actual.SwallowFishBones(frame, s.State.ElapsedBioSeconds, out lodged);
         s.Framework = frame;
+        if (lodged) Notify(s, "fishbone-warning");
         RecordDirtEvent(s, "spoiled-food", beforeIntake.Dirtiness);
         ProjectPhysiology(entity); SendSnapshot(s);
     }

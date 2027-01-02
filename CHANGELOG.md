@@ -1,6 +1,30 @@
 # 更新日志 / Changelog
 
-本文记录 1.0.0 至 1.0.46 的版本更新。日期为对应版本的提交日期。
+本文记录 1.0.0 至 1.0.47 的版本更新。日期为对应版本的提交日期。
+
+## 1.0.47 — 2027-01-02
+
+**中文**
+
+- 营养手册改用原版创意物品栏网格，修复滚动时文字重叠和错位。悬停查看营养，左键点击查看配方。保留标题栏筛选按钮、搜索、营养分类和排序规则。
+- 手册分帧加载，加载时即可搜索。网格随窗口大小和界面缩放调整行列，滚动时复用可见区域的槽位，调整窗口后保留浏览位置。
+- 营养手册支持“拼音搜索”1.0.4。启用后可用全拼、首字母或汉字与拼音混输搜索中文食物名，沿用该模组的模糊音设置和手册当前的筛选、排序。
+- 校正手册中的维生素 A 补给量，补充前期和后期的钙来源，以及屠宰、刮皮后的炼脂方法。
+- 钙每天消耗 10 点，每 1000 mg 补充 10 点，满储备可维持 10 天。旧存档保留已吸收的储备，待消化的钙按新比例换算。
+- 鱼骨加 1 L 水可炖软食用，每份提供 350 mg 钙，有 1% 的概率卡刺并引起短时食道疼痛。
+- 按种类和体重提高大型动物的脂肪产量。四份红肉、野味或 Butchering 上等肉经熬煮、分离可得一块炼制脂肪和三份油渣。
+- 葵花籽、花生和大豆可压榨成油，油饼可放入大小饲槽。校准原版及 Cottage Industry 的橄榄油与亚麻籽油产量，修正 Rustic Cookery 分餐时的油脂营养。五种油都可配合制皂干碱在桶中制皂。
+
+**English**
+
+- The nutrition handbook now uses the native creative inventory grid to fix overlapping text during scrolling. Hover to inspect nutrition and left-click to open a recipe. The title bar filters, search, nutrient tabs and sorting rules carry over.
+- Search while the handbook loads across frames. The grid adjusts its rows and columns to the window size and GUI scale, reuses slots as you scroll and keeps the current food in view when you resize the window.
+- The nutrition handbook supports Pinyin Search 1.0.4. Search Chinese food names with full pinyin, initials or mixed Chinese and pinyin. Results follow the mod’s fuzzy matching settings and the handbook’s active filters and sort order.
+- Corrected vitamin A amounts in the handbook and added calcium sources for early and late play, plus instructions for rendering fat after butchering and hide scraping.
+- Calcium use is now 10 points per day. Each 1000 mg supplies 10 points, and a full reserve lasts 10 days. Existing saves retain absorbed reserves and convert calcium awaiting digestion to the new scale.
+- Simmer fish bones in 1 L of water for 350 mg of calcium per serving. Each serving has a 1% chance of a lodged bone causing temporary pain.
+- Increased fat yields for large animals by species and weight. Rendering and straining four portions of red meat, bushmeat or Butchering prime meat yields one lump of rendered fat and three portions of cracklings.
+- Press sunflower seeds, peanuts or soybeans for oil and cakes that fit both trough sizes. Adjusted olive and linseed oil yields in the base game and Cottage Industry and corrected the oil nutrition in Rustic Cookery servings. All five oils work with dry soap alkali in a barrel.
 
 ## 1.0.46 — 2027-01-02
 

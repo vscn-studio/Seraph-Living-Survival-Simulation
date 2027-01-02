@@ -102,9 +102,13 @@ public static class ShadowSaveCodec
             diet = diet with { GutMassG = queued };
             save = save with { Framework = save.Framework with { Nutrition = diet } };
         }
-        if (diet.CalibrationVersion >= 2) return save;
-        var reserve = (double[])diet.Reserve.Clone();
+        if (diet.CalibrationVersion >= 3) return save;
         var pending = (double[])diet.Pending.Clone();
+        // Preserve the absorbed reserve and the physical mass of calcium awaiting digestion.
+        pending[Nutrients.IndexOf("calcium")] *= MicroNutrition.DailyPointsFor("calcium") / 22;
+        if (diet.CalibrationVersion == 2)
+            return save with { Framework = save.Framework with { Nutrition = diet with { CalibrationVersion = 3, Pending = pending } } };
+        var reserve = (double[])diet.Reserve.Clone();
         var electrolyte = Nutrients.IndexOf("electrolytes");
         // Legacy electrolytes used a 0..100 gram-like scale. Preserve its ratio
         // while moving to the physical 10.5 g capacity.
@@ -116,7 +120,7 @@ public static class ShadowSaveCodec
             pending[i] = Math.Max(0, pending[i] * MicroNutrition.DailyPointsFor(id) / MicroNutrition.DailyPoints);
         }
         return save with { Framework = save.Framework with { Nutrition = diet with {
-            CalibrationVersion = 2, Reserve = reserve, Pending = pending } } };
+            CalibrationVersion = 3, Reserve = reserve, Pending = pending } } };
     }
 
     private static string? Validate(ShadowSave save, string worldId, string playerUid)

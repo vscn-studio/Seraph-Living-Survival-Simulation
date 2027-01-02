@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Seraph.Server;
+using Seraph.Core.Framework;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Datastructures;
@@ -14,9 +15,38 @@ internal static class FoodCalibrationChecks
         double Amount(FoodProfile p, string key, double mass) => (p.Per100G.TryGetValue(key, out var v) ? v : p.MicroPer100G[key]) * mass / 100;
         void Near(double a, double b) { if (Math.Abs(a - b) > 1e-7) throw new Exception($"Calibration budget {a} != {b}"); }
         var milk = Profile("game:milkportion"); var meat = Profile("game:redmeat-raw");
+        var bones = catalog.Composition(Stack("vsslssmod:softfishbone"), 1);
+        Near(3.5, bones.Nutrients[Nutrients.IndexOf("calcium")]);
+        Near(.01, bones.FishBoneRisk);
+        var half = new FoodDose();
+        half.Add(bones, .5);
+        Near(1 - bones.FishBoneRisk, Math.Pow(1 - half.FishBoneRisk, 2));
+        var frame = FrameworkState.Create("fishbone-test");
+        var fillet = catalog.Composition(Stack("game:fish-cooked"), 1);
+        if (fillet.SwallowFishBones(frame, 0, out var hit) != frame || hit) throw new Exception("Fish fillet rolled a bone injury.");
+        var injuries = 0;
+        for (ulong seed = 1; seed <= 10000; seed++)
+        {
+            var eaten = bones.SwallowFishBones(frame with { RandomState = seed }, 0, out hit);
+            if (!hit) continue;
+            injuries++;
+            Near(.25, eaten.Pain);
+            Near(.125, Treatments.Pain(eaten with { TreatmentClockBioSeconds = 3600 }));
+            Near(0, Treatments.Pain(eaten with { TreatmentClockBioSeconds = 7200 }));
+        }
+        if (injuries is < 50 or > 150) throw new Exception("Unexpected fish bone injury frequency: " + injuries);
         Near(32.445, Amount(milk, "protein", 1030)); Near(250, meat.PortionG);
         Near(46.475, Amount(meat, "protein", meat.PortionG));
         var cooked = Profile("game:redmeat-cooked");
+        var cracklings = catalog.Composition(Stack("vsslssmod:cracklings"), 3);
+        var rendered = catalog.Composition(Stack("game:fat-rendered"), 1);
+        foreach (var code in new[] { "game:redmeat-raw", "game:bushmeat-raw", "butchering:primemeat-raw" })
+        {
+            var input = catalog.Composition(Stack(code), 4, cooked: true);
+            Near(input.Nutrients[2], rendered.Nutrients[2] + cracklings.Nutrients[2]);
+            Near(input.Nutrients[1], rendered.Nutrients[1] + cracklings.Nutrients[1]);
+            Near(input.EnergyKJ, rendered.EnergyKJ + cracklings.EnergyKJ);
+        }
         foreach (var key in new[] { "protein", "fat", "ironMg", "zincMg" })
             Near(Amount(meat, key, meat.PortionG), Amount(cooked, key, cooked.PortionG));
         var powder = Profile("pemmican:longmilk-dry");
@@ -100,6 +130,21 @@ internal static class FoodCalibrationChecks
         Near(9, original["drops"].AsArray()![0]["quantity"]["avg"].AsDouble());
         if (FoodCalibration.CalibrateAnimal(pig, catalog)) throw new Exception("Yield calibration applied twice");
 
+        foreach (var (code, kg, initial, expected) in new[] {
+            ("pig-eurasian-adult-female", 150, 2d, 6d), ("pig-eurasian-elder-male", 150, 4d, 10d),
+            ("bear-brown-adult-male", 505, 3d, 9d), ("deer-moose-adult-male", 650, 2d, 6d),
+            ("sheep-bighorn-adult-male", 130, 1d, 2.3), ("wolf-adult", 76, 1.25, 1.25) })
+        {
+            var behavior = JsonObject.FromJson(JsonSerializer.Serialize(new { code = "harvestable",
+                drops = new[] { new { code = "game:fat", quantity = new { avg = initial, @var = .3 } } } }));
+            var animal = new EntityProperties { Code = new("game:" + code), Weight = kg, Server = new([behavior], new()) };
+            FoodCalibration.CalibrateAnimal(animal, catalog);
+            var quantity = animal.Server.BehaviorsAsJsonObj[0]["drops"].AsArray()![0]["quantity"];
+            Near(expected, quantity["avg"].AsDouble());
+            Near(.3, quantity["var"].AsDouble());
+            if (FoodCalibration.CalibrateAnimal(animal, catalog)) throw new Exception("Repeated fat calibration");
+        }
+
         foreach (var (code, weight, kind, grams) in new[] {
             ("chicken-hen", .8f, "poultry", 240),
             ("hare-adult", 4f, "redmeat", 1000),
@@ -160,20 +205,22 @@ internal static class FoodCalibrationChecks
         using var bridge = new NativeFoodBridge();
         var press = new BlockEntityFruitPress();
         var squeeze = HarmonyLib.AccessTools.Method(typeof(BlockEntityFruitPress), "updateSqueezeRel");
-        foreach (var (code, count, frame, shouldPress) in new[] {
-            ("pemmican:pressedmash-corn", 8, 99, true), ("pemmican:pressedmash-corn", 16, 99, true),
-            ("pemmican:pressedmash-corn", 7, 99, false), ("pemmican:pressedmash-corn", 8, 98, false),
-            ("game:pressedmash-apple", 8, 99, false) })
+        foreach (var (code, litres, frame, shouldPress) in new[] {
+            ("pemmican:pressedmash-corn", 8 * (double).00125f, 99, true), ("pemmican:pressedmash-corn", .02, 99, true),
+            ("pemmican:pressedmash-corn", 7 * (double).00125f, 99, false), ("pemmican:pressedmash-corn", .01, 98, false),
+            ("game:pressedmash-olive", .011, 99, true), ("cottageindustry:oilcake-flax", .0165, 99, true),
+            ("vsslssmod:oilmash-soybean", .01, 99, true),
+            ("vsslssmod:oilmash-sunflower", .02, 99, true), ("vsslssmod:oilmash-peanut", .04, 99, true),
+            ("game:pressedmash-apple", .01, 99, false) })
         {
             var mash = press.MashSlot.Itemstack = new ItemStack(new Item { Code = new(code) });
-            double litres = count * (double).00125f;
             mash.Attributes.SetDouble("juiceableLitresLeft", litres);
             squeeze.Invoke(press, [new RunningAnimation { Animation = new Animation { QuantityFrames = 100 }, CurrentFrame = frame }]);
             if ((mash.Attributes.GetDouble("squeezeRel") < 1) != shouldPress
                 || mash.Attributes.GetDouble("juiceableLitresLeft") != litres)
-                throw new Exception($"Press failed for {count} {code} at frame {frame}");
+                throw new Exception($"Press failed for {litres} L of {code} at frame {frame}");
         }
-        Console.WriteLine("PASS native corn mash compression, liquid volume, piston travel and fruit isolation");
+        Console.WriteLine("PASS native oil press compression, liquid volume, piston travel and fruit isolation");
         var chunk = RoutingProxy.Make(typeof(IWorldChunk), (_, _) => null);
         var blocks = RoutingProxy.Make(typeof(IBlockAccessor), (m, _) => m.Name == "GetChunkAtBlockPos" ? chunk : null);
         ICoreAPI api = null!;

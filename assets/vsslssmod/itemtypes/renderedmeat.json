@@ -1,0 +1,22 @@
+{
+  "code": "renderedmeat",
+  "shape": { "base": "vsslssmod:item/renderedmeat" },
+  "textures": {
+    "meat": { "base": "game:item/food/meat/cooked" },
+    "fat": { "base": "game:block/food/dairy/curdswhey" }
+  },
+  "attributes": { "inContainerTexture": { "base": "game:block/food/pie/fill-mixedmeat" } },
+  "creativeinventory": { "general": ["*"], "items": ["*"], "vsslssmod": ["*"] },
+  "maxstacksize": 32,
+  "transitionableProps": [{
+    "type": "Perish",
+    "freshHours": { "avg": 48 },
+    "transitionHours": { "avg": 24 },
+    "transitionedStack": { "type": "item", "code": "game:rot" },
+    "transitionRatio": 1
+  }],
+  "guiTransform": {
+    "rotation": { "x": 150, "y": 150, "z": 0 },
+    "origin": { "x": 0.5, "y": 0.08, "z": 0.5 }, "scale": 2.65
+  }
+}

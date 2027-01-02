@@ -931,7 +931,8 @@
     },
     {
       "Codes": [
-        "expandedfoods:foodoilportion-olive"
+        "expandedfoods:foodoilportion-olive",
+        "game:oilportion-olive"
       ],
       "Source": "USDA SR Legacy NDB 04053; Oil, olive, salad or cooking",
       "Confidence": "medium",
@@ -14342,6 +14343,120 @@
         "folateUgDFE": 6.288333333333332,
         "b12Ug": 0.9342666666666667
       }
+    },
+    {
+      "Codes": [
+        "game:oilportion-flax",
+        "game:oilportion-sunflower",
+        "game:oilportion-peanut",
+        "game:oilportion-soybean"
+      ],
+      "Source": "USDA SR Legacy NDB 04518; Oil, corn, industrial and retail, all purpose salad or cooking",
+      "Confidence": "medium",
+      "Preparation": "as-served",
+      "Coverage": "substitution",
+      "PortionMethod": "explicit",
+      "PortionG": 9.1,
+      "PortionBasis": "Seed oil using corn oil composition. 100 units/L at 0.91 g/mL, split by actual volume in the dish.",
+      "Density": 0.91,
+      "WaterGPer100G": 0.0,
+      "EnergyKJPer100G": 3700.0,
+      "SodiumMgPer100G": 0.0,
+      "PotassiumMgPer100G": 0.0,
+      "Per100G": {
+        "carbohydrate": 0,
+        "protein": 0.0,
+        "fat": 100.0,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 0.0,
+        "ironMg": 0.0,
+        "zincMg": 0.0,
+        "vitaminAUgRAE": 0.0,
+        "vitaminCMg": 0.0,
+        "b1Mg": 0.0,
+        "b6Mg": 0.0,
+        "folateUgDFE": 0.0,
+        "b12Ug": 0.0
+      }
+    },
+    {
+      "Codes": [
+        "vsslssmod:cracklings"
+      ],
+      "Source": "USDA SR Legacy NDB 23568; Beef, ground, 85% lean meat / 15% fat, patty, cooked, broiled",
+      "Confidence": "medium",
+      "Preparation": "cooked",
+      "Coverage": "recipe",
+      "PortionMethod": "explicit",
+      "PortionG": 98.82499999999999,
+      "PortionBasis": "Four cooked cuts less one rendered lump, dried to 20% moisture, split three ways",
+      "Density": 1,
+      "WaterGPer100G": 20,
+      "EnergyKJPer100G": 1612.3315625263515,
+      "SodiumMgPer100G": 222.6157348848976,
+      "PotassiumMgPer100G": 995.0248756218908,
+      "Per100G": {
+        "carbohydrate": 0.0,
+        "protein": 62.70343199257948,
+        "fat": 14.766843747364874,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 50.59448520111309,
+        "ironMg": 7.049498271355089,
+        "zincMg": 15.110886246732441,
+        "vitaminAUgRAE": 10.793490176237457,
+        "vitaminCMg": 0.0,
+        "b1Mg": 0.09916519099418164,
+        "b6Mg": 0.9336369002445402,
+        "folateUgDFE": 14.16645585631166,
+        "b12Ug": 5.855468420608822
+      },
+      "Ingredients": [
+        "game:redmeat-raw",
+        "game:redmeat-raw",
+        "game:redmeat-raw",
+        "game:redmeat-raw"
+      ]
+    },
+    {
+      "Codes": [
+        "vsslssmod:softfishbone"
+      ],
+      "Source": "USDA SR Legacy NDB 15016 for residual cooked cod. Seraph skeleton model supplies calcium and moisture.",
+      "Confidence": "medium",
+      "Preparation": "cooked",
+      "Coverage": "substitution",
+      "PortionMethod": "explicit",
+      "PortionG": 20,
+      "PortionBasis": "20 g softened skeleton including 350 mg calcium",
+      "Density": 1,
+      "WaterGPer100G": 68,
+      "EnergyKJPer100G": 420.36866666666657,
+      "SodiumMgPer100G": 69.3,
+      "PotassiumMgPer100G": 530.0166666666667,
+      "Per100G": {
+        "carbohydrate": 0.0,
+        "protein": 22.856166666666663,
+        "fat": 0.8598333333333333,
+        "fiber": 0.0
+      },
+      "MicroPer100G": {
+        "calciumMg": 1750,
+        "ironMg": 0.4876666666666667,
+        "zincMg": 0.5775,
+        "vitaminAUgRAE": 12.32,
+        "vitaminCMg": 0.6416666666666667,
+        "b1Mg": 0.06827333333333332,
+        "b6Mg": 0.25153333333333333,
+        "folateUgDFE": 6.288333333333332,
+        "b12Ug": 0.9342666666666667
+      },
+      "Ingredients": [
+        "game:bone-fish"
+      ]
     }
   ],
   "DataSource": {

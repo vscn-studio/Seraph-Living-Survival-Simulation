@@ -1,0 +1,30 @@
+{
+  "code": "softfishbone",
+  "isFood": true,
+  "perishableProps": {
+    "type": "Perish",
+    "freshHours": { "avg": 48 },
+    "transitionHours": { "avg": 48 },
+    "transitionRatio": 1,
+    "transitionedStack": { "type": "item", "code": "game:rot" }
+  },
+  "shape": { "base": "game:block/food/meal/liquid" },
+  "ingredients": [
+    {
+      "code": "water",
+      "validStacks": [
+        { "type": "item", "code": "game:waterportion" }
+      ],
+      "minQuantity": 1, "maxQuantity": 1,
+      "portionSizeLitres": 1
+    },
+    {
+      "code": "fishbone",
+      "validStacks": [
+        { "type": "item", "code": "game:bone-fish" }
+      ],
+      "minQuantity": 1, "maxQuantity": 1
+    }
+  ],
+  "cooksInto": { "type": "item", "code": "vsslssmod:softfishbone", "quantity": 1 }
+}
