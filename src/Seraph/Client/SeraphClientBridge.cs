@@ -65,6 +65,7 @@ public sealed partial class SeraphClientBridge : IDisposable
     private readonly CarcassPose carcassPose;
     private readonly WildlifeStride wildlifeStride;
     private NutritionHandbookDialog? nutritionHandbook;
+    internal NutritionHandbookDialog.CatalogCache? NutritionCache;
     internal Server.FoodCatalog? Foods { get; private set; }
     private readonly Dictionary<(int X, int Y, int Z, int D), (long At, WaterHoverSnapshot Water)> waterCache = new();
     private readonly Dictionary<(int X, int Y, int Z, int D), long> waterQueryAt = new();
@@ -188,7 +189,7 @@ public sealed partial class SeraphClientBridge : IDisposable
             try
             {
                 var catalog = System.Text.Json.JsonSerializer.Deserialize<Server.FoodCatalog>(packet.Json);
-                if (catalog?.Validate() is null && catalog is not null) Foods = catalog;
+                if (catalog?.Validate() is null && catalog is not null) { Foods = catalog; NutritionCache = null; }
             }
             catch (System.Text.Json.JsonException ex) { api.Logger.Warning("[vsslssmod] Food catalog rejected: {0}", ex.Message); }
         }, "vsslssmod-food-catalog"));
@@ -255,7 +256,7 @@ public sealed partial class SeraphClientBridge : IDisposable
             return true;
         });
     }
-    private void OnLeaveWorld() { scentDebug.Clear(); levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
+    private void OnLeaveWorld() { scentDebug.Clear(); levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; NutritionCache = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
 
     internal void OpenNutritionHandbook()
     {
@@ -508,7 +509,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         if (Snapshot?.SessionEpoch == packet.SessionEpoch && packet.Sequence <= Snapshot.Sequence) return;
         if (!drinkPressed && packet.ActionProgress?.Action is "drink") packet.ActionProgress = null;
         if (!pressurePressed && packet.ActionProgress?.Action == "pressure") packet.ActionProgress = null;
-        if (Snapshot is { } previous && previous.SessionEpoch != packet.SessionEpoch) { Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; }
+        if (Snapshot is { } previous && previous.SessionEpoch != packet.SessionEpoch) { Foods = null; NutritionCache = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; }
         Snapshot = packet;
         performance?.SnapshotReceived();
         ReceiveExertion(packet.Exertion);
@@ -593,6 +594,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         nutritionHandbook?.TryClose();
         nutritionHandbook?.Dispose();
         nutritionHandbook = null;
+        NutritionCache = null;
         performance?.Dispose();
         api.Event.LevelFinalize -= OnLevelReady;
         api.Event.LeaveWorld -= OnLeaveWorld;

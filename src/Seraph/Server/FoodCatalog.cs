@@ -49,11 +49,99 @@ public sealed class FoodCatalog
     public int Version { get; set; } = 1;
     public Dictionary<string, string> Exclusions { get; set; } = new();
     public Dictionary<string, string> ReviewedFallbacks { get; set; } = new();
-    internal bool Excluded(string code) => Exclusions.Keys.Any(pattern => Matches(code, pattern));
-    internal bool ReviewedFallback(string code) => ReviewedFallbacks.Keys.Any(pattern => Matches(code, pattern));
+    private PatternLookup? exclusionLookup;
+    private PatternLookup? reviewedFallbackLookup;
+    private FoodLookup? foodLookup;
+    internal bool Excluded(string code) => GetPatternLookup(ref exclusionLookup, Exclusions).Matches(code);
+    internal bool ReviewedFallback(string code) => GetPatternLookup(ref reviewedFallbackLookup, ReviewedFallbacks).Matches(code);
     public Dictionary<string, string> DataSource { get; set; } = FoodGroupFallback.Provenance();
     public Dictionary<string, FoodProfile> CategoryBaselines { get; set; } = FoodGroupFallback.Defaults();
     public FoodProfile[] Foods { get; set; } = [];
+
+    private sealed class PatternLookup(Dictionary<string, string> source, int count, HashSet<string> exact, string[] wildcardPrefixes)
+    {
+        internal bool IsCurrent(Dictionary<string, string> current) => ReferenceEquals(source, current) && count == current.Count;
+        internal bool Matches(string code)
+        {
+            if (exact.Contains(code)) return true;
+            for (var i = 0; i < wildcardPrefixes.Length; i++)
+                if (code.StartsWith(wildcardPrefixes[i], StringComparison.Ordinal)) return true;
+            return false;
+        }
+    }
+
+    private sealed class FoodLookup(
+        FoodProfile[] source,
+        Dictionary<string, FoodProfile> exact,
+        (string Prefix, FoodProfile Profile)[] wildcards,
+        Dictionary<string, FoodProfile> byLiteralCode)
+    {
+        internal bool IsCurrent(FoodProfile[] current) => ReferenceEquals(source, current);
+        internal FoodProfile? FindByCode(string code)
+        {
+            if (exact.TryGetValue(code, out var match)) return match;
+            for (var i = 0; i < wildcards.Length; i++)
+                if (code.StartsWith(wildcards[i].Prefix, StringComparison.Ordinal))
+                    return wildcards[i].Profile;
+            return null;
+        }
+        internal FoodProfile? FindByLiteralCode(string code) => byLiteralCode.GetValueOrDefault(code);
+    }
+
+    private static PatternLookup GetPatternLookup(ref PatternLookup? slot, Dictionary<string, string> dict)
+    {
+        var existing = Volatile.Read(ref slot);
+        if (existing is not null && existing.IsCurrent(dict)) return existing;
+        var exact = new HashSet<string>(StringComparer.Ordinal);
+        var wildcards = new List<string>();
+        foreach (var pattern in dict.Keys)
+        {
+            if (pattern.EndsWith('*')) wildcards.Add(pattern[..^1]);
+            else exact.Add(pattern);
+        }
+        var built = new PatternLookup(dict, dict.Count, exact, wildcards.ToArray());
+        Volatile.Write(ref slot, built);
+        return built;
+    }
+
+    private FoodLookup GetFoodLookup()
+    {
+        var foods = Foods;
+        var existing = Volatile.Read(ref foodLookup);
+        if (existing is not null && existing.IsCurrent(foods)) return existing;
+        var exact = new Dictionary<string, FoodProfile>(StringComparer.Ordinal);
+        var byLiteral = new Dictionary<string, FoodProfile>(StringComparer.Ordinal);
+        var wildcardEntries = new List<(string Prefix, FoodProfile Profile, int Index)>();
+        for (var i = 0; i < foods.Length; i++)
+        {
+            var profile = foods[i];
+            if (profile?.Codes is null) continue;
+            foreach (var pattern in profile.Codes)
+            {
+                if (pattern is null) continue;
+                byLiteral.TryAdd(pattern, profile);
+                if (pattern.EndsWith('*'))
+                    wildcardEntries.Add((pattern[..^1], profile, i));
+                else
+                    exact.TryAdd(pattern, profile);
+            }
+        }
+        wildcardEntries.Sort((a, b) =>
+        {
+            var lenCmp = b.Prefix.Length.CompareTo(a.Prefix.Length);
+            return lenCmp != 0 ? lenCmp : a.Index.CompareTo(b.Index);
+        });
+        var seenPrefixes = new HashSet<string>(StringComparer.Ordinal);
+        var wildcards = new List<(string Prefix, FoodProfile Profile)>(wildcardEntries.Count);
+        foreach (var entry in wildcardEntries)
+            if (seenPrefixes.Add(entry.Prefix))
+                wildcards.Add((entry.Prefix, entry.Profile));
+        var built = new FoodLookup(foods, exact, wildcards.ToArray(), byLiteral);
+        Volatile.Write(ref foodLookup, built);
+        return built;
+    }
+
+    internal bool MatchesCode(string code) => GetFoodLookup().FindByCode(code) is not null;
     internal string? Validate()
     {
         if (Format != "seraph.release.foods" || Version != 1 || Foods is null || Foods.Length > 2048) return "Unsupported or oversized food catalog.";
@@ -100,24 +188,9 @@ public sealed class FoodCatalog
     internal FoodProfile? Find(ItemStack stack)
     {
         if (CraftedFoodNutrition.Read(stack) is { } crafted) return crafted;
-        var code = stack.Collectible.Code.ToString();
         // A concrete code always wins over a family fallback. Longer prefixes win among
         // fallbacks, so e.g. fruit-pineapple is not swallowed by fruit-*.
-        FoodProfile? fallback = null;
-        var longest = 0;
-        foreach (var profile in Foods)
-        foreach (var pattern in profile.Codes)
-        {
-            if (!pattern.EndsWith('*'))
-            {
-                if (code == pattern) return profile;
-                continue;
-            }
-            if (pattern.Length <= longest || !Matches(code, pattern)) continue;
-            longest = pattern.Length;
-            fallback = profile;
-        }
-        return fallback;
+        return GetFoodLookup().FindByCode(stack.Collectible.Code.ToString());
     }
     internal FoodDose Composition(ItemStack stack, double quantity, bool litres = false,
         IWorldAccessor? world = null, Entity? entity = null, bool inMeal = false, bool cooked = false, bool multi = false)
@@ -156,7 +229,7 @@ public sealed class FoodCatalog
         var fallback = FoodGroupFallback.Profile(native, litres, CategoryBaselines);
         var mapped = Find(stack);
         var p = mapped ?? fallback;
-        if (cooked && p?.CookedReference is { } reference && Foods.FirstOrDefault(f => f.Codes.Contains(reference)) is { } prepared)
+        if (cooked && p?.CookedReference is { } reference && GetFoodLookup().FindByLiteralCode(reference) is { } prepared)
         { quantity *= p.CookedQuantityScale; p = prepared; }
         if (p is null) { dose.HasUnmapped = true; return dose; }
         var densityEnergy = FoodGroupFallback.EnergyPer100G(p);
@@ -405,11 +478,6 @@ public sealed class FoodCatalog
         dose.WasteG += NutritionState.QueuedFoodMassG(dose.Nutrients) * dose.Spoilage;
         dose.EnergyKJ *= retention;
         for (var i = 0; i < dose.Nutrients.Length; i++) dose.Nutrients[i] *= retention;
-    }
-    private static bool Matches(string code, string pattern)
-    {
-        // Precise profiles win; the separate native food-group fallback covers other domains.
-        return pattern.EndsWith('*') ? code.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : code == pattern;
     }
 }
 

@@ -7,23 +7,28 @@ namespace Seraph.Client;
 /// <summary>Optional bridge to Foragers Gamble's per-player food discovery state.</summary>
 internal static class FoodKnowledgeCompatibility
 {
-    private static readonly Lazy<MethodInfo?> IsKnownMethod = new(() =>
+    private static readonly Lazy<System.Func<EntityAgent, ItemStack, bool>?> IsKnownDelegate = new(() =>
     {
         var type = AppDomain.CurrentDomain.GetAssemblies()
             .Select(assembly => assembly.GetType("ForagersGamble.Knowledge", throwOnError: false))
             .FirstOrDefault(candidate => candidate is not null);
-        return type?.GetMethod("IsKnown", BindingFlags.Public | BindingFlags.Static, null,
+        var method = type?.GetMethod("IsKnown", BindingFlags.Public | BindingFlags.Static, null,
             [typeof(EntityAgent), typeof(ItemStack)], null);
+        if (method is null || method.ReturnType != typeof(bool)) return null;
+        try { return method.CreateDelegate<System.Func<EntityAgent, ItemStack, bool>>(); }
+        catch { return null; }
     });
+
+    internal static bool HasMod => IsKnownDelegate.Value is not null;
 
     internal static bool IsKnownToPlayer(EntityPlayer player, ItemStack stack)
     {
         var survival = player.Player?.WorldData?.CurrentGameMode == EnumGameMode.Survival;
-        var method = IsKnownMethod.Value;
+        var fn = IsKnownDelegate.Value;
         bool? known = null;
-        if (method is not null)
+        if (fn is not null)
         {
-            try { known = method.Invoke(null, [player, stack]) is true; }
+            try { known = fn(player, stack); }
             catch { }
         }
         return ShouldList(survival, known);

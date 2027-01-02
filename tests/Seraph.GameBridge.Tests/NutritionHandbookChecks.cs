@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Cairo;
@@ -392,6 +393,195 @@ internal static class NutritionHandbookChecks
         dialog.OnGuiClosed();
         Require(dialog.SingleComposer is null, "Closing the handbook retains GUI textures.");
         dialog.Dispose();
+        VerifyCatalogIndexAndCache(api, world, catalog, baked, items, type, All, Require);
         Console.WriteLine("PASS native Cairo nutrition window in 2 languages x 3 scales x 3 viewport sizes: edible toggle, ingredient/meal/drink classification, title-bar buttons, tabs, search, filters, scrolling and disposal (mock GPU)");
+    }
+
+    private static void VerifyCatalogIndexAndCache(
+        ICoreClientAPI api,
+        object world,
+        FoodCatalog catalog,
+        BlockPie baked,
+        Item[] foodItems,
+        Type dialogType,
+        BindingFlags all,
+        Action<bool, string> Require)
+    {
+        // 1. FoodCatalog indexed lookup equivalence & invalidation
+        static bool ReferenceMatch(string code, string pattern)
+            => pattern.EndsWith('*') ? code.AsSpan().StartsWith(pattern.AsSpan(0, pattern.Length - 1), StringComparison.Ordinal) : code == pattern;
+        static FoodProfile? ReferenceFind(FoodCatalog cat, string code)
+            => cat.Foods.Select((profile, index) => new { profile, index, score = profile.Codes
+                    .Where(pattern => ReferenceMatch(code, pattern))
+                    .Select(pattern => pattern.EndsWith('*') ? pattern.Length - 1 : 10000 + pattern.Length)
+                    .DefaultIfEmpty(-1).Max() })
+                .Where(x => x.score >= 0)
+                .OrderByDescending(x => x.score).ThenBy(x => x.index)
+                .Select(x => x.profile).FirstOrDefault();
+
+        var probeCodes = new List<string>
+        {
+            "game:vegetable-onion",
+            "game:dough-spelt",
+            "game:fruit-pineapple",
+            "game:fruit-blueberry",
+            "game:fruit-unknown-modded",
+            "game:meat-redmeat-raw",
+            "game:meat-redmeat-cooked",
+            "game:nonexistent-item",
+            "bricklayers:claybrick-blue",
+            "game:rock-granite"
+        };
+        foreach (var profile in catalog.Foods)
+            foreach (var pattern in profile.Codes)
+                probeCodes.Add(pattern.EndsWith('*') ? pattern[..^1] + "probe" : pattern);
+        foreach (var excl in catalog.Exclusions.Keys)
+            probeCodes.Add(excl.EndsWith('*') ? excl[..^1] + "probe" : excl);
+
+        foreach (var code in probeCodes.Distinct(StringComparer.Ordinal))
+        {
+            var stack = new ItemStack(new Item { Code = new AssetLocation(code) });
+            var expected = ReferenceFind(catalog, code);
+            var actual = catalog.Find(stack);
+            Require(ReferenceEquals(expected, actual), $"Indexed Find mismatch for {code}");
+            var expectedExcl = catalog.Exclusions.Keys.Any(p => ReferenceMatch(code, p));
+            Require(catalog.Excluded(code) == expectedExcl, $"Indexed Excluded mismatch for {code}");
+        }
+
+        // Verify replacement invalidation on Foods and mutation invalidation on Exclusions
+        var replaced = new FoodCatalog
+        {
+            Foods = [new FoodProfile { Codes = ["test:custom-wild*"], Source = "short" },
+                     new FoodProfile { Codes = ["test:custom-wild-long*"], Source = "long" },
+                     new FoodProfile { Codes = ["test:custom-wild-long-exact"], Source = "exact" }]
+        };
+        Require(replaced.Find(new ItemStack(new Item { Code = new("test:custom-wild-foo") }))?.Source == "short", "Short wildcard failed");
+        Require(replaced.Find(new ItemStack(new Item { Code = new("test:custom-wild-long-foo") }))?.Source == "long", "Longer wildcard must win");
+        Require(replaced.Find(new ItemStack(new Item { Code = new("test:custom-wild-long-exact") }))?.Source == "exact", "Exact match must win over wildcard");
+        replaced.Foods = [new FoodProfile { Codes = ["test:custom-wild-long-exact"], Source = "new-exact" }];
+        Require(replaced.Find(new ItemStack(new Item { Code = new("test:custom-wild-long-exact") }))?.Source == "new-exact", "Replacing Foods array did not invalidate index");
+        Require(!replaced.Excluded("test:excl-item"), "Unexpected exclusion");
+        replaced.Exclusions["test:excl-*"] = "test";
+        Require(replaced.Excluded("test:excl-item"), "Mutating Exclusions did not invalidate index");
+
+        // 2. Pre-filter + batched pie recipes + progressive CatalogCache reuse/invalidation with 5,000 unrelated blocks
+        var blocks = new Block[5001];
+        blocks[0] = baked;
+        for (var i = 1; i < blocks.Length; i++)
+        {
+            blocks[i] = new Block
+            {
+                Code = new AssetLocation("bricklayers:claybrick-" + i),
+                BlockId = i + 10,
+                CreativeInventoryTabs = ["general"],
+                CollectibleBehaviors = []
+            };
+        }
+        var perfBridge = (SeraphClientBridge)RuntimeHelpers.GetUninitializedObject(typeof(SeraphClientBridge));
+        typeof(SeraphClientBridge).GetProperty("Foods", all)!.SetValue(perfBridge, catalog);
+
+        var player = ((IClientWorldAccessor)world).Player;
+        var recipes = new RecipeRegistrySystem();
+        var loader = RoutingProxy.Make(typeof(IModLoader), (m, _) => m.Name == "GetModSystem"
+            && m.GetGenericArguments()[0] == typeof(RecipeRegistrySystem) ? recipes : null);
+        object? DefaultVal(MethodInfo m) => m.ReturnType == typeof(void) ? null : m.ReturnType.IsValueType ? Activator.CreateInstance(m.ReturnType) : null;
+        ICoreClientAPI perfApi = null!;
+        var perfWorld = RoutingProxy.Make(typeof(IClientWorldAccessor), (m, a) => m.Name switch
+        {
+            "get_Api" => perfApi,
+            "get_Items" => foodItems,
+            "get_Blocks" => blocks,
+            "get_Player" => player,
+            "GetItem" => foodItems.FirstOrDefault(i => a![0] is int id ? i.ItemId == id : i.Code.Equals(a[0])),
+            "GetBlock" => baked,
+            _ => DefaultVal(m)
+        });
+        perfApi = (ICoreClientAPI)RoutingProxy.Make(typeof(ICoreClientAPI), (m, a) => m.Name switch
+        {
+            "get_World" => perfWorld,
+            "get_ModLoader" => loader,
+            "get_Gui" => api.Gui,
+            "get_Render" => api.Render,
+            "get_Logger" => api.Logger,
+            "get_Input" => api.Input,
+            "get_ClassRegistry" => api.ClassRegistry,
+            "get_LinkProtocols" => api.LinkProtocols,
+            "get_Event" => api.Event,
+            _ => DefaultVal(m)
+        });
+        foreach (var b in blocks) typeof(CollectibleObject).GetField("api", all)!.SetValue(b, perfApi);
+
+        var loadingField = dialogType.GetField("loading", all)!;
+        var entriesField = dialogType.GetField("entries", all)!;
+        var continueMethod = dialogType.GetMethod("ContinueLoading", all)!;
+
+        void Drain(GuiDialog d, int maxFrames = 200)
+        {
+            for (var frame = 0; frame < maxFrames && loadingField.GetValue(d) != null; frame++)
+                continueMethod.Invoke(d, null);
+        }
+
+        Lang.ChangeLanguage("en");
+        // Mid-load cancel must NOT populate NutritionCache
+        using (var cancelled = new NutritionHandbookDialog(perfApi, perfBridge))
+        {
+            cancelled.TryOpen();
+            Require(((IList)entriesField.GetValue(cancelled)!).Count == 0 && loadingField.GetValue(cancelled) != null,
+                "Cold open enumerated registry synchronously.");
+            cancelled.TryClose();
+            Require(perfBridge.NutritionCache is null, "Closing mid-load cached a partial nutrition catalog.");
+        }
+
+        // Cold open + full drain
+        var swCold = Stopwatch.StartNew();
+        using var coldDialog = new NutritionHandbookDialog(perfApi, perfBridge);
+        coldDialog.TryOpen();
+        Drain(coldDialog);
+        swCold.Stop();
+        Require(loadingField.GetValue(coldDialog) == null, "Cold load did not finish within frame budget.");
+        var coldEntries = (IList)entriesField.GetValue(coldDialog)!;
+        var coldCount = coldEntries.Count;
+        Require(coldCount == 10, $"Expected 10 mapped entries with 5000 unrelated blocks, got {coldCount}");
+        var firstCache = perfBridge.NutritionCache;
+        Require(firstCache is not null && firstCache.Locale == "en", "Cache was not populated after full cold load.");
+        coldDialog.OnGuiClosed();
+        Require(coldDialog.SingleComposer is null, "Closing cold dialog retained composer.");
+
+        // Warm open: still progressive in ctor, reuses CatalogCache, finishes in 1 frame
+        var swWarm = Stopwatch.StartNew();
+        using var warmDialog = new NutritionHandbookDialog(perfApi, perfBridge);
+        warmDialog.TryOpen();
+        Require(((IList)entriesField.GetValue(warmDialog)!).Count == 0 && loadingField.GetValue(warmDialog) != null,
+            "Warm open bypassed progressive loading contract.");
+        continueMethod.Invoke(warmDialog, null);
+        swWarm.Stop();
+        Require(loadingField.GetValue(warmDialog) == null, "Warm cached load did not finish in 1 frame.");
+        Require(ReferenceEquals(firstCache, perfBridge.NutritionCache), "Second open did not reuse CatalogCache.");
+        var warmEntries = (IList)entriesField.GetValue(warmDialog)!;
+        Require(warmEntries.Count == coldCount, "Cached open changed entry count.");
+        warmDialog.OnGuiClosed();
+
+        // Invalidate on locale switch
+        Lang.ChangeLanguage("zh-cn");
+        using var zhDialog = new NutritionHandbookDialog(perfApi, perfBridge);
+        zhDialog.TryOpen();
+        Drain(zhDialog);
+        Require(!ReferenceEquals(firstCache, perfBridge.NutritionCache) && perfBridge.NutritionCache!.Locale == "zh-cn",
+            "Locale change did not invalidate CatalogCache.");
+        var zhCache = perfBridge.NutritionCache;
+        zhDialog.OnGuiClosed();
+
+        // Invalidate on Foods replacement
+        var catalog2 = System.Text.Json.JsonSerializer.Deserialize<FoodCatalog>(
+            File.ReadAllText("assets/vsslssmod/config/foods.json"))!;
+        typeof(SeraphClientBridge).GetProperty("Foods", all)!.SetValue(perfBridge, catalog2);
+        using var foodsDialog = new NutritionHandbookDialog(perfApi, perfBridge);
+        foodsDialog.TryOpen();
+        Drain(foodsDialog);
+        Require(!ReferenceEquals(zhCache, perfBridge.NutritionCache) && ReferenceEquals(perfBridge.NutritionCache!.Foods, catalog2),
+            "Replacing Foods did not invalidate CatalogCache.");
+        foodsDialog.OnGuiClosed();
+
+        Console.WriteLine($"PASS catalog index equivalence/invalidation, pre-filter (5000 blocks), progressive cache reuse/invalidation; cold={swCold.Elapsed.TotalMilliseconds:F1}ms warm={swWarm.Elapsed.TotalMilliseconds:F1}ms");
     }
 }
