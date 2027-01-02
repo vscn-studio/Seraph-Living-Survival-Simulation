@@ -58,6 +58,34 @@ public sealed class FoodCatalog
     public Dictionary<string, FoodProfile> CategoryBaselines { get; set; } = FoodGroupFallback.Defaults();
     public FoodProfile[] Foods { get; set; } = [];
 
+    private static readonly string[] MicroIds = ["calcium", "iron", "zinc", "a", "c", "bcomplex"];
+    private static readonly int[] MicroIndices = MicroIds.Select(Nutrients.IndexOf).ToArray();
+
+    private static bool HasDashToken(string path, string token)
+    {
+        var span = path.AsSpan();
+        while (true)
+        {
+            var dash = span.IndexOf('-');
+            if (dash < 0) return span.SequenceEqual(token);
+            if (span[..dash].SequenceEqual(token)) return true;
+            span = span[(dash + 1)..];
+        }
+    }
+
+    private static bool HasAnyAnimalMeatToken(string path)
+    {
+        var span = path.AsSpan();
+        while (true)
+        {
+            var dash = span.IndexOf('-');
+            var segment = dash < 0 ? span : span[..dash];
+            if (segment is "meat" or "redmeat" or "bushmeat" or "poultry" or "fish" or "fishchunk") return true;
+            if (dash < 0) return false;
+            span = span[(dash + 1)..];
+        }
+    }
+
     private sealed class PatternLookup(Dictionary<string, string> source, int count, HashSet<string> exact, string[] wildcardPrefixes)
     {
         internal bool IsCurrent(Dictionary<string, string> current) => ReferenceEquals(source, current) && count == current.Count;
@@ -246,16 +274,17 @@ public sealed class FoodCatalog
         dose.AlcoholG = p.AlcoholGPer100G is { } alcohol ? mass * alcohol / 100 : 0;
         // A food category is nutrition evidence, not evidence of infectious raw meat
         // (legumes and other safe protein foods share that native category).
-        var animalMeat = stack.Collectible.Code.Path.Split('-').Any(t => t is "meat" or "redmeat" or "bushmeat" or "poultry" or "fish" or "fishchunk");
+        var codePath = stack.Collectible.Code.Path;
+        var animalMeat = HasAnyAnimalMeatToken(codePath);
         // Primitive Survival's smoker outputs *-raw to indicate the first oven
         // stage. The catalog identifies these as smoked; surface loads still apply.
         var rawMeat = !cooked && (p.Preparation.Equals("raw", StringComparison.OrdinalIgnoreCase)
-            || p.Preparation != "smoked" && stack.Collectible.Code.Path.Split('-').Contains("raw"))
+            || p.Preparation != "smoked" && HasDashToken(codePath, "raw"))
             && animalMeat;
         if (rawMeat)
         {
             dose.PathogenDose = PathogenLoads.Add(dose.PathogenDose, new Dictionary<string, double> { ["salmonella"] = quantity * .08 });
-            if (stack.Collectible.Code.Path.Contains("bushmeat", StringComparison.Ordinal))
+            if (codePath.Contains("bushmeat", StringComparison.Ordinal))
                 dose.PathogenDose = PathogenLoads.Add(dose.PathogenDose, new Dictionary<string, double> { ["trichinosis"] = quantity * .08 });
         }
         dose.EntericHazard = cooked ? 0 : mass / 100 * p.EntericHazardPer100G;
@@ -272,25 +301,33 @@ public sealed class FoodCatalog
             if (p.Per100G.TryGetValue(Nutrients.All[i].Id, out var value))
             { dose.Nutrients[i] = value * mass / 100; dose.Known[i] = true; }
         }
-        var physicalValues = new Dictionary<string, double>(p.MicroPer100G);
-        foreach (var key in physicalValues.Keys.ToArray())
-            physicalValues[key] *= p.MicroReserveScale.GetValueOrDefault(key, 1);
-        // A matched cooked reference already includes preparation. Otherwise retain
-        // minerals and model vitamin losses instead of deleting all five reserves.
-        if (cooked && p.Preparation is "raw" or "milled" or "dough" or "juice" or "ground" or "pickled" or "soaked")
-            foreach (var key in physicalValues.Keys.ToArray())
-                physicalValues[key] *= FoodMicronutrients.CookingRetention.GetValueOrDefault(key, 1);
-        foreach (var id in new[] { "calcium", "iron", "zinc", "a", "c", "bcomplex" })
+        if (mapped is not null && p.MicroPer100G.Count > 0)
         {
-            var i = Nutrients.IndexOf(id);
-            var physical = mapped is not null
-                ? FoodMicronutrients.PointsPer100G(physicalValues, id) : null;
-            if (physical is { } points)
-            { dose.Nutrients[i] = points * mass / 100; dose.Known[i] = true; }
+            // A matched cooked reference already includes preparation. Otherwise retain
+            // minerals and model vitamin losses instead of deleting all five reserves.
+            var applyCookingRetention = cooked && p.Preparation is "raw" or "milled" or "dough" or "juice" or "ground" or "pickled" or "soaked";
+            var physicalValues = new Dictionary<string, double>(p.MicroPer100G.Count);
+            foreach (var kv in p.MicroPer100G)
+            {
+                var val = kv.Value * p.MicroReserveScale.GetValueOrDefault(kv.Key, 1);
+                if (applyCookingRetention)
+                    val *= FoodMicronutrients.CookingRetention.GetValueOrDefault(kv.Key, 1);
+                physicalValues[kv.Key] = val;
+            }
+            for (var m = 0; m < MicroIds.Length; m++)
+            {
+                var physical = FoodMicronutrients.PointsPer100G(physicalValues, MicroIds[m]);
+                if (physical is { } points)
+                {
+                    var i = MicroIndices[m];
+                    dose.Nutrients[i] = points * mass / 100;
+                    dose.Known[i] = true;
+                }
+            }
         }
         var salt = stack.Attributes.GetFloat("vsslssmodSaltGrams", -1);
         if (salt < 0) salt = stack.ItemAttributes?["vsslssmodSaltGrams"]?.AsFloat(-1) ?? -1;
-        if (salt < 0 && stack.Collectible.Code.Path.Split('-').Contains("salt")
+        if (salt < 0 && HasDashToken(codePath, "salt")
             && p.SodiumMgPer100G + p.PotassiumMgPer100G <= 0) salt = 20;
         // Cured profiles already carry their declared retained salt allowance. Derive a
         // 2% salt addition only for legacy/custom profiles without sodium data;
@@ -369,30 +406,58 @@ public sealed class FoodCatalog
         var cooked = ingredients is not null || bakeLevel >= 2;
         var retained = RusticFoodBridge.AddRetained(this, world, meal, dose);
         int crusts = 0, fillings = 0;
+        var nonNullCount = 0;
+        for (var i = 0; i < contents.Length; i++)
+            if (contents[i] is not null) nonNullCount++;
+        var multi = cooked && nonNullCount > 1;
+        ItemStack? prevStack = null;
+        FoodDose? prevPart = null;
+        var prevIsCrust = false;
         foreach (var stack in retained ? Array.Empty<ItemStack>() : contents)
         {
             if (stack is null) continue;
+            if (mulwithStackSize && ReferenceEquals(stack, prevStack) && prevPart is not null)
+            {
+                if (bakeLevel > 0)
+                {
+                    if (prevIsCrust) crusts++;
+                    else fillings++;
+                }
+                dose.Add(prevPart);
+                continue;
+            }
             var quantity = mulwithStackSize ? stack.StackSize : 1;
             var liquid = BlockLiquidContainerBase.GetContainableProps(stack);
-            var test = stack.Clone(); test.StackSize = (int)(liquid?.ItemsPerLitre ?? 1);
-            var ingredient = !mulwithStackSize ? ingredients?.FirstOrDefault(i => i.Matches(test)) : null;
-            if (ingredient is not null)
+            CookingRecipeIngredient? ingredient = null;
+            if (!mulwithStackSize && ingredients is not null)
             {
-                quantity = ingredient.GetMatchingStack(test)?.StackSize ?? 1;
-                if (--ingredient.MaxQuantity == 0) ingredients!.Remove(ingredient);
+                var test = stack.Clone();
+                test.StackSize = (int)(liquid?.ItemsPerLitre ?? 1);
+                ingredient = ingredients.FirstOrDefault(i => i.Matches(test));
+                if (ingredient is not null)
+                {
+                    quantity = ingredient.GetMatchingStack(test)?.StackSize ?? 1;
+                    if (--ingredient.MaxQuantity == 0) ingredients.Remove(ingredient);
+                }
             }
             if (liquid is not null && (!float.IsFinite(liquid.ItemsPerLitre) || liquid.ItemsPerLitre <= 0))
             { dose.HasUnmapped = true; continue; }
             var amount = liquid is null ? quantity : mulwithStackSize ? quantity / (double)liquid.ItemsPerLitre
                 : quantity * (ingredient?.PortionSizeLitres ?? 1);
-            var part = Composition(stack, amount, liquid is not null, world, inMeal: true, cooked: cooked,
-                multi: cooked && contents.Count(s => s is not null) > 1);
-            if (bakeLevel > 0 && IsPieCrust(stack, part))
+            var part = Composition(stack, amount, liquid is not null, world, inMeal: true, cooked: cooked, multi: multi);
+            var isCrust = bakeLevel > 0 && IsPieCrust(stack, part);
+            if (isCrust)
             {
                 BakeCrust(part, bakeLevel);
                 crusts++;
             }
             else if (bakeLevel > 0) fillings++;
+            if (mulwithStackSize)
+            {
+                prevStack = stack;
+                prevPart = part;
+                prevIsCrust = isCrust;
+            }
             dose.Add(part);
         }
         // New Rustic servings retain the exact flour. Earlier bowls only retained

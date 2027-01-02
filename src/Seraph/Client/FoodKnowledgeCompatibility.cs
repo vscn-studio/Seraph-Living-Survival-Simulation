@@ -34,5 +34,18 @@ internal static class FoodKnowledgeCompatibility
         return ShouldList(survival, known);
     }
 
+    internal static bool IsKnownToPlayer(EntityPlayer player, ItemStack stack, Dictionary<CollectibleObject, bool> memo)
+    {
+        if (stack.Collectible is not null
+            && (stack.Attributes.Count == 0 || stack.Block is Vintagestory.GameContent.BlockPie))
+        {
+            if (memo.TryGetValue(stack.Collectible, out var cached)) return cached;
+            var result = IsKnownToPlayer(player, stack);
+            memo[stack.Collectible] = result;
+            return result;
+        }
+        return IsKnownToPlayer(player, stack);
+    }
+
     internal static bool ShouldList(bool survival, bool? known) => !survival || known is not false;
 }

@@ -582,6 +582,51 @@ internal static class NutritionHandbookChecks
             "Replacing Foods did not invalidate CatalogCache.");
         foodsDialog.OnGuiClosed();
 
-        Console.WriteLine($"PASS catalog index equivalence/invalidation, pre-filter (5000 blocks), progressive cache reuse/invalidation; cold={swCold.Elapsed.TotalMilliseconds:F1}ms warm={swWarm.Elapsed.TotalMilliseconds:F1}ms");
+        // 3. Partial prewarm handoff + SortKey equivalence + pie MealComposition equivalence
+        typeof(SeraphClientBridge).GetMethod("ResetNutritionCatalog", all)!.Invoke(perfBridge, null);
+        Require(perfBridge.NutritionCache is null, "ResetNutritionCatalog did not clear NutritionCache.");
+        var playerEntity = player.Entity;
+        foreach (var sortLocale in new[] { "en", "zh-cn" })
+        {
+            Lang.ChangeLanguage(sortLocale);
+            typeof(SeraphClientBridge).GetMethod("ResetNutritionCatalog", all)!.Invoke(perfBridge, null);
+            var prewarmBuilder = perfBridge.GetOrCreateNutritionBuilder(perfApi, catalog2, playerEntity, sortLocale);
+            Require(prewarmBuilder.MoveNext() && prewarmBuilder.MoveNext(), "Prewarm builder finished unexpectedly early.");
+            Require(perfBridge.NutritionCache is null, "Partial prewarm must not publish NutritionCache.");
+
+            using var adopted = new NutritionHandbookDialog(perfApi, perfBridge);
+            adopted.TryOpen();
+            Drain(adopted);
+            Require(loadingField.GetValue(adopted) == null && perfBridge.NutritionCache is not null,
+                "Dialog did not complete adopted prewarm builder.");
+            var adoptedEntries = (IList)entriesField.GetValue(adopted)!;
+            Require(adoptedEntries.Count == coldCount, $"Adopted prewarm changed entry count in {sortLocale}: {adoptedEntries.Count}");
+
+            // Sort equivalence against StringComparer.CurrentCultureIgnoreCase
+            var actualNames = perfBridge.NutritionCache!.AllEntries.Select(e => e.Entry.Name).ToArray();
+            var expectedNames = actualNames.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            Require(actualNames.SequenceEqual(expectedNames), $"SortKey order differed from CurrentCultureIgnoreCase in {sortLocale}.");
+
+            // Pie MealComposition equivalence (Energy, Water, Nutrients)
+            var pieCount = 0;
+            foreach (var cached in perfBridge.NutritionCache.AllEntries)
+            {
+                var stack = cached.Entry.Slot.Itemstack!;
+                if (stack.Block is not BlockPie) continue;
+                pieCount++;
+                var refDose = catalog2.MealComposition((IWorldAccessor)perfWorld, stack, baked.GetNonEmptyContents((IWorldAccessor)perfWorld, stack), true);
+                Require(Math.Abs(cached.Entry.Energy - refDose.EnergyKJ / 4) < 1e-6, "Pie slice energy mismatch.");
+                Require(Math.Abs(cached.Entry.Water - refDose.WaterL / 4) < 1e-6, "Pie slice water mismatch.");
+                for (var n = 0; n < refDose.Nutrients.Length; n++)
+                {
+                    Require(cached.Entry.Known[n] == refDose.Known[n], $"Pie slice Known[{n}] mismatch.");
+                    Require(Math.Abs(cached.Entry.Nutrients[n] - refDose.Nutrients[n] / 4) < 1e-6, $"Pie slice Nutrients[{n}] mismatch.");
+                }
+            }
+            Require(pieCount == 6, $"Expected 6 pie entries in equivalence check, got {pieCount}.");
+            adopted.OnGuiClosed();
+        }
+
+        Console.WriteLine($"PASS catalog index equivalence/invalidation, pre-filter (5000 blocks), progressive cache reuse/invalidation, prewarm handoff, sort & pie equivalence; cold={swCold.Elapsed.TotalMilliseconds:F1}ms warm={swWarm.Elapsed.TotalMilliseconds:F1}ms");
     }
 }

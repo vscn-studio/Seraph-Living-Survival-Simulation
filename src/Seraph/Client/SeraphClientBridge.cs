@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Seraph.Network;
 using Vintagestory.API.Client;
 using Vintagestory.API.Config;
@@ -65,6 +66,8 @@ public sealed partial class SeraphClientBridge : IDisposable
     private readonly CarcassPose carcassPose;
     private readonly WildlifeStride wildlifeStride;
     private NutritionHandbookDialog? nutritionHandbook;
+    private NutritionHandbookDialog.CatalogBuilder? nutritionPrewarmer;
+    private long nutritionPrewarmListener;
     internal NutritionHandbookDialog.CatalogCache? NutritionCache;
     internal Server.FoodCatalog? Foods { get; private set; }
     private readonly Dictionary<(int X, int Y, int Z, int D), (long At, WaterHoverSnapshot Water)> waterCache = new();
@@ -189,7 +192,12 @@ public sealed partial class SeraphClientBridge : IDisposable
             try
             {
                 var catalog = System.Text.Json.JsonSerializer.Deserialize<Server.FoodCatalog>(packet.Json);
-                if (catalog?.Validate() is null && catalog is not null) { Foods = catalog; NutritionCache = null; }
+                if (catalog?.Validate() is null && catalog is not null)
+                {
+                    Foods = catalog;
+                    ResetNutritionCatalog();
+                    StartNutritionPrewarm();
+                }
             }
             catch (System.Text.Json.JsonException ex) { api.Logger.Warning("[vsslssmod] Food catalog rejected: {0}", ex.Message); }
         }, "vsslssmod-food-catalog"));
@@ -256,7 +264,94 @@ public sealed partial class SeraphClientBridge : IDisposable
             return true;
         });
     }
-    private void OnLeaveWorld() { scentDebug.Clear(); levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; NutritionCache = null; Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
+    private void OnLeaveWorld() { scentDebug.Clear(); levelFinalized = false; pollutionHighlights.Clear(); wantsPollution = false; nutritionHandbook?.TryClose(); nutritionHandbook?.Dispose(); nutritionHandbook = null; ResetNutritionCatalog(); Trends.Reset(); ResetWorkPrediction(); pendingMining = null; nativeWorkSequence = 0; lastExhaustionWarning = long.MinValue / 2; ClearPressureDisplay(); pressureWasActive = false; pressureStatusSequence = 0; pressureActionId = 0; pressureStatusEpoch = ""; DebugValueStatus = ""; symptoms.Reset(); adrenalineHud.Reset(); darkAdaptation.Reset(); Foods = null; waterCache.Clear(); waterQueryAt.Clear(); waterRequestIds.Clear(); lastWaterQueryAt = null; waterLogAt.Clear(); waterInfoHud.Reset(); groundwaterParticles.Clear(); drinkPressed = false; bucketWashPressed = false; waterGestureLatched = false; defecatePressed = false; closedEyePressed = false; pressurePressed = false; Snapshot = null; NativeHudReplacement.Active = false; connectionError = null; helloAttempts = 0; StatusMessage = Lang.Get("vsslssmod:client-waiting"); LastReceivedUtc = default; hud.TryClose(); activityHud.ResetDebug(); }
+
+    private void StartNutritionPrewarm()
+    {
+        if (disposed || Foods is null || nutritionPrewarmListener != 0) return;
+        nutritionPrewarmListener = api.Event.RegisterGameTickListener(StepNutritionPrewarm, 20);
+    }
+
+    private void StopNutritionPrewarm()
+    {
+        if (nutritionPrewarmListener == 0) return;
+        api?.Event.UnregisterGameTickListener(nutritionPrewarmListener);
+        nutritionPrewarmListener = 0;
+    }
+
+    private void ResetNutritionCatalog()
+    {
+        StopNutritionPrewarm();
+        nutritionPrewarmer?.Dispose();
+        nutritionPrewarmer = null;
+        NutritionCache = null;
+    }
+
+    private void StepNutritionPrewarm(float dt)
+    {
+        if (disposed || Foods is null) { ResetNutritionCatalog(); return; }
+        if (api.IsGamePaused || nutritionHandbook?.IsOpened() == true) return;
+        if (api.World?.Player?.Entity is not { } player) return;
+        var locale = Lang.CurrentLocale;
+        if (NutritionCache is { } existing && ReferenceEquals(existing.Foods, Foods) && existing.Locale == locale)
+        {
+            StopNutritionPrewarm();
+            return;
+        }
+        var builder = GetOrCreateNutritionBuilder(api, Foods, player, locale);
+        var start = Stopwatch.GetTimestamp();
+        while (builder.MoveNext())
+            if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= 1.5) return;
+        if (builder.CompletedCache is { } completed)
+            CompleteNutritionBuilder(builder, completed);
+        else
+            StopNutritionPrewarm();
+    }
+
+    internal NutritionHandbookDialog.CatalogBuilder GetOrCreateNutritionBuilder(
+        ICoreClientAPI clientApi,
+        Server.FoodCatalog foods,
+        EntityPlayer player,
+        string locale)
+    {
+        if (nutritionPrewarmer is { } existing)
+        {
+            if (ReferenceEquals(existing.Foods, foods) && existing.Locale == locale && !existing.IsCompleted)
+                return existing;
+            existing.Dispose();
+            nutritionPrewarmer = null;
+        }
+        nutritionPrewarmer = new NutritionHandbookDialog.CatalogBuilder(clientApi, foods, player, locale);
+        return nutritionPrewarmer;
+    }
+
+    internal void CompleteNutritionBuilder(
+        NutritionHandbookDialog.CatalogBuilder builder,
+        NutritionHandbookDialog.CatalogCache cache)
+    {
+        if (ReferenceEquals(Foods, builder.Foods))
+            NutritionCache = cache;
+        if (ReferenceEquals(nutritionPrewarmer, builder))
+        {
+            nutritionPrewarmer.Dispose();
+            nutritionPrewarmer = null;
+        }
+        StopNutritionPrewarm();
+    }
+
+    internal void ReleaseNutritionBuilder(NutritionHandbookDialog.CatalogBuilder builder)
+    {
+        if (nutritionPrewarmListener != 0) return;
+        if (ReferenceEquals(nutritionPrewarmer, builder))
+        {
+            nutritionPrewarmer.Dispose();
+            nutritionPrewarmer = null;
+        }
+        else
+        {
+            builder.Dispose();
+        }
+    }
 
     internal void OpenNutritionHandbook()
     {
@@ -594,7 +689,7 @@ public sealed partial class SeraphClientBridge : IDisposable
         nutritionHandbook?.TryClose();
         nutritionHandbook?.Dispose();
         nutritionHandbook = null;
-        NutritionCache = null;
+        ResetNutritionCatalog();
         performance?.Dispose();
         api.Event.LevelFinalize -= OnLevelReady;
         api.Event.LeaveWorld -= OnLeaveWorld;
